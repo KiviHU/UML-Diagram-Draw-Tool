@@ -1,0 +1,130 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<uml:Model xmi:version="2.1" xmlns:xmi="http://schema.omg.org/spec/XMI/2.1" xmlns:uml="http://www.eclipse.org/uml2/3.0.0/UML" xmi:id="_Sa0IsLdBEfGxWbnUAPLcOg" name="lab02_3">
+  <eAnnotations xmi:id="_Sa0IsbdBEfGxWbnUAPLcOg" source="Objing">
+    <contents xmi:type="uml:Property" xmi:id="_Sa0IsrdBEfGxWbnUAPLcOg" name="exporterVersion">
+      <defaultValue xmi:type="uml:LiteralString" xmi:id="_Sa0Is7dBEfGxWbnUAPLcOg" value="3.0.0"/>
+    </contents>
+  </eAnnotations>
+  <packagedElement xmi:type="uml:Class" xmi:id="_Sa0ItLdBEfGxWbnUAPLcOg" name="Table">
+    <ownedAttribute xmi:id="_Sa0ItbdBEfGxWbnUAPLcOg" name="order" visibility="public" type="_Sa0IvLdBEfGxWbnUAPLcOg" isUnique="false" association="_Sa0IurdBEfGxWbnUAPLcOg">
+      <upperValue xmi:type="uml:LiteralUnlimitedNatural" xmi:id="_Sa0ItrdBEfGxWbnUAPLcOg" value="*"/>
+      <lowerValue xmi:type="uml:LiteralInteger" xmi:id="_Sa0It7dBEfGxWbnUAPLcOg"/>
+    </ownedAttribute>
+    <ownedAttribute xmi:id="_Sa0IuLdBEfGxWbnUAPLcOg" name="chairs" visibility="public" isUnique="false">
+      <type xmi:type="uml:PrimitiveType" href="pathmap://UML_LIBRARIES/UMLPrimitiveTypes.library.uml#Integer"/>
+    </ownedAttribute>
+    <ownedAttribute xmi:id="_Sa0IubdBEfGxWbnUAPLcOg" name="id" visibility="public" isUnique="false">
+      <type xmi:type="uml:PrimitiveType" href="pathmap://UML_LIBRARIES/UMLPrimitiveTypes.library.uml#Integer"/>
+    </ownedAttribute>
+  </packagedElement>
+  <packagedElement xmi:type="uml:Association" xmi:id="_Sa0IurdBEfGxWbnUAPLcOg" memberEnd="_Sa0ItbdBEfGxWbnUAPLcOg _Sa0Iu7dBEfGxWbnUAPLcOg">
+    <ownedEnd xmi:id="_Sa0Iu7dBEfGxWbnUAPLcOg" visibility="public" type="_Sa0ItLdBEfGxWbnUAPLcOg" isUnique="false" association="_Sa0IurdBEfGxWbnUAPLcOg"/>
+  </packagedElement>
+  <packagedElement xmi:type="uml:Class" xmi:id="_Sa0IvLdBEfGxWbnUAPLcOg" name="Order">
+    <ownedAttribute xmi:id="_Sa0IvbdBEfGxWbnUAPLcOg" name="menuitem" visibility="public" type="_Sa0IzLdBEfGxWbnUAPLcOg" isUnique="false" association="_Sa0IyrdBEfGxWbnUAPLcOg">
+      <upperValue xmi:type="uml:LiteralUnlimitedNatural" xmi:id="_Sa0IvrdBEfGxWbnUAPLcOg" value="*"/>
+    </ownedAttribute>
+    <ownedOperation xmi:id="_Sa0Iv7dBEfGxWbnUAPLcOg" name="calcPrice" visibility="public">
+      <ownedParameter xmi:id="_Sa0IwLdBEfGxWbnUAPLcOg" isUnique="false" direction="return">
+        <type xmi:type="uml:PrimitiveType" href="pathmap://UML_LIBRARIES/EcorePrimitiveTypes.library.uml#EDouble"/>
+        <upperValue xmi:type="uml:LiteralUnlimitedNatural" xmi:id="_Sa0IwbdBEfGxWbnUAPLcOg" value="1"/>
+        <lowerValue xmi:type="uml:LiteralInteger" xmi:id="_Sa0IwrdBEfGxWbnUAPLcOg" value="1"/>
+        <defaultValue xmi:type="uml:LiteralString" xmi:id="_Sa0Iw7dBEfGxWbnUAPLcOg" value=""/>
+      </ownedParameter>
+    </ownedOperation>
+    <ownedOperation xmi:id="_Sa0IxLdBEfGxWbnUAPLcOg" name="vatGenerator" visibility="public">
+      <ownedComment xmi:id="_Sa0IxbdBEfGxWbnUAPLcOg">
+        <body>&lt;Enter note text here></body>
+      </ownedComment>
+      <ownedParameter xmi:id="_Sa0IxrdBEfGxWbnUAPLcOg" isUnique="false" direction="return">
+        <type xmi:type="uml:PrimitiveType" href="pathmap://UML_LIBRARIES/EcorePrimitiveTypes.library.uml#EByte"/>
+        <upperValue xmi:type="uml:LiteralUnlimitedNatural" xmi:id="_Sa0Ix7dBEfGxWbnUAPLcOg" value="*"/>
+        <lowerValue xmi:type="uml:LiteralInteger" xmi:id="_Sa0IyLdBEfGxWbnUAPLcOg"/>
+        <defaultValue xmi:type="uml:LiteralString" xmi:id="_Sa0IybdBEfGxWbnUAPLcOg" value=""/>
+      </ownedParameter>
+    </ownedOperation>
+  </packagedElement>
+  <packagedElement xmi:type="uml:Association" xmi:id="_Sa0IyrdBEfGxWbnUAPLcOg" memberEnd="_Sa0IvbdBEfGxWbnUAPLcOg _Sa0Iy7dBEfGxWbnUAPLcOg">
+    <ownedEnd xmi:id="_Sa0Iy7dBEfGxWbnUAPLcOg" visibility="public" type="_Sa0IvLdBEfGxWbnUAPLcOg" isUnique="false" association="_Sa0IyrdBEfGxWbnUAPLcOg"/>
+  </packagedElement>
+  <packagedElement xmi:type="uml:Class" xmi:id="_Sa0IzLdBEfGxWbnUAPLcOg" name="Item" clientDependency="_Sa0I0LdBEfGxWbnUAPLcOg">
+    <ownedAttribute xmi:id="_Sa0IzbdBEfGxWbnUAPLcOg" name="name" visibility="public" isUnique="false">
+      <type xmi:type="uml:PrimitiveType" href="pathmap://UML_LIBRARIES/UMLPrimitiveTypes.library.uml#String"/>
+    </ownedAttribute>
+    <ownedAttribute xmi:id="_Sa0IzrdBEfGxWbnUAPLcOg" name="price" visibility="public" isUnique="false">
+      <type xmi:type="uml:PrimitiveType" href="pathmap://UML_LIBRARIES/EcorePrimitiveTypes.library.uml#EDouble"/>
+    </ownedAttribute>
+    <ownedAttribute xmi:id="_Sa0Iz7dBEfGxWbnUAPLcOg" name="category" visibility="public" type="_Sa0I0bdBEfGxWbnUAPLcOg" isUnique="false"/>
+  </packagedElement>
+  <packagedElement xmi:type="uml:Dependency" xmi:id="_Sa0I0LdBEfGxWbnUAPLcOg" name="" supplier="_Sa0I0bdBEfGxWbnUAPLcOg" client="_Sa0IzLdBEfGxWbnUAPLcOg"/>
+  <packagedElement xmi:type="uml:Enumeration" xmi:id="_Sa0I0bdBEfGxWbnUAPLcOg" name="CATEGORY">
+    <ownedLiteral xmi:id="_Sa0I0rdBEfGxWbnUAPLcOg" name="APPETIZER"/>
+    <ownedLiteral xmi:id="_Sa0I07dBEfGxWbnUAPLcOg" name="MAINCOURSE"/>
+    <ownedLiteral xmi:id="_Sa0I1LdBEfGxWbnUAPLcOg" name="SOUP"/>
+    <ownedLiteral xmi:id="_Sa0I1bdBEfGxWbnUAPLcOg" name="DESSERT"/>
+    <ownedLiteral xmi:id="_Sa0I1rdBEfGxWbnUAPLcOg" name="ALCOHOLICDRINK"/>
+    <ownedLiteral xmi:id="_Sa0I17dBEfGxWbnUAPLcOg" name="DRINK"/>
+  </packagedElement>
+  <packagedElement xmi:type="uml:Class" xmi:id="_Sa0I2LdBEfGxWbnUAPLcOg" name="Guest">
+    <ownedAttribute xmi:id="_Sa0I2bdBEfGxWbnUAPLcOg" name="name" visibility="public" isUnique="false">
+      <type xmi:type="uml:PrimitiveType" href="pathmap://UML_LIBRARIES/UMLPrimitiveTypes.library.uml#String"/>
+    </ownedAttribute>
+    <ownedAttribute xmi:id="_Sa0I2rdBEfGxWbnUAPLcOg" name="phonenumber" visibility="public" isUnique="false">
+      <type xmi:type="uml:PrimitiveType" href="pathmap://UML_LIBRARIES/UMLPrimitiveTypes.library.uml#String"/>
+    </ownedAttribute>
+    <ownedOperation xmi:id="_Sa0I27dBEfGxWbnUAPLcOg" name="createReservation" visibility="public">
+      <ownedParameter xmi:id="_Sa0I3LdBEfGxWbnUAPLcOg" name="guests" type="_Sa0I2LdBEfGxWbnUAPLcOg" isUnique="false">
+        <upperValue xmi:type="uml:LiteralUnlimitedNatural" xmi:id="_Sa0I3bdBEfGxWbnUAPLcOg" value="*"/>
+        <lowerValue xmi:type="uml:LiteralInteger" xmi:id="_Sa0I3rdBEfGxWbnUAPLcOg"/>
+        <defaultValue xmi:type="uml:LiteralString" xmi:id="_Sa0I37dBEfGxWbnUAPLcOg" value=""/>
+      </ownedParameter>
+      <ownedParameter xmi:id="_Sa0I4LdBEfGxWbnUAPLcOg" name="table" type="_Sa0ItLdBEfGxWbnUAPLcOg" isUnique="false">
+        <upperValue xmi:type="uml:LiteralUnlimitedNatural" xmi:id="_Sa0I4bdBEfGxWbnUAPLcOg" value="*"/>
+        <lowerValue xmi:type="uml:LiteralInteger" xmi:id="_Sa0I4rdBEfGxWbnUAPLcOg"/>
+        <defaultValue xmi:type="uml:LiteralString" xmi:id="_Sa0I47dBEfGxWbnUAPLcOg" value=""/>
+      </ownedParameter>
+      <ownedParameter xmi:id="_Sa0I5LdBEfGxWbnUAPLcOg" name="date" isUnique="false">
+        <type xmi:type="uml:PrimitiveType" href="pathmap://UML_LIBRARIES/EcorePrimitiveTypes.library.uml#EDate"/>
+        <upperValue xmi:type="uml:LiteralUnlimitedNatural" xmi:id="_Sa0I5bdBEfGxWbnUAPLcOg" value="1"/>
+        <lowerValue xmi:type="uml:LiteralInteger" xmi:id="_Sa0I5rdBEfGxWbnUAPLcOg" value="1"/>
+        <defaultValue xmi:type="uml:LiteralString" xmi:id="_Sa0I57dBEfGxWbnUAPLcOg" value=""/>
+      </ownedParameter>
+      <ownedParameter xmi:id="_Sa0I6LdBEfGxWbnUAPLcOg" type="_Sa0I7LdBEfGxWbnUAPLcOg" isUnique="false" direction="return">
+        <upperValue xmi:type="uml:LiteralUnlimitedNatural" xmi:id="_Sa0I6bdBEfGxWbnUAPLcOg" value="1"/>
+        <lowerValue xmi:type="uml:LiteralInteger" xmi:id="_Sa0I6rdBEfGxWbnUAPLcOg" value="1"/>
+        <defaultValue xmi:type="uml:LiteralString" xmi:id="_Sa0I67dBEfGxWbnUAPLcOg" value=""/>
+      </ownedParameter>
+    </ownedOperation>
+  </packagedElement>
+  <packagedElement xmi:type="uml:Class" xmi:id="_Sa0I7LdBEfGxWbnUAPLcOg" name="Reservation">
+    <ownedAttribute xmi:id="_Sa0I7bdBEfGxWbnUAPLcOg" name="guest" visibility="public" type="_Sa0I2LdBEfGxWbnUAPLcOg" isUnique="false" aggregation="composite" association="_Sa0I97dBEfGxWbnUAPLcOg">
+      <upperValue xmi:type="uml:LiteralUnlimitedNatural" xmi:id="_Sa0I7rdBEfGxWbnUAPLcOg" value="*"/>
+    </ownedAttribute>
+    <ownedAttribute xmi:id="_Sa0I77dBEfGxWbnUAPLcOg" name="table" visibility="public" type="_Sa0ItLdBEfGxWbnUAPLcOg" isUnique="false" association="_Sa0I-bdBEfGxWbnUAPLcOg">
+      <upperValue xmi:type="uml:LiteralUnlimitedNatural" xmi:id="_Sa0I8LdBEfGxWbnUAPLcOg" value="*"/>
+    </ownedAttribute>
+    <ownedAttribute xmi:id="_Sa0I8bdBEfGxWbnUAPLcOg" name="date" visibility="public" isUnique="false">
+      <type xmi:type="uml:PrimitiveType" href="pathmap://UML_LIBRARIES/EcorePrimitiveTypes.library.uml#EDate"/>
+    </ownedAttribute>
+    <ownedOperation xmi:id="_Sa0I8rdBEfGxWbnUAPLcOg" name="checkLoyalty" visibility="public">
+      <ownedParameter xmi:id="_Sa0I87dBEfGxWbnUAPLcOg" isUnique="false" direction="return">
+        <type xmi:type="uml:PrimitiveType" href="pathmap://UML_LIBRARIES/UMLPrimitiveTypes.library.uml#Boolean"/>
+        <upperValue xmi:type="uml:LiteralUnlimitedNatural" xmi:id="_Sa0I9LdBEfGxWbnUAPLcOg" value="1"/>
+        <lowerValue xmi:type="uml:LiteralInteger" xmi:id="_Sa0I9bdBEfGxWbnUAPLcOg" value="1"/>
+        <defaultValue xmi:type="uml:LiteralString" xmi:id="_Sa0I9rdBEfGxWbnUAPLcOg" value=""/>
+      </ownedParameter>
+    </ownedOperation>
+  </packagedElement>
+  <packagedElement xmi:type="uml:Association" xmi:id="_Sa0I97dBEfGxWbnUAPLcOg" memberEnd="_Sa0I7bdBEfGxWbnUAPLcOg _Sa0I-LdBEfGxWbnUAPLcOg">
+    <ownedEnd xmi:id="_Sa0I-LdBEfGxWbnUAPLcOg" visibility="public" type="_Sa0I7LdBEfGxWbnUAPLcOg" isUnique="false" association="_Sa0I97dBEfGxWbnUAPLcOg"/>
+  </packagedElement>
+  <packagedElement xmi:type="uml:Association" xmi:id="_Sa0I-bdBEfGxWbnUAPLcOg" memberEnd="_Sa0I77dBEfGxWbnUAPLcOg _Sa0I-rdBEfGxWbnUAPLcOg">
+    <ownedEnd xmi:id="_Sa0I-rdBEfGxWbnUAPLcOg" visibility="public" type="_Sa0I7LdBEfGxWbnUAPLcOg" isUnique="false" association="_Sa0I-bdBEfGxWbnUAPLcOg"/>
+  </packagedElement>
+  <packagedElement xmi:type="uml:Class" xmi:id="_Sa0I-7dBEfGxWbnUAPLcOg" name="LoyalGuest">
+    <generalization xmi:id="_Sa0I_LdBEfGxWbnUAPLcOg" general="_Sa0I2LdBEfGxWbnUAPLcOg"/>
+    <ownedAttribute xmi:id="_Sa0I_bdBEfGxWbnUAPLcOg" name="loyaltyCardID" visibility="public" isUnique="false">
+      <type xmi:type="uml:PrimitiveType" href="pathmap://UML_LIBRARIES/UMLPrimitiveTypes.library.uml#Integer"/>
+    </ownedAttribute>
+  </packagedElement>
+</uml:Model>
