@@ -1,0 +1,107 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<uml:Model xmi:version="2.1" xmlns:xmi="http://schema.omg.org/spec/XMI/2.1" xmlns:uml="http://www.eclipse.org/uml2/3.0.0/UML" xmi:id="_D5hrcNLKEfGGtItmY3cMdw" name="gyartosor">
+  <eAnnotations xmi:id="_D5hrcdLKEfGGtItmY3cMdw" source="Objing">
+    <contents xmi:type="uml:Property" xmi:id="_D5hrctLKEfGGtItmY3cMdw" name="exporterVersion">
+      <defaultValue xmi:type="uml:LiteralString" xmi:id="_D5hrc9LKEfGGtItmY3cMdw" value="3.0.0"/>
+    </contents>
+  </eAnnotations>
+  <packagedElement xmi:type="uml:StateMachine" xmi:id="_D5hrdNLKEfGGtItmY3cMdw" name="State Machine">
+    <region xmi:id="_D5hrddLKEfGGtItmY3cMdw">
+      <subvertex xmi:type="uml:Pseudostate" xmi:id="_D5hrdtLKEfGGtItmY3cMdw" name="Initial State"/>
+      <subvertex xmi:type="uml:State" xmi:id="_D5hrd9LKEfGGtItmY3cMdw" name="karbantartas">
+        <connectionPoint xmi:id="_D5hreNLKEfGGtItmY3cMdw" name="vege" kind="exitPoint"/>
+        <region xmi:id="_D5hredLKEfGGtItmY3cMdw" name="Region">
+          <subvertex xmi:type="uml:State" xmi:id="_D5hretLKEfGGtItmY3cMdw" name="olajozas"/>
+          <subvertex xmi:type="uml:State" xmi:id="_D5hre9LKEfGGtItmY3cMdw" name="kazanellenorzes"/>
+          <subvertex xmi:type="uml:Pseudostate" xmi:id="_D5hrfNLKEfGGtItmY3cMdw" name="Initial State"/>
+          <subvertex xmi:type="uml:Pseudostate" xmi:id="_D5hrfdLKEfGGtItmY3cMdw" name="Choice" kind="choice"/>
+          <subvertex xmi:type="uml:Pseudostate" xmi:id="_D5hrftLKEfGGtItmY3cMdw" name="Choice1" kind="choice"/>
+          <subvertex xmi:type="uml:State" xmi:id="_D5hrf9LKEfGGtItmY3cMdw" name="selejt"/>
+          <subvertex xmi:type="uml:Pseudostate" xmi:id="_D5hrgNLKEfGGtItmY3cMdw" name="Terminate State" kind="terminate"/>
+          <subvertex xmi:type="uml:Pseudostate" xmi:id="_D5hrgdLKEfGGtItmY3cMdw" kind="shallowHistory"/>
+          <transition xmi:id="_D5hrgtLKEfGGtItmY3cMdw" name="Transition" source="_D5hretLKEfGGtItmY3cMdw" target="_D5hrfdLKEfGGtItmY3cMdw"/>
+          <transition xmi:id="_D5hrg9LKEfGGtItmY3cMdw" name="Transition" source="_D5hre9LKEfGGtItmY3cMdw" target="_D5hrftLKEfGGtItmY3cMdw"/>
+          <transition xmi:id="_D5hrhNLKEfGGtItmY3cMdw" name="Transition" source="_D5hrfNLKEfGGtItmY3cMdw" target="_D5hretLKEfGGtItmY3cMdw"/>
+          <transition xmi:id="_D5hrhdLKEfGGtItmY3cMdw" name="Transition" source="_D5hrfdLKEfGGtItmY3cMdw" target="_D5hretLKEfGGtItmY3cMdw" guard="_D5hrhtLKEfGGtItmY3cMdw">
+            <ownedRule xmi:id="_D5hrhtLKEfGGtItmY3cMdw" name="keves olaj" constrainedElement="_D5hrhdLKEfGGtItmY3cMdw">
+              <specification xmi:type="uml:LiteralString" xmi:id="_D5hrh9LKEfGGtItmY3cMdw" value="keves olaj"/>
+            </ownedRule>
+          </transition>
+          <transition xmi:id="_D5hriNLKEfGGtItmY3cMdw" name="Transition1" source="_D5hrfdLKEfGGtItmY3cMdw" target="_D5hre9LKEfGGtItmY3cMdw" guard="_D5hridLKEfGGtItmY3cMdw">
+            <ownedRule xmi:id="_D5hridLKEfGGtItmY3cMdw" name="eleg olaj" constrainedElement="_D5hriNLKEfGGtItmY3cMdw">
+              <specification xmi:type="uml:LiteralString" xmi:id="_D5hritLKEfGGtItmY3cMdw" value="eleg olaj"/>
+            </ownedRule>
+          </transition>
+          <transition xmi:id="_D5hri9LKEfGGtItmY3cMdw" name="Transition" source="_D5hrftLKEfGGtItmY3cMdw" target="_D5hrf9LKEfGGtItmY3cMdw" guard="_D5hrjNLKEfGGtItmY3cMdw">
+            <ownedRule xmi:id="_D5hrjNLKEfGGtItmY3cMdw" name="hibas" constrainedElement="_D5hri9LKEfGGtItmY3cMdw">
+              <specification xmi:type="uml:LiteralString" xmi:id="_D5hrjdLKEfGGtItmY3cMdw" value="hibas"/>
+            </ownedRule>
+          </transition>
+          <transition xmi:id="_D5hrjtLKEfGGtItmY3cMdw" name="Transition1" source="_D5hrftLKEfGGtItmY3cMdw" target="_D5hreNLKEfGGtItmY3cMdw" guard="_D5hrj9LKEfGGtItmY3cMdw">
+            <ownedRule xmi:id="_D5hrj9LKEfGGtItmY3cMdw" name="sikeres karbantartas" constrainedElement="_D5hrjtLKEfGGtItmY3cMdw">
+              <specification xmi:type="uml:LiteralString" xmi:id="_D5hrkNLKEfGGtItmY3cMdw" value="sikeres karbantartas"/>
+            </ownedRule>
+          </transition>
+          <transition xmi:id="_D5hrkdLKEfGGtItmY3cMdw" name="Transition" source="_D5hrf9LKEfGGtItmY3cMdw" target="_D5hrgNLKEfGGtItmY3cMdw"/>
+        </region>
+      </subvertex>
+      <subvertex xmi:type="uml:State" xmi:id="_D5hrktLKEfGGtItmY3cMdw" name="vészjelző">
+        <connectionPoint xmi:id="_D5hrk9LKEfGGtItmY3cMdw" name="vege" kind="exitPoint"/>
+        <entry xmi:type="uml:OpaqueBehavior" xmi:id="_D5hrlNLKEfGGtItmY3cMdw">
+          <body>kritikus helyzetbe kerül a vonat</body>
+        </entry>
+        <doActivity xmi:type="uml:OpaqueBehavior" xmi:id="_D5hrldLKEfGGtItmY3cMdw">
+          <body>hangosbemondó</body>
+        </doActivity>
+        <region xmi:id="_D5hrltLKEfGGtItmY3cMdw" name="Region">
+          <subvertex xmi:type="uml:State" xmi:id="_D5hrl9LKEfGGtItmY3cMdw" name="zakatol"/>
+          <subvertex xmi:type="uml:State" xmi:id="_D5hrmNLKEfGGtItmY3cMdw" name="füstöl"/>
+          <subvertex xmi:type="uml:Pseudostate" xmi:id="_D5hrmdLKEfGGtItmY3cMdw" name="Choice" kind="choice"/>
+          <subvertex xmi:type="uml:State" xmi:id="_D5hrmtLKEfGGtItmY3cMdw" name="veszhelyzet vege"/>
+          <subvertex xmi:type="uml:Pseudostate" xmi:id="_D5hrm9LKEfGGtItmY3cMdw" name="Initial State"/>
+          <subvertex xmi:type="uml:Pseudostate" xmi:id="_D5hrnNLKEfGGtItmY3cMdw" name="Choice1" kind="choice"/>
+          <transition xmi:id="_D5hrndLKEfGGtItmY3cMdw" name="Transition" source="_D5hrl9LKEfGGtItmY3cMdw" target="_D5hrmdLKEfGGtItmY3cMdw"/>
+          <transition xmi:id="_D5hrntLKEfGGtItmY3cMdw" name="Transition" source="_D5hrmNLKEfGGtItmY3cMdw" target="_D5hrnNLKEfGGtItmY3cMdw"/>
+          <transition xmi:id="_D5hrn9LKEfGGtItmY3cMdw" name="Transition" source="_D5hrmdLKEfGGtItmY3cMdw" target="_D5hrmtLKEfGGtItmY3cMdw" guard="_D5hroNLKEfGGtItmY3cMdw">
+            <ownedRule xmi:id="_D5hroNLKEfGGtItmY3cMdw" name="vege" constrainedElement="_D5hrn9LKEfGGtItmY3cMdw">
+              <specification xmi:type="uml:LiteralString" xmi:id="_D5hrodLKEfGGtItmY3cMdw" value="vege"/>
+            </ownedRule>
+          </transition>
+          <transition xmi:id="_D5hrotLKEfGGtItmY3cMdw" name="Transition1" source="_D5hrmdLKEfGGtItmY3cMdw" target="_D5hrmNLKEfGGtItmY3cMdw"/>
+          <transition xmi:id="_D5hro9LKEfGGtItmY3cMdw" name="Transition" source="_D5hrmtLKEfGGtItmY3cMdw" target="_D5hrk9LKEfGGtItmY3cMdw"/>
+          <transition xmi:id="_D5hrpNLKEfGGtItmY3cMdw" name="Transition" source="_D5hrm9LKEfGGtItmY3cMdw" target="_D5hrnNLKEfGGtItmY3cMdw"/>
+          <transition xmi:id="_D5hrpdLKEfGGtItmY3cMdw" name="Transition" source="_D5hrnNLKEfGGtItmY3cMdw" target="_D5hrl9LKEfGGtItmY3cMdw"/>
+        </region>
+      </subvertex>
+      <subvertex xmi:type="uml:State" xmi:id="_D5hrptLKEfGGtItmY3cMdw" name="Üzemteszt">
+        <connectionPoint xmi:id="_D5hrp9LKEfGGtItmY3cMdw" name="vege" kind="exitPoint"/>
+        <region xmi:id="_D5hrqNLKEfGGtItmY3cMdw" name="Region">
+          <subvertex xmi:type="uml:State" xmi:id="_D5hrqdLKEfGGtItmY3cMdw" name="selejt"/>
+          <subvertex xmi:type="uml:Pseudostate" xmi:id="_D5hrqtLKEfGGtItmY3cMdw" name="Initial State"/>
+          <subvertex xmi:type="uml:State" xmi:id="_D5hrq9LKEfGGtItmY3cMdw" name="teszt"/>
+          <subvertex xmi:type="uml:Pseudostate" xmi:id="_D5hrrNLKEfGGtItmY3cMdw" name="Choice" kind="choice"/>
+          <subvertex xmi:type="uml:Pseudostate" xmi:id="_D5hrrdLKEfGGtItmY3cMdw" name="Terminate State" kind="terminate"/>
+          <transition xmi:id="_D5hrrtLKEfGGtItmY3cMdw" name="Transition" source="_D5hrqdLKEfGGtItmY3cMdw" target="_D5hrrdLKEfGGtItmY3cMdw"/>
+          <transition xmi:id="_D5hrr9LKEfGGtItmY3cMdw" name="Transition" source="_D5hrqtLKEfGGtItmY3cMdw" target="_D5hrq9LKEfGGtItmY3cMdw"/>
+          <transition xmi:id="_D5hrsNLKEfGGtItmY3cMdw" name="Transition" source="_D5hrq9LKEfGGtItmY3cMdw" target="_D5hrrNLKEfGGtItmY3cMdw"/>
+          <transition xmi:id="_D5hrsdLKEfGGtItmY3cMdw" name="Transition" source="_D5hrrNLKEfGGtItmY3cMdw" target="_D5hrqdLKEfGGtItmY3cMdw" guard="_D5hrstLKEfGGtItmY3cMdw">
+            <ownedRule xmi:id="_D5hrstLKEfGGtItmY3cMdw" name="tonkremegy" constrainedElement="_D5hrsdLKEfGGtItmY3cMdw">
+              <specification xmi:type="uml:LiteralString" xmi:id="_D5hrs9LKEfGGtItmY3cMdw" value="tonkremegy"/>
+            </ownedRule>
+          </transition>
+          <transition xmi:id="_D5hrtNLKEfGGtItmY3cMdw" name="Transition1" source="_D5hrrNLKEfGGtItmY3cMdw" target="_D5hrp9LKEfGGtItmY3cMdw" guard="_D5hrtdLKEfGGtItmY3cMdw">
+            <ownedRule xmi:id="_D5hrtdLKEfGGtItmY3cMdw" name="siker" constrainedElement="_D5hrtNLKEfGGtItmY3cMdw">
+              <specification xmi:type="uml:LiteralString" xmi:id="_D5hrttLKEfGGtItmY3cMdw" value="siker"/>
+            </ownedRule>
+          </transition>
+        </region>
+      </subvertex>
+      <subvertex xmi:type="uml:FinalState" xmi:id="_D5hrt9LKEfGGtItmY3cMdw" name="Final State"/>
+      <transition xmi:id="_D5hruNLKEfGGtItmY3cMdw" name="Transition" source="_D5hrdtLKEfGGtItmY3cMdw" target="_D5hrd9LKEfGGtItmY3cMdw"/>
+      <transition xmi:id="_D5hrudLKEfGGtItmY3cMdw" name="Transition" source="_D5hrd9LKEfGGtItmY3cMdw" target="_D5hrktLKEfGGtItmY3cMdw"/>
+      <transition xmi:id="_D5hrutLKEfGGtItmY3cMdw" name="Transition" source="_D5hreNLKEfGGtItmY3cMdw" target="_D5hrptLKEfGGtItmY3cMdw"/>
+      <transition xmi:id="_D5hru9LKEfGGtItmY3cMdw" name="Transition" source="_D5hrk9LKEfGGtItmY3cMdw" target="_D5hrd9LKEfGGtItmY3cMdw"/>
+      <transition xmi:id="_D5hrvNLKEfGGtItmY3cMdw" name="Transition" source="_D5hrp9LKEfGGtItmY3cMdw" target="_D5hrt9LKEfGGtItmY3cMdw"/>
+    </region>
+  </packagedElement>
+</uml:Model>

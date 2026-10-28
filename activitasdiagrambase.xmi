@@ -1,0 +1,130 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<uml:Model xmi:version="2.1" xmlns:xmi="http://schema.omg.org/spec/XMI/2.1" xmlns:uml="http://www.eclipse.org/uml2/3.0.0/UML" xmi:id="_MMEqENLCEfG89NKxlLPQIw" name="Model">
+  <eAnnotations xmi:id="_MMEqEdLCEfG89NKxlLPQIw" source="Objing">
+    <contents xmi:type="uml:Property" xmi:id="_MMEqEtLCEfG89NKxlLPQIw" name="exporterVersion">
+      <defaultValue xmi:type="uml:LiteralString" xmi:id="_MMEqE9LCEfG89NKxlLPQIw" value="3.0.0"/>
+    </contents>
+  </eAnnotations>
+  <packagedElement xmi:type="uml:Activity" xmi:id="_MMEqFNLCEfG89NKxlLPQIw" name="Activity">
+    <nestedClassifier xmi:type="uml:Collaboration" xmi:id="_MMEqFdLCEfG89NKxlLPQIw" name="locals"/>
+    <node xmi:type="uml:OpaqueAction" xmi:id="_MMEqFtLCEfG89NKxlLPQIw" name="ajandek lista" outgoing="_MMEqMdLCEfG89NKxlLPQIw" incoming="_MMEqQtLCEfG89NKxlLPQIw" inPartition="_MMEqWtLCEfG89NKxlLPQIw">
+      <body></body>
+    </node>
+    <node xmi:type="uml:OpaqueAction" xmi:id="_MMEqF9LCEfG89NKxlLPQIw" name="batyu etetes" outgoing="_MMEqNNLCEfG89NKxlLPQIw" incoming="_MMEqO9LCEfG89NKxlLPQIw" inPartition="_MMEqWtLCEfG89NKxlLPQIw">
+      <body></body>
+    </node>
+    <node xmi:type="uml:OpaqueAction" xmi:id="_MMEqGNLCEfG89NKxlLPQIw" name="javit" outgoing="_MMEqNtLCEfG89NKxlLPQIw" incoming="_MMEqONLCEfG89NKxlLPQIw _MMEqVdLCEfG89NKxlLPQIw" inPartition="_MMEqWtLCEfG89NKxlLPQIw">
+      <body></body>
+    </node>
+    <node xmi:type="uml:MergeNode" xmi:id="_MMEqGdLCEfG89NKxlLPQIw" name="Decision-Merge" outgoing="_MMEqM9LCEfG89NKxlLPQIw" incoming="_MMEqMdLCEfG89NKxlLPQIw _MMEqNtLCEfG89NKxlLPQIw" inPartition="_MMEqWtLCEfG89NKxlLPQIw"/>
+    <node xmi:type="uml:DecisionNode" xmi:id="_MMEqGtLCEfG89NKxlLPQIw" name="Decision-Merge" outgoing="_MMEqONLCEfG89NKxlLPQIw _MMEqO9LCEfG89NKxlLPQIw" incoming="_MMEqM9LCEfG89NKxlLPQIw" inPartition="_MMEqWtLCEfG89NKxlLPQIw"/>
+    <node xmi:type="uml:ActivityFinalNode" xmi:id="_MMEqG9LCEfG89NKxlLPQIw" name="Activity Final Node" incoming="_MMEqPtLCEfG89NKxlLPQIw _MMEqQNLCEfG89NKxlLPQIw" inPartition="_MMEqWtLCEfG89NKxlLPQIw"/>
+    <node xmi:type="uml:OpaqueAction" xmi:id="_MMEqHNLCEfG89NKxlLPQIw" name="ajandek atvesz" outgoing="_MMEqPtLCEfG89NKxlLPQIw" inPartition="_MMEqWtLCEfG89NKxlLPQIw">
+      <inputValue xmi:id="_MMEqHdLCEfG89NKxlLPQIw" name="ajandek" incoming="_MMEqUNLCEfG89NKxlLPQIw">
+        <upperBound xmi:type="uml:LiteralString" xmi:id="_MMEqHtLCEfG89NKxlLPQIw" name="UpperBound" value="1"/>
+      </inputValue>
+      <body></body>
+    </node>
+    <node xmi:type="uml:AcceptEventAction" xmi:id="_MMEqH9LCEfG89NKxlLPQIw" name="bosszankodas" outgoing="_MMEqQNLCEfG89NKxlLPQIw" inPartition="_MMEqWtLCEfG89NKxlLPQIw"/>
+    <node xmi:type="uml:InitialNode" xmi:id="_MMEqINLCEfG89NKxlLPQIw" name="Initial Node" outgoing="_MMEqQtLCEfG89NKxlLPQIw" inPartition="_MMEqWtLCEfG89NKxlLPQIw"/>
+    <node xmi:type="uml:OpaqueAction" xmi:id="_MMEqIdLCEfG89NKxlLPQIw" name="listat megesz" outgoing="_MMEqRNLCEfG89NKxlLPQIw" inPartition="_MMEqW9LCEfG89NKxlLPQIw">
+      <inputValue xmi:id="_MMEqItLCEfG89NKxlLPQIw" name="lista" incoming="_MMEqNNLCEfG89NKxlLPQIw">
+        <upperBound xmi:type="uml:LiteralString" xmi:id="_MMEqI9LCEfG89NKxlLPQIw" name="UpperBound" value="1"/>
+      </inputValue>
+      <body></body>
+    </node>
+    <node xmi:type="uml:ForkNode" xmi:id="_MMEqJNLCEfG89NKxlLPQIw" name="Fork/Join" outgoing="_MMEqRtLCEfG89NKxlLPQIw _MMEqSNLCEfG89NKxlLPQIw" incoming="_MMEqRNLCEfG89NKxlLPQIw" inPartition="_MMEqW9LCEfG89NKxlLPQIw">
+      <eAnnotations xmi:id="_MMEqJdLCEfG89NKxlLPQIw" source="Objing">
+        <contents xmi:type="uml:Property" xmi:id="_MMEqJtLCEfG89NKxlLPQIw" name="JoinSpecification">
+          <defaultValue xmi:type="uml:LiteralString" xmi:id="_MMEqJ9LCEfG89NKxlLPQIw" value="and"/>
+        </contents>
+        <contents xmi:type="uml:Property" xmi:id="_MMEqKNLCEfG89NKxlLPQIw" name="isCombineDuplicate"/>
+      </eAnnotations>
+    </node>
+    <node xmi:type="uml:AcceptEventAction" xmi:id="_MMEqKdLCEfG89NKxlLPQIw" name="batyutimer" outgoing="_MMEqStLCEfG89NKxlLPQIw" inPartition="_MMEqW9LCEfG89NKxlLPQIw"/>
+    <node xmi:type="uml:OpaqueAction" xmi:id="_MMEqKtLCEfG89NKxlLPQIw" name="lista feldolgozas" outgoing="_MMEqTNLCEfG89NKxlLPQIw" incoming="_MMEqRtLCEfG89NKxlLPQIw" inPartition="_MMEqW9LCEfG89NKxlLPQIw">
+      <body></body>
+    </node>
+    <node xmi:type="uml:OpaqueAction" xmi:id="_MMEqK9LCEfG89NKxlLPQIw" name="Timeroff" outgoing="_MMEqTtLCEfG89NKxlLPQIw" incoming="_MMEqUtLCEfG89NKxlLPQIw" inPartition="_MMEqW9LCEfG89NKxlLPQIw">
+      <body></body>
+    </node>
+    <node xmi:type="uml:OpaqueAction" xmi:id="_MMEqLNLCEfG89NKxlLPQIw" name="ajandek kikop" outgoing="_MMEqUNLCEfG89NKxlLPQIw" incoming="_MMEqTtLCEfG89NKxlLPQIw" inPartition="_MMEqW9LCEfG89NKxlLPQIw">
+      <body></body>
+    </node>
+    <node xmi:type="uml:DecisionNode" xmi:id="_MMEqLdLCEfG89NKxlLPQIw" name="Decision-Merge" outgoing="_MMEqUtLCEfG89NKxlLPQIw _MMEqVdLCEfG89NKxlLPQIw" incoming="_MMEqTNLCEfG89NKxlLPQIw" inPartition="_MMEqW9LCEfG89NKxlLPQIw"/>
+    <node xmi:type="uml:FlowFinalNode" xmi:id="_MMEqLtLCEfG89NKxlLPQIw" name="Flow Final Node" incoming="_MMEqWNLCEfG89NKxlLPQIw" inPartition="_MMEqW9LCEfG89NKxlLPQIw"/>
+    <node xmi:type="uml:OpaqueAction" xmi:id="_MMEqL9LCEfG89NKxlLPQIw" name="timer inditas" outgoing="_MMEqWNLCEfG89NKxlLPQIw" incoming="_MMEqSNLCEfG89NKxlLPQIw" inPartition="_MMEqW9LCEfG89NKxlLPQIw">
+      <body></body>
+    </node>
+    <node xmi:type="uml:SendSignalAction" xmi:id="_MMEqMNLCEfG89NKxlLPQIw" name="batyutonkremegy" incoming="_MMEqStLCEfG89NKxlLPQIw" inPartition="_MMEqW9LCEfG89NKxlLPQIw"/>
+    <edge xmi:type="uml:ControlFlow" xmi:id="_MMEqMdLCEfG89NKxlLPQIw" name="ControlFlow" source="_MMEqFtLCEfG89NKxlLPQIw" target="_MMEqGdLCEfG89NKxlLPQIw">
+      <weight xmi:type="uml:LiteralInteger" xmi:id="_MMEqMtLCEfG89NKxlLPQIw" value="1"/>
+    </edge>
+    <edge xmi:type="uml:ControlFlow" xmi:id="_MMEqM9LCEfG89NKxlLPQIw" source="_MMEqGdLCEfG89NKxlLPQIw" target="_MMEqGtLCEfG89NKxlLPQIw"/>
+    <edge xmi:type="uml:ObjectFlow" xmi:id="_MMEqNNLCEfG89NKxlLPQIw" name="ObjectFlow" source="_MMEqF9LCEfG89NKxlLPQIw" target="_MMEqItLCEfG89NKxlLPQIw">
+      <weight xmi:type="uml:LiteralInteger" xmi:id="_MMEqNdLCEfG89NKxlLPQIw" value="1"/>
+    </edge>
+    <edge xmi:type="uml:ControlFlow" xmi:id="_MMEqNtLCEfG89NKxlLPQIw" name="ControlFlow" source="_MMEqGNLCEfG89NKxlLPQIw" target="_MMEqGdLCEfG89NKxlLPQIw">
+      <weight xmi:type="uml:LiteralInteger" xmi:id="_MMEqN9LCEfG89NKxlLPQIw" value="1"/>
+    </edge>
+    <edge xmi:type="uml:ControlFlow" xmi:id="_MMEqONLCEfG89NKxlLPQIw" name="ControlFlow" source="_MMEqGtLCEfG89NKxlLPQIw" target="_MMEqGNLCEfG89NKxlLPQIw">
+      <guard xmi:type="uml:OpaqueExpression" xmi:id="_MMEqOdLCEfG89NKxlLPQIw">
+        <body>hibas</body>
+      </guard>
+      <weight xmi:type="uml:LiteralInteger" xmi:id="_MMEqOtLCEfG89NKxlLPQIw" value="1"/>
+    </edge>
+    <edge xmi:type="uml:ControlFlow" xmi:id="_MMEqO9LCEfG89NKxlLPQIw" name="ControlFlow" source="_MMEqGtLCEfG89NKxlLPQIw" target="_MMEqF9LCEfG89NKxlLPQIw">
+      <guard xmi:type="uml:OpaqueExpression" xmi:id="_MMEqPNLCEfG89NKxlLPQIw">
+        <body>nincs hiba</body>
+      </guard>
+      <weight xmi:type="uml:LiteralInteger" xmi:id="_MMEqPdLCEfG89NKxlLPQIw" value="1"/>
+    </edge>
+    <edge xmi:type="uml:ControlFlow" xmi:id="_MMEqPtLCEfG89NKxlLPQIw" name="ControlFlow" source="_MMEqHNLCEfG89NKxlLPQIw" target="_MMEqG9LCEfG89NKxlLPQIw">
+      <weight xmi:type="uml:LiteralInteger" xmi:id="_MMEqP9LCEfG89NKxlLPQIw" value="1"/>
+    </edge>
+    <edge xmi:type="uml:ControlFlow" xmi:id="_MMEqQNLCEfG89NKxlLPQIw" name="ControlFlow" source="_MMEqH9LCEfG89NKxlLPQIw" target="_MMEqG9LCEfG89NKxlLPQIw">
+      <weight xmi:type="uml:LiteralInteger" xmi:id="_MMEqQdLCEfG89NKxlLPQIw" value="1"/>
+    </edge>
+    <edge xmi:type="uml:ControlFlow" xmi:id="_MMEqQtLCEfG89NKxlLPQIw" name="ControlFlow" source="_MMEqINLCEfG89NKxlLPQIw" target="_MMEqFtLCEfG89NKxlLPQIw">
+      <weight xmi:type="uml:LiteralInteger" xmi:id="_MMEqQ9LCEfG89NKxlLPQIw" value="1"/>
+    </edge>
+    <edge xmi:type="uml:ControlFlow" xmi:id="_MMEqRNLCEfG89NKxlLPQIw" name="ControlFlow" source="_MMEqIdLCEfG89NKxlLPQIw" target="_MMEqJNLCEfG89NKxlLPQIw">
+      <weight xmi:type="uml:LiteralInteger" xmi:id="_MMEqRdLCEfG89NKxlLPQIw" value="1"/>
+    </edge>
+    <edge xmi:type="uml:ControlFlow" xmi:id="_MMEqRtLCEfG89NKxlLPQIw" name="ControlFlow" source="_MMEqJNLCEfG89NKxlLPQIw" target="_MMEqKtLCEfG89NKxlLPQIw">
+      <weight xmi:type="uml:LiteralInteger" xmi:id="_MMEqR9LCEfG89NKxlLPQIw" value="1"/>
+    </edge>
+    <edge xmi:type="uml:ControlFlow" xmi:id="_MMEqSNLCEfG89NKxlLPQIw" name="ControlFlow" source="_MMEqJNLCEfG89NKxlLPQIw" target="_MMEqL9LCEfG89NKxlLPQIw">
+      <weight xmi:type="uml:LiteralInteger" xmi:id="_MMEqSdLCEfG89NKxlLPQIw" value="1"/>
+    </edge>
+    <edge xmi:type="uml:ControlFlow" xmi:id="_MMEqStLCEfG89NKxlLPQIw" name="ControlFlow" source="_MMEqKdLCEfG89NKxlLPQIw" target="_MMEqMNLCEfG89NKxlLPQIw">
+      <weight xmi:type="uml:LiteralInteger" xmi:id="_MMEqS9LCEfG89NKxlLPQIw" value="1"/>
+    </edge>
+    <edge xmi:type="uml:ControlFlow" xmi:id="_MMEqTNLCEfG89NKxlLPQIw" name="ControlFlow" source="_MMEqKtLCEfG89NKxlLPQIw" target="_MMEqLdLCEfG89NKxlLPQIw">
+      <weight xmi:type="uml:LiteralInteger" xmi:id="_MMEqTdLCEfG89NKxlLPQIw" value="1"/>
+    </edge>
+    <edge xmi:type="uml:ControlFlow" xmi:id="_MMEqTtLCEfG89NKxlLPQIw" name="ControlFlow" source="_MMEqK9LCEfG89NKxlLPQIw" target="_MMEqLNLCEfG89NKxlLPQIw">
+      <weight xmi:type="uml:LiteralInteger" xmi:id="_MMEqT9LCEfG89NKxlLPQIw" value="1"/>
+    </edge>
+    <edge xmi:type="uml:ObjectFlow" xmi:id="_MMEqUNLCEfG89NKxlLPQIw" name="ObjectFlow" source="_MMEqLNLCEfG89NKxlLPQIw" target="_MMEqHdLCEfG89NKxlLPQIw">
+      <weight xmi:type="uml:LiteralInteger" xmi:id="_MMEqUdLCEfG89NKxlLPQIw" value="1"/>
+    </edge>
+    <edge xmi:type="uml:ControlFlow" xmi:id="_MMEqUtLCEfG89NKxlLPQIw" name="ControlFlow" source="_MMEqLdLCEfG89NKxlLPQIw" target="_MMEqK9LCEfG89NKxlLPQIw">
+      <guard xmi:type="uml:OpaqueExpression" xmi:id="_MMEqU9LCEfG89NKxlLPQIw">
+        <body>hibatlan</body>
+      </guard>
+      <weight xmi:type="uml:LiteralInteger" xmi:id="_MMEqVNLCEfG89NKxlLPQIw" value="1"/>
+    </edge>
+    <edge xmi:type="uml:ControlFlow" xmi:id="_MMEqVdLCEfG89NKxlLPQIw" name="ControlFlow" source="_MMEqLdLCEfG89NKxlLPQIw" target="_MMEqGNLCEfG89NKxlLPQIw">
+      <guard xmi:type="uml:OpaqueExpression" xmi:id="_MMEqVtLCEfG89NKxlLPQIw">
+        <body>hibas</body>
+      </guard>
+      <weight xmi:type="uml:LiteralInteger" xmi:id="_MMEqV9LCEfG89NKxlLPQIw" value="1"/>
+    </edge>
+    <edge xmi:type="uml:ControlFlow" xmi:id="_MMEqWNLCEfG89NKxlLPQIw" name="ControlFlow" source="_MMEqL9LCEfG89NKxlLPQIw" target="_MMEqLtLCEfG89NKxlLPQIw">
+      <weight xmi:type="uml:LiteralInteger" xmi:id="_MMEqWdLCEfG89NKxlLPQIw" value="1"/>
+    </edge>
+    <group xmi:type="uml:ActivityPartition" xmi:id="_MMEqWtLCEfG89NKxlLPQIw" name="telapo" node="_MMEqFtLCEfG89NKxlLPQIw _MMEqF9LCEfG89NKxlLPQIw _MMEqGNLCEfG89NKxlLPQIw _MMEqGdLCEfG89NKxlLPQIw _MMEqGtLCEfG89NKxlLPQIw _MMEqG9LCEfG89NKxlLPQIw _MMEqHNLCEfG89NKxlLPQIw _MMEqH9LCEfG89NKxlLPQIw _MMEqINLCEfG89NKxlLPQIw"/>
+    <group xmi:type="uml:ActivityPartition" xmi:id="_MMEqW9LCEfG89NKxlLPQIw" name="batyu" node="_MMEqIdLCEfG89NKxlLPQIw _MMEqJNLCEfG89NKxlLPQIw _MMEqKdLCEfG89NKxlLPQIw _MMEqKtLCEfG89NKxlLPQIw _MMEqK9LCEfG89NKxlLPQIw _MMEqLNLCEfG89NKxlLPQIw _MMEqLdLCEfG89NKxlLPQIw _MMEqLtLCEfG89NKxlLPQIw _MMEqL9LCEfG89NKxlLPQIw _MMEqMNLCEfG89NKxlLPQIw"/>
+  </packagedElement>
+</uml:Model>

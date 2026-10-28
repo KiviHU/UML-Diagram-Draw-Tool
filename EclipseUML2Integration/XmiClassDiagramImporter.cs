@@ -4,10 +4,15 @@ using System.IO;
 using System.Linq;
 using System.Xml;
 using System.Xml.Linq;
+/*
+    ez egyenlőre csak a class diagramot tudja beolvasni
+    a többi külön .cs fileban lesz megírva
 
+
+*/
 namespace EclipseUML2Integration
 {
-    public sealed class XmiImporter
+    public sealed class XmiClassDiagramImporter
     {
         public UmlModel Import(string filePath)
         {
