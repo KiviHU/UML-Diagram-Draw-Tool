@@ -51,6 +51,11 @@ namespace EclipseUML2Integration
             return (string?)element.Attribute(XmiNamespace + "id");
         }
 
+        public static string? GetVersion(XElement model)
+        {
+            return (string?)model.Document?.Root?.Attribute(XmiNamespace + "version");
+        }
+
         public static string GetMetaclass(XElement element)
         {
             var xmiType = (string?)element.Attribute(XmiNamespace + "type");
@@ -80,6 +85,81 @@ namespace EclipseUML2Integration
             var value = GetAttribute(element, "value");
             return value ?? (string.IsNullOrWhiteSpace(element.Value) ? null : element.Value);
         }
+    }
+
+    public class UmlElement
+    {
+        public string? Id { get; set; }
+        public string? Name { get; set; }
+        public string Metaclass { get; set; } = string.Empty;
+    }
+
+    public class UmlPackage : UmlElement
+    {
+        public List<UmlElement> PackagedElements { get; } = new List<UmlElement>();
+    }
+
+    public sealed class UmlClassDiagram : UmlPackage
+    {
+        public string? XmiVersion { get; set; }
+    }
+
+    public sealed class UmlClass : UmlElement
+    {
+        public List<UmlProperty> Attributes { get; } = new List<UmlProperty>();
+        public List<UmlOperation> Operations { get; } = new List<UmlOperation>();
+        public List<UmlGeneralization> Generalizations { get; } = new List<UmlGeneralization>();
+    }
+
+    public sealed class UmlEnumeration : UmlElement
+    {
+        public List<UmlEnumerationLiteral> Literals { get; } = new List<UmlEnumerationLiteral>();
+    }
+
+    public sealed class UmlAssociation : UmlElement
+    {
+        public List<string> MemberEndIds { get; set; } = new List<string>();
+        public List<UmlProperty> OwnedEnds { get; } = new List<UmlProperty>();
+    }
+
+    public sealed class UmlDependency : UmlElement
+    {
+        public List<string> ClientIds { get; set; } = new List<string>();
+        public List<string> SupplierIds { get; set; } = new List<string>();
+    }
+
+    public sealed class UmlProperty : UmlElement
+    {
+        public string? Visibility { get; set; }
+        public UmlTypeReference? Type { get; set; }
+        public string? LowerBound { get; set; }
+        public string? UpperBound { get; set; }
+        public string? Aggregation { get; set; }
+        public string? AssociationId { get; set; }
+        public string? Direction { get; set; }
+        public bool? IsUnique { get; set; }
+    }
+
+    public sealed class UmlOperation : UmlElement
+    {
+        public string? Visibility { get; set; }
+        public List<UmlProperty> Parameters { get; } = new List<UmlProperty>();
+    }
+
+    public sealed class UmlGeneralization : UmlElement
+    {
+        public string? GeneralId { get; set; }
+    }
+
+    public sealed class UmlEnumerationLiteral : UmlElement
+    {
+    }
+
+    public sealed class UmlTypeReference
+    {
+        public string? Id { get; set; }
+        public string? Href { get; set; }
+        public string? Metaclass { get; set; }
     }
 
     public sealed class UmlStateMachineDiagram
