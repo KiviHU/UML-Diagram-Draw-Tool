@@ -19,6 +19,7 @@ public sealed class UmlModel
 
     public string? Name { get; set; }
     public IReadOnlyCollection<UmlElement> Elements => _elements.Values;
+    public List<Diagram> Diagrams { get; } = new();
 
     public void Add(UmlElement element) => _elements.Add(element.Id, element);
     public bool Remove(ElementId id) => _elements.Remove(id);
