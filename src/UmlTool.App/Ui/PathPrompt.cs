@@ -1,4 +1,4 @@
-using ImGuiNET;
+using Hexa.NET.ImGui;
 using UmlTool.App.Localization;
 
 namespace UmlTool.App.Ui;
@@ -41,7 +41,7 @@ public sealed class PathPrompt
         var open = true;
         if (ImGui.BeginPopupModal(Loc.Id(_titleKey, PopupId), ref open, ImGuiWindowFlags.AlwaysAutoResize))
         {
-            ImGui.Text(Loc.T("dialog.path"));
+            Txt.Text(Loc.T("dialog.path"));
             ImGui.SetNextItemWidth(520);
             var confirmed = ImGui.InputText("###path_input", ref _path, 1024, ImGuiInputTextFlags.EnterReturnsTrue);
 

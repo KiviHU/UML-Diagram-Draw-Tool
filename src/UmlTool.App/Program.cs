@@ -1,5 +1,5 @@
 using System.Numerics;
-using ImGuiNET;
+using Hexa.NET.ImGui;
 using SDL2;
 using UmlTool.App.Localization;
 using UmlTool.App.Platform;
@@ -52,10 +52,10 @@ internal static unsafe class Program
 
         ImGui.CreateContext();
         var io = ImGui.GetIO();
-        // A dokkolás (ImGuiConfigFlags.DockingEnable) a hivatalos ImGui.NET csomagban nincs benne;
-        // az A szál a 2. napon dönt: docking-ág csomag vagy saját panelelrendezés.
-        io.NativePtr->IniFilename = (byte*)System.Runtime.InteropServices.Marshal.StringToHGlobalAnsi("imgui.ini");
-        FontSetup.Load(io, window, renderer);
+        // Dokkolás: a panelek egymáshoz és az ablakkerethez tapadnak, fülekbe rendezhetők és áthúzhatók.
+        // Önálló OS-ablakok (ViewportsEnable) nincsenek bekapcsolva: az ablakok az alkalmazáson belül maradnak.
+        io.ConfigFlags |= ImGuiConfigFlags.DockingEnable;
+        FontSetup.Load(io);
         ImGui.StyleColorsLight();
 
         using var imguiRenderer = new ImGuiSdlRenderer(renderer);

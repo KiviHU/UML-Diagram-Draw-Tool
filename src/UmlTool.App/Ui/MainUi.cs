@@ -1,5 +1,5 @@
 using System.Numerics;
-using ImGuiNET;
+using Hexa.NET.ImGui;
 using UmlTool.App.Localization;
 using UmlTool.Core.Model;
 using UmlTool.Core.Syntax;
@@ -7,9 +7,10 @@ using UmlTool.Core.Syntax;
 namespace UmlTool.App.Ui;
 
 /// <summary>
-/// A főablak felülete: menü, modellböngésző, vászon, tulajdonságpanel és állapotsor. Az ImGui.NET csomag nem
-/// tartalmaz dokkolást, ezért a panelek szabadon mozgatható ablakok, amelyek első indításkor a helyükre kerülnek,
-/// az elrendezést pedig az imgui.ini őrzi meg. Minden felhasználónak látható szöveg a Loc-on keresztül jön.
+/// A főablak felülete: menü, modellböngésző, vászon, tulajdonságpanel és állapotsor. A panelek dokkolhatók:
+/// egymáshoz és az ablakkerethez tapadnak, fülekbe rendezhetők, és a fülek áthúzhatók egyik panelből a másikba.
+/// Az alapelrendezés (modellböngésző balra, vászon középen, tulajdonságok alul) csak akkor készül el, ha még nincs
+/// mentett elrendezés; azt az imgui.ini őrzi. Minden felhasználónak látható szöveg a Loc-on keresztül jön.
 /// </summary>
 public sealed class MainUi
 {
@@ -19,6 +20,7 @@ public sealed class MainUi
     private readonly UserSettings _settings;
     private readonly PathPrompt _prompt = new();
     private string? _errorToShow;
+    private bool _resetLayout;
 
     public MainUi(AppState state, UserSettings settings)
     {
@@ -38,15 +40,66 @@ public sealed class MainUi
         var menuHeight = ImGui.GetFrameHeight();
         var area = viewport.Pos + new Vector2(0, menuHeight);
         var size = viewport.Size - new Vector2(0, menuHeight + StatusBarHeight);
-        var leftWidth = MathF.Min(280f, size.X * 0.22f);
-        var rightWidth = MathF.Min(300f, size.X * 0.24f);
 
-        DrawModelBrowser(area, new Vector2(leftWidth, size.Y));
-        DrawCanvas(area + new Vector2(leftWidth, 0), new Vector2(size.X - leftWidth - rightWidth, size.Y));
-        DrawProperties(area + new Vector2(size.X - rightWidth, 0), new Vector2(rightWidth, size.Y));
+        DrawDockHost(area, size);
+        DrawModelBrowser();
+        DrawCanvas();
+        DrawProperties();
         DrawStatusBar(area + new Vector2(0, size.Y), new Vector2(size.X, StatusBarHeight));
 
         DrawDialogs();
+    }
+
+    // ---- dokkolás ----
+
+    private const string DockSpaceName = "MainDockSpace";
+
+    /// <summary>Az egész munkaterületet kitöltő, láthatatlan ablak, amely a dokkolóhelyet hordozza.</summary>
+    private unsafe void DrawDockHost(Vector2 position, Vector2 size)
+    {
+        ImGui.SetNextWindowPos(position);
+        ImGui.SetNextWindowSize(size);
+
+        const ImGuiWindowFlags flags = ImGuiWindowFlags.NoTitleBar | ImGuiWindowFlags.NoCollapse
+            | ImGuiWindowFlags.NoResize | ImGuiWindowFlags.NoMove | ImGuiWindowFlags.NoDocking
+            | ImGuiWindowFlags.NoBringToFrontOnFocus | ImGuiWindowFlags.NoNavFocus
+            | ImGuiWindowFlags.NoBackground | ImGuiWindowFlags.NoSavedSettings;
+
+        ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, Vector2.Zero);
+        ImGui.PushStyleVar(ImGuiStyleVar.WindowBorderSize, 0f);
+        ImGui.PushStyleVar(ImGuiStyleVar.WindowRounding, 0f);
+        ImGui.Begin("###dockhost", flags);
+        ImGui.PopStyleVar(3);
+
+        var id = ImGui.GetID(DockSpaceName);
+        if (_resetLayout || ImGuiP.DockBuilderGetNode(id).IsNull)
+        {
+            BuildDefaultLayout(id, size);
+            _resetLayout = false;
+        }
+
+        ImGui.DockSpace(id, Vector2.Zero, ImGuiDockNodeFlags.None);
+        ImGui.End();
+    }
+
+    /// <summary>Alapelrendezés: modellböngésző balra, a tulajdonságok alul, a vászon középen.</summary>
+    private static unsafe void BuildDefaultLayout(uint id, Vector2 size)
+    {
+        // Az ImGuiDockNodeFlags_DockSpace belső jelző (1 << 10), a publikus enum nem tartalmazza.
+        const ImGuiDockNodeFlags dockSpace = (ImGuiDockNodeFlags)(1 << 10);
+
+        ImGuiP.DockBuilderRemoveNode(id);
+        ImGuiP.DockBuilderAddNode(id, dockSpace);
+        ImGuiP.DockBuilderSetNodeSize(id, size);
+
+        uint left, rest, bottom, center;
+        ImGuiP.DockBuilderSplitNode(id, ImGuiDir.Left, 0.22f, &left, &rest);
+        ImGuiP.DockBuilderSplitNode(rest, ImGuiDir.Down, 0.30f, &bottom, &center);
+
+        ImGuiP.DockBuilderDockWindow("###panel_model", left);
+        ImGuiP.DockBuilderDockWindow("###panel_canvas", center);
+        ImGuiP.DockBuilderDockWindow("###panel_properties", bottom);
+        ImGuiP.DockBuilderFinish(id);
     }
 
     // ---- menü és gyorsbillentyűk ----
@@ -95,7 +148,7 @@ public sealed class MainUi
                 foreach (var language in Loc.Languages)
                 {
                     var selected = string.Equals(language.Code, Loc.Current, StringComparison.OrdinalIgnoreCase);
-                    if (ImGui.MenuItem(language.Name + "###lang_" + language.Code, null, selected, true))
+                    if (ImGui.MenuItem(language.Name + "###lang_" + language.Code, (string?)null, selected, true))
                     {
                         Loc.Instance.SetLanguage(language.Code);
                         _settings.Language = language.Code;
@@ -104,12 +157,14 @@ public sealed class MainUi
                 }
                 ImGui.EndMenu();
             }
+            ImGui.Separator();
+            if (ImGui.MenuItem(Loc.Id("menu.view.resetLayout", "view_reset_layout"))) _resetLayout = true;
             ImGui.EndMenu();
         }
 
         if (ImGui.BeginMenu(Loc.Id("menu.help", "menu_help")))
         {
-            ImGui.TextDisabled(Loc.T("about.text"));
+            Txt.Disabled(Loc.T("about.text"));
             ImGui.EndMenu();
         }
 
@@ -118,16 +173,14 @@ public sealed class MainUi
 
     // ---- modellböngésző ----
 
-    private void DrawModelBrowser(Vector2 position, Vector2 size)
+    private void DrawModelBrowser()
     {
-        ImGui.SetNextWindowPos(position, ImGuiCond.FirstUseEver);
-        ImGui.SetNextWindowSize(size, ImGuiCond.FirstUseEver);
         ImGui.Begin(Loc.Id("panel.model", "panel_model"));
 
         var model = _state.Model;
         if (model.Elements.Count == 0 && model.Diagrams.All(d => d.Nodes.Count == 0))
         {
-            ImGui.TextDisabled(Loc.T("model.empty"));
+            Txt.Disabled(Loc.T("model.empty"));
         }
         else
         {
@@ -172,8 +225,8 @@ public sealed class MainUi
             {
                 if (element is UmlClassifier classifier)
                 {
-                    foreach (var property in classifier.Properties) ImGui.BulletText(UmlSyntax.Format(property));
-                    foreach (var operation in classifier.Operations) ImGui.BulletText(UmlSyntax.Format(operation));
+                    foreach (var property in classifier.Properties) Txt.Bullet(UmlSyntax.Format(property));
+                    foreach (var operation in classifier.Operations) Txt.Bullet(UmlSyntax.Format(operation));
                 }
                 DrawChildren(element.Id.Value, children);
                 ImGui.TreePop();
@@ -205,39 +258,35 @@ public sealed class MainUi
 
     // ---- vászon ----
 
-    private void DrawCanvas(Vector2 position, Vector2 size)
+    private void DrawCanvas()
     {
-        ImGui.SetNextWindowPos(position, ImGuiCond.FirstUseEver);
-        ImGui.SetNextWindowSize(size, ImGuiCond.FirstUseEver);
         ImGui.Begin(Loc.Id("panel.canvas", "panel_canvas"));
 
         if (_state.ActiveDiagram is { } diagram)
         {
-            ImGui.Text(diagram.Name);
-            ImGui.TextDisabled(Loc.T("canvas.info", diagram.Name, diagram.Nodes.Count, diagram.Edges.Count));
+            Txt.Text(diagram.Name);
+            Txt.Disabled(Loc.T("canvas.info", diagram.Name, diagram.Nodes.Count, diagram.Edges.Count));
         }
         ImGui.Separator();
-        ImGui.TextDisabled(Loc.T("canvas.placeholder"));
+        Txt.Disabled(Loc.T("canvas.placeholder"));
         ImGui.End();
     }
 
     // ---- tulajdonságok ----
 
-    private void DrawProperties(Vector2 position, Vector2 size)
+    private void DrawProperties()
     {
-        ImGui.SetNextWindowPos(position, ImGuiCond.FirstUseEver);
-        ImGui.SetNextWindowSize(size, ImGuiCond.FirstUseEver);
         ImGui.Begin(Loc.Id("panel.properties", "panel_properties"));
 
         var element = _state.CurrentElement();
         if (element is null)
         {
-            ImGui.TextDisabled(Loc.T("props.none"));
+            Txt.Disabled(Loc.T("props.none"));
         }
         else
         {
-            ImGui.Text(Loc.T("props.type", TypeName(element)));
-            ImGui.TextWrapped(Loc.T("props.name", element.Name ?? Loc.T("model.untitled")));
+            Txt.Text(Loc.T("props.type", TypeName(element)));
+            Txt.Wrapped(Loc.T("props.name", element.Name ?? Loc.T("model.untitled")));
             ImGui.Separator();
 
             switch (element)
@@ -251,7 +300,7 @@ public sealed class MainUi
                     break;
                 case UmlRelationship relationship:
                     var ends = relationship.Ends.Select(id => _state.Model.Find(id)?.Name ?? "?").ToList();
-                    ImGui.TextWrapped(Loc.T("props.relation", ends[0], ends[1]));
+                    Txt.Wrapped(Loc.T("props.relation", ends[0], ends[1]));
                     break;
             }
         }
@@ -262,8 +311,8 @@ public sealed class MainUi
     {
         var items = lines.ToList();
         if (items.Count == 0) return;
-        ImGui.TextDisabled(title);
-        foreach (var line in items) ImGui.BulletText(line);
+        Txt.Disabled(title);
+        foreach (var line in items) Txt.Bullet(line);
     }
 
     // ---- állapotsor ----
@@ -272,16 +321,16 @@ public sealed class MainUi
     {
         ImGui.SetNextWindowPos(position);
         ImGui.SetNextWindowSize(size);
-        const ImGuiWindowFlags flags = ImGuiWindowFlags.NoDecoration | ImGuiWindowFlags.NoMove
+        const ImGuiWindowFlags flags = ImGuiWindowFlags.NoDecoration | ImGuiWindowFlags.NoMove | ImGuiWindowFlags.NoDocking
                                        | ImGuiWindowFlags.NoSavedSettings | ImGuiWindowFlags.NoBringToFrontOnFocus;
         ImGui.Begin("###statusbar", flags);
 
         var selected = _state.Selection.Nodes.Count + _state.Selection.Edges.Count;
-        ImGui.Text(Loc.T("status.zoom", 100));
+        Txt.Text(Loc.T("status.zoom", 100));
         ImGui.SameLine(0, 24);
-        ImGui.Text(Loc.T("status.selection", selected));
+        Txt.Text(Loc.T("status.selection", selected));
         ImGui.SameLine(0, 24);
-        ImGui.Text(Loc.T("status.warnings", 0));
+        Txt.Text(Loc.T("status.warnings", 0));
         ImGui.End();
     }
 
@@ -309,7 +358,7 @@ public sealed class MainUi
         var open = true;
         if (ImGui.BeginPopupModal(Loc.Id("dialog.error.title", "dialog_error"), ref open, ImGuiWindowFlags.AlwaysAutoResize))
         {
-            ImGui.TextWrapped(Loc.T("dialog.error.generic", _errorToShow ?? ""));
+            Txt.Wrapped(Loc.T("dialog.error.generic", _errorToShow ?? ""));
             if (ImGui.Button(Loc.Id("dialog.ok", "error_ok"))) ImGui.CloseCurrentPopup();
             ImGui.EndPopup();
         }

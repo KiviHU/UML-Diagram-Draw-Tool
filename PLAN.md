@@ -62,7 +62,7 @@ Az alkalmazás .NET 10-en fut, az SDL2 adja az ablakot és a renderert, a felül
 | --- | --- | --- |
 | Futtatókörnyezet | .NET 10 (LTS), C# 14 | A meglévő projekt már `net10.0`-ra céloz |
 | Ablak, bemenet, renderer | SDL2 a `ppy.SDL2-CS` NuGet csomaggal | Karbantartott C# binding |
-| Felhasználói felület | Dear ImGui az `ImGui.NET` csomaggal | Gyorsan fejleszthető eszköz-UI (menü, panelek, fák, űrlapok) |
+| Felhasználói felület | Dear ImGui a `Hexa.NET.ImGui` csomaggal (docking-ág) | Gyorsan fejleszthető eszköz-UI (menü, panelek, fák, űrlapok) |
 | ImGui backend | Saját SDL_Renderer backend (`SDL_RenderGeometryRaw`) | Kb. 250 sor, nem kell hozzá OpenGL kötés |
 | Vászonrajzolás | ImGui `ImDrawList` egy saját `IDrawSurface` interfész mögött | Ugyanaz a jelölésrajzoló kód vászonra és SVG-be is rajzol |
 | Betűtípus | Mellékelt Noto Sans, Latin Extended-A tartománnyal | Ő és Ű megjelenítése, minden platformon azonos kinézet |
@@ -76,7 +76,7 @@ Az alkalmazás .NET 10-en fut, az SDL2 adja az ablakot és a renderert, a felül
 
 Az SDL2 a követelmény szerint marad, de a platformréteg egy vékony interfész mögött lesz, így később SDL3-ra válthat a többi modul módosítása nélkül.
 
-**Nyitott technikai kérdés (A szál, 2. nap):** a hivatalos ImGui.NET csomag valószínűleg nem tartalmazza a dokkolást (`DockingEnable`). Döntés kell: docking-ágas csomag vagy saját panelelrendezés.
+**Döntés (dokkolás):** a hivatalos ImGui.NET csomag nem tartalmazza a dokkolást, ezért a `Hexa.NET.ImGui` csomagra (MIT, Dear ImGui 1.92 docking-ág, `win-x64` és `linux-x64` natív `cimgui`) váltottunk. Az 1.92-es textúramodell miatt az SDL_Renderer backend `RendererHasTextures` módban működik: az atlaszt az ImGui igény szerint bővíti, ezért nincs kézi karaktertartomány (az ő és ű is így kerül be). Önálló OS-ablakok (`ViewportsEnable`) nincsenek bekapcsolva. A szöveget a `Txt` segédeken át írjuk ki, mert a csomag `Text` hívásai printf-formátumként kezelik a szöveget (egy `%` jel elveszne).
 
 ### Licencek és kereskedelmi felhasználás
 
@@ -85,7 +85,7 @@ A szoftver eladható: minden tervezett függőség megengedő licencű, és egyi
 | Komponens | Licenc | Kötelezettség |
 | --- | --- | --- |
 | SDL2 és [ppy.SDL2-CS](https://github.com/ppy/SDL2-CS) | zlib | A forrásban a licencmegjegyzés marad; a termékben elég a köszönetnyilvánítás |
-| Dear ImGui és [ImGui.NET](https://packages.ecosyste.ms/registries/nuget.org/packages/imgui.net) | MIT | A szerzői jogi és licencszöveg mellékelése |
+| Dear ImGui és [Hexa.NET.ImGui](https://github.com/HexaEngine/Hexa.NET.ImGui) | MIT | A szerzői jogi és licencszöveg mellékelése |
 | [StbImageWriteSharp](https://github.com/StbSharp/StbImageWriteSharp) | Public domain | Nincs |
 | Noto Sans | SIL Open Font License 1.1 | A programmal együtt terjeszthető, önmagában nem adható el; a licencszöveget mellékelni kell |
 | .NET futtatókörnyezet | MIT | A self-contained build miatt a licencszöveg mellékelése |
@@ -173,7 +173,7 @@ A munkafájl a saját `.umlproj` JSON, az XMI csak cserefájl. Ennek az az oka, 
 
 ## Felhasználói felület és interakció
 
-Egy ablak, négy panellel. Az elrendezés az `imgui.ini` fájlba mentődik. (A panelek dokkolhatósága az ImGui.NET csomag miatt még nyitott, lásd a technológiai stacknél.)
+Egy ablak, négy panellel. Az elrendezés az `imgui.ini` fájlba mentődik. A panelek dokkolhatók: egymáshoz és az ablakkerethez tapadnak, fülekbe rendezhetők és áthúzhatók. Az alapelrendezés: modellböngésző balra, vászon középen, tulajdonságok alul; a Nézet menü visszaállítja.
 
 - **Menüsor:** Fájl (Új, Megnyitás, Mentés, XMI import/export, Kép export), Szerkesztés, Nézet, Diagram, Súgó.
 - **Modellböngésző (balra):** a modell fája és a diagramok listája. Egy elem a fából a vászonra húzható.
@@ -281,7 +281,7 @@ A legnagyobb kockázat az egy hét: a terv ezért az első három napon egy telj
 | A saját ImGui–SDL_Renderer backend hibás (vágás, textúra, HiDPI) | Az A szál 1. napja csúszik | Az ImGui hivatalos `imgui_impl_sdlrenderer2` backendjét portoljuk sorról sorra, nem a nulláról írjuk |
 | A Modelio nem fogadja el az exportált XMI-t | Az F10 nem teljesül | Az eredeti `xmi:id`-k és az ismeretlen XML megőrzése; Modelio-próba már a 4. napon |
 | Linuxon hiányzó rendszerkönyvtár vagy Wayland-hiba | A Linux-build nem indul | Mellékelt SDL2; tartalékként `SDL_VIDEODRIVER=x11` (az alkalmazásban `UMLTOOL_VIDEODRIVER`); CI-ban `xvfb` alatti indulási teszt |
-| Az ImGui.NET ritkán frissül | Az új ImGui-funkciók később érkeznek | Az MVP-hez elég a rögzített verzió; szükség esetén saját cimgui build |
+| A `Hexa.NET.ImGui` kötés változhat | A frissítés API-törést okozhat | A verzió rögzített; az ImGui-hívások az `App` projektben vannak, így a csere egy helyre korlátozódik |
 | Az automatikus elrendezés csúnya nagy importált diagramoknál | Rossz első benyomás | Egyszerű rétegzett elrendezés; a kézi igazítás a `.umlproj`-ban megmarad |
 
 **Döntések (2026. nov. 15.):**
@@ -290,5 +290,5 @@ A legnagyobb kockázat az egy hét: a terv ezért az első három napon egy telj
 | --- | --- |
 | Csapatméret | 4 fejlesztő; az ütemterv négy párhuzamos szálra bontva |
 | Modelio-kompatibilitás | Az „Objing 3.0.0” exportálóval készült XMI-k, vagyis a minta fájlok formátuma |
-| macOS | Később; az MVP Windowsra és Linuxra készül. Az SDL2 és az ImGui.NET macOS-t is támogat, csak a CI-t kell bővíteni |
+| macOS | Később; az MVP Windowsra és Linuxra készül. Az SDL2 és a Hexa.NET.ImGui macOS-t is támogat, csak a CI-t kell bővíteni |
 | UI-réteg | Dear ImGui; kereskedelmi terjesztés is lehetséges (lásd: Licencek és kereskedelmi felhasználás) |
