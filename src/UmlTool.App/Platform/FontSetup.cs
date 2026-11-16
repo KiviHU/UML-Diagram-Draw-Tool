@@ -9,7 +9,7 @@ namespace UmlTool.App.Platform;
 /// A fájl: Assets/NotoSans-Regular.ttf (SIL OFL 1.1). Ha hiányzik, az alapbetű marad,
 /// és az ő/ű kérdőjelként jelenik meg.
 /// </summary>
-internal static class FontSetup
+internal static unsafe class FontSetup
 {
     private const float BaseSize = 16f;
 

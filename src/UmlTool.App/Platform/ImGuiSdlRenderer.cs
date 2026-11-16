@@ -83,13 +83,13 @@ public sealed unsafe class ImGuiSdlRenderer : IDisposable
                 // VtxOffset-et nem jelezzük (RendererHasVtxOffset kikapcsolva), ezért a
                 // csúcspuffer indexei a parancslista elejéhez viszonyítottak.
                 var vertices = vtxBuffer + cmd.VtxOffset;
-                SDL.SDL_RenderGeometryRaw(
+                SdlNative.SDL_RenderGeometryRaw(
                     _renderer, cmd.TextureId,
-                    (IntPtr)(&vertices->pos), sizeof(ImDrawVert),
-                    (IntPtr)(&vertices->col), sizeof(ImDrawVert),
-                    (IntPtr)(&vertices->uv), sizeof(ImDrawVert),
+                    (float*)&vertices->pos, sizeof(ImDrawVert),
+                    (int*)&vertices->col, sizeof(ImDrawVert),
+                    (float*)&vertices->uv, sizeof(ImDrawVert),
                     cmdList.VtxBuffer.Size - (int)cmd.VtxOffset,
-                    (IntPtr)(idxBuffer + cmd.IdxOffset), (int)cmd.ElemCount, sizeof(ushort));
+                    idxBuffer + cmd.IdxOffset, (int)cmd.ElemCount, sizeof(ushort));
             }
         }
 

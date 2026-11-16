@@ -5,14 +5,14 @@ using UmlTool.App.Platform;
 
 namespace UmlTool.App;
 
-internal static class Program
+internal static unsafe class Program
 {
     private static int Main(string[] args)
     {
         // Linuxon a Wayland-hibák ellen: UMLTOOL_VIDEODRIVER=x11 kényszeríti az X11-et.
         var videoDriver = Environment.GetEnvironmentVariable("UMLTOOL_VIDEODRIVER");
         if (!string.IsNullOrEmpty(videoDriver))
-            SDL.SDL_SetHint(SDL.SDL_HINT_VIDEODRIVER, videoDriver);
+            SDL.SDL_SetHint("SDL_VIDEODRIVER", videoDriver);
 
         SDL.SDL_SetHint(SDL.SDL_HINT_WINDOWS_DISABLE_THREAD_NAMING, "1");
         SDL.SDL_SetHint(SDL.SDL_HINT_RENDER_SCALE_QUALITY, "1");
@@ -52,7 +52,7 @@ internal static class Program
         var io = ImGui.GetIO();
         // A dokkolás (ImGuiConfigFlags.DockingEnable) a hivatalos ImGui.NET csomagban nincs benne;
         // az A szál a 2. napon dönt: docking-ág csomag vagy saját panelelrendezés.
-        io.IniFilename = "imgui.ini";
+        io.NativePtr->IniFilename = (byte*)System.Runtime.InteropServices.Marshal.StringToHGlobalAnsi("imgui.ini");
         FontSetup.Load(io, window, renderer);
         ImGui.StyleColorsLight();
 

@@ -6,8 +6,7 @@
     <AssemblyName>UmlTool</AssemblyName>
   </PropertyGroup>
   <ItemGroup>
-    <!-- A verziók az 1. napon nem lettek ellenőrizve (nincs hálózat); a CI első futása igazolja. -->
-    <PackageReference Include="ppy.SDL2-CS" Version="1.0.82" />
+    <PackageReference Include="ppy.SDL2-CS" Version="1.0.741-alpha" />
     <PackageReference Include="ImGui.NET" Version="1.91.6.1" />
   </ItemGroup>
   <ItemGroup>

@@ -44,7 +44,7 @@ public sealed class ImGuiSdlInput
                 return true;
 
             case SDL.SDL_EventType.SDL_MOUSEWHEEL:
-                io.AddMouseWheelEvent(e.wheel.preciseX, e.wheel.preciseY);
+                io.AddMouseWheelEvent(e.wheel.x, e.wheel.y);
                 return true;
 
             case SDL.SDL_EventType.SDL_MOUSEBUTTONDOWN:
@@ -52,9 +52,9 @@ public sealed class ImGuiSdlInput
             {
                 var button = e.button.button switch
                 {
-                    SDL.SDL_BUTTON_LEFT => 0,
-                    SDL.SDL_BUTTON_RIGHT => 1,
-                    SDL.SDL_BUTTON_MIDDLE => 2,
+                    (byte)SDL.SDL_BUTTON_LEFT => 0,
+                    (byte)SDL.SDL_BUTTON_RIGHT => 1,
+                    (byte)SDL.SDL_BUTTON_MIDDLE => 2,
                     _ => -1,
                 };
                 if (button < 0) return false;
