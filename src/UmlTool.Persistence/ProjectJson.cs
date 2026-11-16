@@ -1,0 +1,96 @@
+using System.Numerics;
+using UmlTool.Core.Model;
+
+namespace UmlTool.Persistence;
+
+// A .umlproj JSON-alakja. Külön DTO-k, hogy a Core modell belső szerkezete szabadon változhasson,
+// miközben a fájlformátum verziózott és stabil marad. Az elemek egymásra ElementId-val hivatkoznak.
+
+internal sealed class ProjectDto
+{
+    public int FormatVersion { get; set; }
+    public string? Name { get; set; }
+    public List<ElementDto> Elements { get; set; } = new();
+    public List<DiagramDto> Diagrams { get; set; } = new();
+}
+
+internal sealed class ElementDto
+{
+    public string Kind { get; set; } = "";
+    public string Id { get; set; } = "";
+    public string? Name { get; set; }
+    public string? OwnerId { get; set; }
+
+    // classifier
+    public bool? IsAbstract { get; set; }
+    public List<PropertyDto>? Properties { get; set; }
+    public List<OperationDto>? Operations { get; set; }
+
+    // enumeration
+    public List<string>? Literals { get; set; }
+
+    // kapcsolatok: association (end1/end2), generalization (specific/general), dependency (client/supplier)
+    public string? From { get; set; }
+    public string? To { get; set; }
+    public string? Role1 { get; set; }
+    public string? Role2 { get; set; }
+    public string? Multiplicity1 { get; set; }
+    public string? Multiplicity2 { get; set; }
+    public string? Aggregation { get; set; }
+}
+
+internal sealed class PropertyDto
+{
+    public string Id { get; set; } = "";
+    public string? Name { get; set; }
+    public string Visibility { get; set; } = "Private";
+    public string? Type { get; set; }
+    public string? Multiplicity { get; set; }
+    public string? DefaultValue { get; set; }
+    public bool IsStatic { get; set; }
+}
+
+internal sealed class ParameterDto
+{
+    public string Name { get; set; } = "";
+    public string? Type { get; set; }
+}
+
+internal sealed class OperationDto
+{
+    public string Id { get; set; } = "";
+    public string? Name { get; set; }
+    public string Visibility { get; set; } = "Public";
+    public string? ReturnType { get; set; }
+    public List<ParameterDto> Parameters { get; set; } = new();
+    public bool IsStatic { get; set; }
+    public bool IsAbstract { get; set; }
+}
+
+internal sealed class DiagramDto
+{
+    public string Id { get; set; } = "";
+    public string Name { get; set; } = "";
+    public string Kind { get; set; } = nameof(DiagramKind.Class);
+    public List<NodeDto> Nodes { get; set; } = new();
+    public List<EdgeDto> Edges { get; set; } = new();
+}
+
+internal sealed class NodeDto
+{
+    public string ElementId { get; set; } = "";
+    public float X { get; set; }
+    public float Y { get; set; }
+    public float Width { get; set; }
+    public float Height { get; set; }
+    public int ZOrder { get; set; }
+    public string? ParentNodeId { get; set; }
+}
+
+internal sealed class EdgeDto
+{
+    public string ElementId { get; set; } = "";
+    public string Source { get; set; } = "";
+    public string Target { get; set; } = "";
+    public List<float[]> Waypoints { get; set; } = new();
+}

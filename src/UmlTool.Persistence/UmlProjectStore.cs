@@ -1,0 +1,229 @@
+using System.Numerics;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using UmlTool.Core.Model;
+
+namespace UmlTool.Persistence;
+
+/// <summary>A .umlproj fájl (olvasható, behúzott JSON) mentése és betöltése. A mentés atomi.</summary>
+public sealed class UmlProjectStore : IProjectStore
+{
+    private static readonly JsonSerializerOptions Options = new()
+    {
+        WriteIndented = true,
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
+    };
+
+    public void Save(UmlProject project, string path)
+    {
+        ArgumentNullException.ThrowIfNull(project);
+        var json = JsonSerializer.Serialize(ToDto(project), Options);
+
+        // Ideiglenes fájlba írunk, majd átnevezzük: összeomlás közben sem csonkul a meglévő mentés.
+        var temp = path + ".tmp";
+        File.WriteAllText(temp, json);
+        File.Move(temp, path, overwrite: true);
+    }
+
+    public UmlProject Load(string path)
+    {
+        ProjectDto dto;
+        try
+        {
+            dto = JsonSerializer.Deserialize<ProjectDto>(File.ReadAllText(path), Options)
+                ?? throw new InvalidDataException("A projektfájl üres.");
+        }
+        catch (JsonException ex)
+        {
+            throw new InvalidDataException("A projektfájl nem érvényes JSON.", ex);
+        }
+
+        if (dto.FormatVersion < 1 || dto.FormatVersion > UmlProject.CurrentFormatVersion)
+            throw new InvalidDataException($"Nem támogatott formátumverzió: {dto.FormatVersion}.");
+
+        return FromDto(dto);
+    }
+
+    // ---- Core -> DTO ----
+
+    private static ProjectDto ToDto(UmlProject project)
+    {
+        var dto = new ProjectDto
+        {
+            FormatVersion = UmlProject.CurrentFormatVersion,
+            Name = project.Model.Name,
+        };
+
+        foreach (var element in project.Model.Elements)
+            dto.Elements.Add(ToDto(element));
+
+        foreach (var diagram in project.Diagrams)
+        {
+            var d = new DiagramDto { Id = diagram.Id.Value, Name = diagram.Name, Kind = diagram.Kind.ToString() };
+            foreach (var n in diagram.Nodes)
+                d.Nodes.Add(new NodeDto
+                {
+                    ElementId = n.ElementId.Value, X = n.Position.X, Y = n.Position.Y,
+                    Width = n.Size.X, Height = n.Size.Y, ZOrder = n.ZOrder,
+                    ParentNodeId = n.ParentNodeId?.Value,
+                });
+            foreach (var e in diagram.Edges)
+                d.Edges.Add(new EdgeDto
+                {
+                    ElementId = e.ElementId.Value, Source = e.SourceNodeId.Value, Target = e.TargetNodeId.Value,
+                    Waypoints = e.Waypoints.Select(w => new[] { w.X, w.Y }).ToList(),
+                });
+            dto.Diagrams.Add(d);
+        }
+        return dto;
+    }
+
+    private static ElementDto ToDto(UmlElement element)
+    {
+        var dto = new ElementDto { Id = element.Id.Value, Name = element.Name, OwnerId = element.OwnerId?.Value };
+        switch (element)
+        {
+            case UmlPackage:
+                dto.Kind = "package";
+                break;
+            case UmlClassifier classifier:
+                dto.Kind = classifier is UmlInterface ? "interface" : "class";
+                dto.IsAbstract = classifier.IsAbstract ? true : null;
+                dto.Properties = classifier.Properties.Select(p => new PropertyDto
+                {
+                    Id = p.Id.Value, Name = p.Name, Visibility = p.Visibility.ToString(), Type = p.Type,
+                    Multiplicity = p.Multiplicity, DefaultValue = p.DefaultValue, IsStatic = p.IsStatic,
+                }).ToList();
+                dto.Operations = classifier.Operations.Select(o => new OperationDto
+                {
+                    Id = o.Id.Value, Name = o.Name, Visibility = o.Visibility.ToString(), ReturnType = o.ReturnType,
+                    Parameters = o.Parameters.Select(p => new ParameterDto { Name = p.Name, Type = p.Type }).ToList(),
+                    IsStatic = o.IsStatic, IsAbstract = o.IsAbstract,
+                }).ToList();
+                break;
+            case UmlEnumeration enumeration:
+                dto.Kind = "enumeration";
+                dto.Literals = enumeration.Literals.ToList();
+                break;
+            case UmlAssociation a:
+                dto.Kind = "association";
+                dto.From = a.End1.Value; dto.To = a.End2.Value;
+                dto.Role1 = a.Role1; dto.Role2 = a.Role2;
+                dto.Multiplicity1 = a.Multiplicity1; dto.Multiplicity2 = a.Multiplicity2;
+                dto.Aggregation = a.Aggregation == AggregationKind.None ? null : a.Aggregation.ToString();
+                break;
+            case UmlGeneralization g:
+                dto.Kind = "generalization";
+                dto.From = g.Specific.Value; dto.To = g.General.Value;
+                break;
+            case UmlDependency dep:
+                dto.Kind = "dependency";
+                dto.From = dep.Client.Value; dto.To = dep.Supplier.Value;
+                break;
+            default:
+                throw new NotSupportedException($"A(z) {element.GetType().Name} mentése még nem támogatott.");
+        }
+        return dto;
+    }
+
+    // ---- DTO -> Core ----
+
+    private static UmlProject FromDto(ProjectDto dto)
+    {
+        var project = new UmlProject();
+        project.Model.Name = dto.Name;
+
+        foreach (var e in dto.Elements) project.Model.Add(FromDto(e));
+
+        foreach (var d in dto.Diagrams)
+        {
+            var kind = Enum.TryParse<DiagramKind>(d.Kind, out var k)
+                ? k
+                : throw new InvalidDataException($"Ismeretlen diagramtípus: {d.Kind}.");
+            var diagram = new Diagram(new ElementId(d.Id), d.Name, kind);
+            foreach (var n in d.Nodes)
+                diagram.Nodes.Add(new DiagramNode(new ElementId(n.ElementId), new Vector2(n.X, n.Y), new Vector2(n.Width, n.Height))
+                {
+                    ZOrder = n.ZOrder,
+                    ParentNodeId = n.ParentNodeId is null ? null : new ElementId(n.ParentNodeId),
+                });
+            foreach (var e in d.Edges)
+            {
+                var edge = new DiagramEdge(new ElementId(e.ElementId), new ElementId(e.Source), new ElementId(e.Target));
+                edge.Waypoints.AddRange(e.Waypoints.Select(w => new Vector2(w[0], w[1])));
+                diagram.Edges.Add(edge);
+            }
+            project.Model.Diagrams.Add(diagram);
+        }
+        return project;
+    }
+
+    private static UmlElement FromDto(ElementDto dto)
+    {
+        var id = new ElementId(dto.Id);
+        ElementId? owner = dto.OwnerId is null ? null : new ElementId(dto.OwnerId);
+
+        UmlElement element;
+        switch (dto.Kind)
+        {
+            case "package":
+                element = new UmlPackage(id);
+                break;
+            case "class" or "interface":
+                UmlClassifier classifier = dto.Kind == "class" ? new UmlClass(id) : new UmlInterface(id);
+                classifier.IsAbstract = dto.IsAbstract ?? false;
+                foreach (var p in dto.Properties ?? new())
+                    classifier.Properties.Add(new UmlProperty(new ElementId(p.Id))
+                    {
+                        Name = p.Name, OwnerId = id, Visibility = ParseEnum<Visibility>(p.Visibility), Type = p.Type,
+                        Multiplicity = p.Multiplicity, DefaultValue = p.DefaultValue, IsStatic = p.IsStatic,
+                    });
+                foreach (var o in dto.Operations ?? new())
+                {
+                    var operation = new UmlOperation(new ElementId(o.Id))
+                    {
+                        Name = o.Name, OwnerId = id, Visibility = ParseEnum<Visibility>(o.Visibility),
+                        ReturnType = o.ReturnType, IsStatic = o.IsStatic, IsAbstract = o.IsAbstract,
+                    };
+                    operation.Parameters.AddRange(o.Parameters.Select(p => new UmlParameter(p.Name, p.Type)));
+                    classifier.Operations.Add(operation);
+                }
+                element = classifier;
+                break;
+            case "enumeration":
+                var enumeration = new UmlEnumeration(id);
+                enumeration.Literals.AddRange(dto.Literals ?? new());
+                element = enumeration;
+                break;
+            case "association":
+                element = new UmlAssociation(id, End(dto.From), End(dto.To))
+                {
+                    Role1 = dto.Role1, Role2 = dto.Role2,
+                    Multiplicity1 = dto.Multiplicity1, Multiplicity2 = dto.Multiplicity2,
+                    Aggregation = dto.Aggregation is null ? AggregationKind.None : ParseEnum<AggregationKind>(dto.Aggregation),
+                };
+                break;
+            case "generalization":
+                element = new UmlGeneralization(id, End(dto.From), End(dto.To));
+                break;
+            case "dependency":
+                element = new UmlDependency(id, End(dto.From), End(dto.To));
+                break;
+            default:
+                throw new InvalidDataException($"Ismeretlen elemtípus: {dto.Kind}.");
+        }
+
+        element.Name = dto.Name;
+        element.OwnerId = owner;
+        return element;
+    }
+
+    private static ElementId End(string? value) =>
+        value is null ? throw new InvalidDataException("Hiányzó kapcsolatvég.") : new ElementId(value);
+
+    private static T ParseEnum<T>(string value) where T : struct, Enum =>
+        Enum.TryParse<T>(value, out var result)
+            ? result
+            : throw new InvalidDataException($"Érvénytelen érték: {value}.");
+}
