@@ -1,0 +1,289 @@
+# UML Diagram Draw Tool – Rendszerterv
+
+Állapot: 2026. nov. 15. (elfogadott terv), élő változata a Claude dokumentumban.
+Csapat: 4 fejlesztő. Határidő: 1 hét (2026. nov. 16–22.).
+
+## Áttekintés és célok
+
+Egy hét alatt elkészül egy C#-ban írt, Windowson és Linuxon egyaránt futó asztali UML-szerkesztő MVP-je, amely a Modelio helyett használható laborfeladatokhoz. Az ablakkezelést SDL2 végzi, a felhasználói felület és a vászon egyetlen renderelési úton készül.
+
+Amiben jobb lesz a Modelio-nál:
+
+- **Gyors és könnyű:** natív .NET alkalmazás JVM és Eclipse RCP nélkül. A cél kevesebb mint 2 mp-es indulás és 200 MB alatti memóriahasználat.
+- **Egyszerű felület:** egy ablak, eszköztár, vászon és tulajdonságpanel, perspektívák és nézetrengeteg nélkül.
+- **Billentyűbarát:** minden gyakori művelethez tartozik gyorsbillentyű, a címkék helyben szerkeszthetők.
+- **Modelio-kompatibilis:** a Modelio XMI exportja beolvasható, és a saját export visszaolvasható a Modelióba.
+
+**Az MVP hatóköre:** osztály-, állapotgép-, aktivitás- és szekvenciadiagramok létrehozása és szerkesztése, saját projektfájlba mentés, XMI import és export, valamint PNG/SVG kép export.
+
+**Nem cél az első héten:** kódgenerálás, BPMN és SysML, többfelhasználós szerkesztés, beépülő modulok és a további UML diagramtípusok (use case, komponens, telepítési). Ezek a második körre maradnak.
+
+## Követelmények
+
+Az MVP akkor kész, ha egy Modelio-ban készült laborfeladat (például a `lab02_3.xmi`) beolvasható, szerkeszthető, elmenthető és visszaexportálható mindkét operációs rendszeren.
+
+### Funkcionális követelmények
+
+| ID | Követelmény | Prioritás |
+| --- | --- | --- |
+| F1 | Projekt létrehozása, megnyitása, mentése (saját `.umlproj` formátum) | Kötelező |
+| F2 | Osztálydiagram: osztály, interfész, felsorolás, attribútum, művelet, asszociáció (multiplicitás, aggregáció, kompozíció), általánosítás, függőség, csomag | Kötelező |
+| F3 | Állapotgép-diagram: kezdő- és végállapot, állapot entry/do/exit viselkedéssel, összetett állapot, átmenet trigger/guard/effect címkével, choice és junction | Kötelező |
+| F4 | Aktivitásdiagram: akció, kezdő- és végcsomópont, döntés/összevonás, fork/join, vezérlési és objektumfolyam guarddal, partíció (swimlane) | Kötelező |
+| F5 | Szekvenciadiagram: életvonal, szinkron, aszinkron és válaszüzenet, végrehajtási sáv, kombinált fragmens (alt, opt, loop) | Kötelező |
+| F6 | Szerkesztés: kijelölés, többes kijelölés, mozgatás, átméretezés, törlés, másolás/beillesztés, helyben címkeszerkesztés, korlátlan visszavonás/újra | Kötelező |
+| F7 | Navigáció: nagyítás (10–400%), pásztázás, „kitöltés”, rács és rácsra igazítás | Kötelező |
+| F8 | Modellböngésző: a modell elemei fában, egy elem több diagramon is megjelenhet | Kötelező |
+| F9 | XMI import (Eclipse UML2 3.0.0, XMI 2.1, Modelio export) automatikus elrendezéssel | Kötelező |
+| F10 | XMI export ugyanebben a dialektusban, Modelióba visszaolvashatóan | Kötelező |
+| F11 | Diagram export PNG és SVG formátumba | Kötelező |
+| F12 | Alapvető modellvalidáció (üres név, lóg az él, dupla név egy csomagban) | Kívánatos |
+| F13 | Automatikus mentés és helyreállítás összeomlás után | Kívánatos |
+
+### Nem funkcionális követelmények
+
+| ID | Követelmény |
+| --- | --- |
+| N1 | Platform: Windows 10/11 x64 és Linux x64 (X11 és Wayland), ugyanabból a kódbázisból |
+| N2 | Ablakkezelés, bemenet és renderelés SDL2-vel; nincs WinForms, WPF vagy GTK függőség |
+| N3 | Teljesítmény: 60 FPS egy 200 elemes diagramon, indulás 2 mp alatt, tétlen állapotban közel 0% CPU |
+| N4 | HiDPI-támogatás (125–200% skálázás) és éles szöveg minden nagyításnál |
+| N5 | Magyar ékezetek (ő, ű) helyes megjelenítése és bevitele |
+| N6 | Terjesztés: önálló (self-contained) build, telepítés nélkül futtatható, a natív könyvtárak mellékelve |
+| N7 | Adatbiztonság: a mentés atomi (ideiglenes fájl, majd átnevezés), és az XMI beolvasás DTD nélkül történik |
+
+## Technológiai stack
+
+Az alkalmazás .NET 10-en fut, az SDL2 adja az ablakot és a renderert, a felületet és a vásznat pedig a Dear ImGui rajzolja ugyanazzal a rajzolólistával. Így egyetlen grafikus út van, és mindkét platformon ugyanaz a kód fut.
+
+| Réteg | Választás | Indoklás |
+| --- | --- | --- |
+| Futtatókörnyezet | .NET 10 (LTS), C# 14 | A meglévő projekt már `net10.0`-ra céloz |
+| Ablak, bemenet, renderer | SDL2 a `ppy.SDL2-CS` NuGet csomaggal | Karbantartott C# binding |
+| Felhasználói felület | Dear ImGui az `ImGui.NET` csomaggal | Gyorsan fejleszthető eszköz-UI (menü, panelek, fák, űrlapok) |
+| ImGui backend | Saját SDL_Renderer backend (`SDL_RenderGeometryRaw`) | Kb. 250 sor, nem kell hozzá OpenGL kötés |
+| Vászonrajzolás | ImGui `ImDrawList` egy saját `IDrawSurface` interfész mögött | Ugyanaz a jelölésrajzoló kód vászonra és SVG-be is rajzol |
+| Betűtípus | Mellékelt Noto Sans, Latin Extended-A tartománnyal | Ő és Ű megjelenítése, minden platformon azonos kinézet |
+| XMI | `System.Xml.Linq` | Már ezt használják a meglévő importerek |
+| Projektfájl | `System.Text.Json`, forrásgenerált szerializálóval | Gyors, AOT- és trimmelésbarát |
+| PNG export | `StbImageWriteSharp` | Tiszta C#, nincs natív függőség |
+| SVG export | Saját `SvgDrawSurface` | Egyszerű szöveges kimenet |
+| Fájlválasztó | Saját ImGui fájlböngésző | Az SDL2-nek nincs natív fájlválasztója |
+| Tesztelés | xUnit | .NET szabvány, CI-ban mindkét OS-en fut |
+
+Az SDL2 a követelmény szerint marad, de a platformréteg egy vékony interfész mögött lesz, így később SDL3-ra válthat a többi modul módosítása nélkül.
+
+**Nyitott technikai kérdés (A szál, 2. nap):** a hivatalos ImGui.NET csomag valószínűleg nem tartalmazza a dokkolást (`DockingEnable`). Döntés kell: docking-ágas csomag vagy saját panelelrendezés.
+
+### Licencek és kereskedelmi felhasználás
+
+A szoftver eladható: minden tervezett függőség megengedő licencű, és egyik sem kötelez a saját forráskód közzétételére. Feltétel, hogy a terjesztett csomagban legyen egy `THIRD-PARTY-NOTICES.txt` a licencszövegekkel.
+
+| Komponens | Licenc | Kötelezettség |
+| --- | --- | --- |
+| SDL2 és [ppy.SDL2-CS](https://github.com/ppy/SDL2-CS) | zlib | A forrásban a licencmegjegyzés marad; a termékben elég a köszönetnyilvánítás |
+| Dear ImGui és [ImGui.NET](https://packages.ecosyste.ms/registries/nuget.org/packages/imgui.net) | MIT | A szerzői jogi és licencszöveg mellékelése |
+| [StbImageWriteSharp](https://github.com/StbSharp/StbImageWriteSharp) | Public domain | Nincs |
+| Noto Sans | SIL Open Font License 1.1 | A programmal együtt terjeszthető, önmagában nem adható el; a licencszöveget mellékelni kell |
+| .NET futtatókörnyezet | MIT | A self-contained build miatt a licencszöveg mellékelése |
+
+A Modelio GPL-es kódjából, ikonjaiból és nevéből semmit nem veszünk át. Az XMI nyílt OMG-szabvány, így a kompatibilitás licencet nem érint. Ha a projekt egyetemi kurzus keretében indult, érdemes ellenőrizni az egyetem szellemi tulajdonra vonatkozó szabályait. Ez az összefoglaló nem jogi tanács.
+
+## Architektúra
+
+Hat projektből álló, rétegzett felépítés, ahol a függőségek csak lefelé mutatnak. Az SDL2 és az ImGui kizárólag az App projektben jelenik meg, a többi projekt grafika nélkül fordítható és tesztelhető. (Minden projektnév `UmlTool.` előtaggal kezdődik.)
+
+```
+                  App
+   SDL2 ablak és bemenet · ImGui panelek · vászon és eszközök
+        │            │             │              │
+   Rendering      Layout      Persistence    Interop.Xmi
+   IDrawSurface   automatikus  .umlproj JSON  meglévő importerek
+   jelölésrajzolók elrendezés  atomi mentés   mapper + exporter
+   SVG / PNG      élútvonalazás
+        │            │             │              │
+                  Core
+   UML modell · diagrammodell · parancsok és visszavonás · validáció
+   nincs külső függősége, így grafika nélkül tesztelhető
+```
+
+Az App a középső rétegek mellett a Core-t is közvetlenül használja, mert a parancsokat ott futtatja.
+
+**Főciklus (egy képkocka):**
+
+1. `SDL_WaitEventTimeout` / `SDL_PollEvent`: az események továbbítása az ImGui bemenetére.
+2. UI felépítése: menü, panelek, majd a vászon, ahol az aktív eszköz feldolgozza az egeret és a billentyűzetet.
+3. Az eszközök `ICommand`-ot adnak a `CommandStack`-nek. Ez módosítja a modellt, és `ModelChanged` eseményt küld.
+4. A vászon a jelölésrajzolókkal kirajzolja a diagramot az `ImGuiDrawSurface`-re.
+5. Az `ImGui.Render()` után az SDL_Renderer backend kirajzolja a rajzolólistákat, majd `SDL_RenderPresent` következik vsync-kel.
+
+**Szabályok:** a UI kód sosem írja közvetlenül a modellt, csak parancson keresztül. A Core nem tud a diagramok kirajzolásáról. Az Interop nem hivatkozik az App-ra. Minden I/O (mentés, import) a főszálon fut, mert egy laborméretű modell beolvasása elhanyagolható ideig tart.
+
+## Adatmodell
+
+A szemantikus modell (mi van a modellben) és a diagrammodell (mi hol látszik) külön válik. Ezért egy osztály több diagramon is megjelenhet, és a törlés lehet „csak a diagramról” vagy „a modellből” is, ahogy a Modelióban.
+
+**Szemantikus modell (`UmlTool.Core.Model`):**
+
+- `UmlModel`: a gyökér, egy `Dictionary<ElementId, UmlElement>` indexszel a gyors kereséshez.
+- `UmlElement` (absztrakt): `Id`, `Name`, `Owner`. Az `Id` megtartja az eredeti `xmi:id`-t, így az XMI oda-vissza út veszteségmentes.
+- Családok:
+    - osztálydiagram: `UmlPackage`, `UmlClass`, `UmlInterface`, `UmlEnumeration`, `UmlProperty`, `UmlOperation`, `UmlAssociation`, `UmlGeneralization`, `UmlDependency`
+    - állapotgép: `UmlStateMachine`, `UmlRegion`, `UmlState`, `UmlPseudostate`, `UmlTransition`
+    - aktivitás: `UmlActivity`, `UmlActivityNode` altípusai, `UmlActivityEdge`, `UmlPartition`
+    - szekvencia: `UmlInteraction`, `UmlLifeline`, `UmlMessage`, `UmlCombinedFragment`, `UmlOperand`
+- Az elemek közötti hivatkozás mindig `ElementId`, sosem közvetlen objektumreferencia. Ez egyszerűsíti a szerializálást és a visszavonást.
+
+**Diagrammodell (`UmlTool.Core.Model`):**
+
+- `Diagram`: `Id`, `Name`, `Kind` (Class, StateMachine, Activity, Sequence), valamint a `Nodes` és `Edges` lista.
+- `DiagramNode`: `ElementId`, `Position`, `Size` (világkoordinátában, float), `ZOrder`, `ParentNodeId` (beágyazott állapotokhoz és partíciókhoz).
+- `DiagramEdge`: `ElementId`, `SourceNodeId`, `TargetNodeId`, `Waypoints`.
+- A szekvenciadiagramnál a függőleges sorrend az üzenetek sorszámából adódik, nem szabad koordinátából.
+
+**Változtatások (`UmlTool.Core.Commands`):** minden módosítás egy `ICommand` (`Execute` és `Undo`) objektum, amit a `CommandStack` futtat. Ide tartozik például az `AddElementCommand`, a `MoveNodesCommand`, a `SetPropertyCommand` és a `CompositeCommand`. A vászon húzás közben csak előnézetet mutat, a parancs az egérgomb felengedésekor jön létre, így egy húzás egy visszavonási lépés.
+
+**A meglévő kód sorsa:** az `UmlDiagramModels.cs` osztályai az XMI szerkezetét követő import-DTO-k. Változatlanul maradnak az `UmlTool.Interop.Xmi` projektben, és egy új `XmiToCoreMapper` alakítja őket Core modellé. Így az importerek nem törnek el, a Core pedig független marad az XMI-től.
+
+## Fájlformátumok és interoperabilitás
+
+A munkafájl a saját `.umlproj` JSON, az XMI csak cserefájl. Ennek az az oka, hogy a Modelio XMI exportja nem tartalmaz elrendezési adatot (koordinátákat, méreteket), ezért az elrendezést csak a saját formátum tudja megőrizni.
+
+| Formátum | Irány | Tartalom | Megjegyzés |
+| --- | --- | --- | --- |
+| `.umlproj` (JSON) | olvasás, írás | Szemantikus modell, diagramok, elrendezés, `formatVersion` mező | Atomi mentés; ember által olvasható, gitben jól diffelhető |
+| `.xmi` / `.uml` | import | Eclipse UML2 3.0.0 névtér, XMI 2.1 (Modelio „Objing” exportáló) | A meglévő négy importerre épül; a diagramokat automatikus elrendezés helyezi el |
+| `.xmi` | export | Ugyanaz a dialektus, az eredeti `xmi:id`-kkel | A Modelio importjával kell ellenőrizni |
+| `.png` | export | Az aktív diagram 1× vagy 2× felbontásban | Dokumentációhoz, beadandóhoz |
+| `.svg` | export | Az aktív diagram vektorosan | Ugyanazzal a jelölésrajzolóval készül, mint a vászon |
+
+**Import folyamata:**
+
+1. Beolvasás a meglévő `Xmi*Importer` osztályokkal DTO-kba.
+2. `XmiToCoreMapper`: a DTO-kat Core elemekké alakítja, és feloldja az id-hivatkozásokat.
+3. Minden állapotgéphez, aktivitáshoz és interakcióhoz egy diagram készül, a csomagokhoz pedig egy-egy osztálydiagram.
+4. Az `UmlTool.Layout` elhelyezi a csomópontokat (rétegzett elrendezés), és egyenes vagy derékszögű éleket húz.
+
+**Ismeretlen elemek:** amit az MVP nem ismer (például sztereotípusok vagy `eAnnotations`), azt nyers XML-ként megőrizzük az elemen, és exportkor változatlanul visszaírjuk. Így egy Modelio→mi→Modelio kör nem veszít adatot.
+
+## Felhasználói felület és interakció
+
+Egy ablak, négy panellel. Az elrendezés az `imgui.ini` fájlba mentődik. (A panelek dokkolhatósága az ImGui.NET csomag miatt még nyitott, lásd a technológiai stacknél.)
+
+- **Menüsor:** Fájl (Új, Megnyitás, Mentés, XMI import/export, Kép export), Szerkesztés, Nézet, Diagram, Súgó.
+- **Modellböngésző (balra):** a modell fája és a diagramok listája. Egy elem a fából a vászonra húzható.
+- **Eszköztár (a vászon bal szélén):** az aktív diagramtípus elemei és kapcsolatai. Ha egy eszköz ki van választva, egy kattintás létrehozza az elemet, a kapcsolat pedig két elem között húzható.
+- **Vászon (középen, fülekkel):** egy fül egy diagram.
+- **Tulajdonságpanel (jobbra):** a kijelölt elem mezői, például név, láthatóság, típus, multiplicitás és guard. A tulajdonságok sorai szerkeszthetők.
+- **Állapotsor:** nagyítás mértéke, kurzorpozíció, validációs figyelmeztetések száma.
+
+**Vászoneszközök állapotgépe:** `Select` → `DragNodes` / `Resize` / `RubberBand`, valamint `PlaceNode`, `DrawEdge` és `EditLabel`. Egyszerre mindig egy eszköz aktív, az Esc pedig visszaállítja a `Select` eszközt.
+
+| Művelet | Billentyű / egér |
+| --- | --- |
+| Visszavonás / újra | Ctrl+Z / Ctrl+Y |
+| Mentés / megnyitás | Ctrl+S / Ctrl+O |
+| Másolás / beillesztés / törlés a diagramról | Ctrl+C / Ctrl+V / Del |
+| Törlés a modellből | Shift+Del |
+| Címke szerkesztése | Dupla kattintás vagy F2 |
+| Attribútum / művelet hozzáadása a kijelölt osztályhoz | Ctrl+Shift+A / Ctrl+Shift+O |
+| Nagyítás | Ctrl+egérgörgő, Ctrl+plusz / Ctrl+mínusz |
+| Pásztázás | Középső gomb, vagy Szóköz+húzás |
+| Diagram kitöltése az ablakban | Ctrl+0 |
+
+Az attribútumok és műveletek szövegesen is begépelhetők UML szintaxissal, például `- nev : String [0..1]` vagy `+ szamol(x : int) : double`. Egy kis parser bontja ezeket mezőkre, ami sokkal gyorsabb, mint a Modelio párbeszédablakai.
+
+## Renderelés
+
+A jelölésrajzolók (osztálydoboz, állapot, döntési rombusz, életvonal stb.) egy `IDrawSurface` interfészre rajzolnak, nem közvetlenül az ImGui-ra. Ugyanaz a kód rajzol a képernyőre, SVG-be és PNG-be.
+
+- **`IDrawSurface`:** `Line`, `Polyline`, `Rect`, `RoundRect`, `Ellipse`, `Polygon`, `Text`, `MeasureText`, `PushClip`/`PopClip`. A koordináták világkoordinátában érkeznek, a felület maga végzi a transzformációt.
+- **Megvalósítások:** `ImGuiDrawSurface` (képernyő, `ImDrawList`), `SvgDrawSurface` (szöveg) és `RasterDrawSurface`. Ez utóbbi egy SDL render targetre rajzol, majd `SDL_RenderReadPixels`-szel PNG-be ment.
+- **Jelölésrajzolók:** diagramtípusonként egy `INotationRenderer` (`ClassNotation`, `StateNotation`, `ActivityNotation`, `SequenceNotation`). Feladatuk a csomópontok méretének kiszámítása (`Measure`) és kirajzolása.
+- **Transzformáció:** `képernyő = (világ − eltolás) × nagyítás × DPI-skála`. A nagyítás a kurzor körül történik, a rács 8 egységes.
+- **Éles szöveg:** a betűtípus több méretben kerül az atlaszba. Minden nagyításnál a legközelebbi méret rajzol, így a szöveg nem lesz homályos.
+- **Találatvizsgálat:** fordított Z-sorrendben történik. A csomópontoknál a befoglaló téglalap számít, az éleknél a töröttvonaltól mért távolság (legfeljebb 5 képernyőpixel). Az élek és a fogópontok előnyt élveznek a dobozokkal szemben.
+- **Élek:** alapértelmezésben egyenesek, amelyek a két doboz középpontját összekötő vonal és a dobozhatár metszéspontjánál kezdődnek. Töréspontok kézzel adhatók hozzá. Opcionálisan derékszögű útvonal is választható. A nyílhegyek (általánosítás, aggregáció, kompozíció, függőség) a jelölésrajzolóban vannak.
+- **Tétlen állapot:** a főciklus `SDL_WaitEventTimeout`-tal vár, ha nincs esemény vagy animáció, így nem pörög a CPU. Ez a Modelio egyik gyakori panasza.
+
+## Projekt- és mappastruktúra
+
+Egy solution, hat termelési és egy tesztprojekt.
+
+```
+UML-Diagram-Draw-Tool/
+├─ UmlTool.slnx
+├─ Directory.Build.props        # net10.0, Nullable
+├─ PLAN.md                      # ez a dokumentum
+├─ src/
+│  ├─ UmlTool.Core/             # modell, diagramok, parancsok, validáció (nincs függőség)
+│  ├─ UmlTool.Interop.Xmi/      # meglévő importerek + mapper + exporter
+│  ├─ UmlTool.Persistence/      # .umlproj JSON
+│  ├─ UmlTool.Layout/           # automatikus elrendezés, élútvonalazás
+│  ├─ UmlTool.Rendering/        # IDrawSurface, jelölésrajzolók, SVG/PNG export
+│  └─ UmlTool.App/              # SDL2 platform, ImGui backend, panelek, eszközök
+│     ├─ Platform/              # ImGuiSdlRenderer, ImGuiSdlInput, FontSetup
+│     └─ Assets/                # NotoSans-Regular.ttf, ikonok
+├─ tests/
+│  └─ UmlTool.Tests/            # xUnit: Core, Xmi round-trip, Persistence, Layout
+├─ samples/                     # lab02_3.xmi, *base.xmi
+└─ .github/workflows/build.yml  # Windows + Linux build, teszt, publish
+```
+
+**Natív függőségek:** az SDL2 és a cimgui natív könyvtárai a NuGet csomagok `runtimes/win-x64` és `runtimes/linux-x64` mappáiból jönnek. A `dotnet publish -r <rid> --self-contained` paranccsal ezek a futtatható fájl mellé kerülnek, így a felhasználónak semmit nem kell telepítenie. (Az 1. napon még ellenőrizendő, hogy a `ppy.SDL2-CS` csomag tartalmazza-e az SDL2 natív könyvtárat.)
+
+## Ütemterv
+
+Hét nap, négy fejlesztő, négy párhuzamos munkaszál. Az 1. nap délelőttjén közösen rögzítjük a szálak közötti interfészeket (`UmlModel`, `ICommand`, `IDrawSurface`, `INotationRenderer`, a mapper bemenete). Utána mindenki a saját szálán dolgozik, és minden nap végén PR-on keresztül a `main` ágra integrálunk, egy közös, kipróbálható mérföldkővel.
+
+- **A – Platform és UI:** SDL2 ablak, ImGui backend, betűtípus és HiDPI, menü, modellböngésző, tulajdonságpanel, fájlböngésző, gyorsbillentyűk.
+- **B – Vászon és renderelés:** nézetablak, eszközök, találatvizsgálat, jelölésrajzolók, élek, SVG és PNG export.
+- **C – Core és diagramszemantika:** modell, parancsok és visszavonás, validáció, UML-szintaxis parser, diagramtípusonkénti szabályok.
+- **D – Interop, perzisztencia, layout és CI:** XMI mapper és export, `.umlproj`, automatikus elrendezés, round-trip tesztek, CI és kiadás.
+
+| Nap | Közös mérföldkő (kész, ha…) | A – Platform és UI | B – Vászon és renderelés | C – Core és szemantika | D – Interop, layout, CI |
+| --- | --- | --- | --- | --- | --- |
+| 1. Hétfő, nov. 16. | Az ablak mindkét OS-en megnyílik, az ő/ű látszik, a CI zöld, az interfészek rögzítve | SDL2 ablak, ImGui backend, Noto Sans atlasz | `IDrawSurface`, nézetablak (nagyítás, pásztázás, rács) | Core modell váza, `ICommand`, `CommandStack` | Solution átszervezése, importerek áthelyezése, CI mátrix |
+| 2. Kedd, nov. 17. | Dobozok létrehozhatók, mozgathatók és visszavonhatók; a `lab02_3.xmi` Core modellbe töltődik | Dokkolt panelek, menü, modellböngésző | Kijelölés, mozgatás, átméretezés, keretes kijelölés, találatvizsgálat | Osztálydiagram-elemek és parancsaik, UML-szintaxis parser | `XmiToCoreMapper` (osztály), `.umlproj` mentés és betöltés |
+| 3. Szerda, nov. 18. | Az osztálydiagram teljesen szerkeszthető; a `lab02_3.xmi` elrendezve megnyílik és menthető | Tulajdonságpanel, helyben szerkesztés, fájlböngésző, gyorsbillentyűk | `ClassNotation`, élek nyílhegyekkel, élrajzoló eszköz, töréspontok | Állapotgép- és aktivitásmodell, parancsok, validáció | Automatikus elrendezés, osztálydiagram XMI export, round-trip tesztek |
+| 4. Csütörtök, nov. 19. | Az állapotgép- és aktivitásdiagram szerkeszthető; első sikeres visszaimport a Modelióba | Diagramtípusonkénti eszköztár, másolás és beillesztés, több fül | `StateNotation`, `ActivityNotation` (partíciók, beágyazás) | Szekvenciamodell, üzenetsorrend, kombinált fragmensek | Állapotgép- és aktivitás-mapper és -export, Modelio-próba |
+| 5. Péntek, nov. 20. | A szekvenciadiagram szerkeszthető; mind a négy típus importálható és exportálható | Automatikus mentés és helyreállítás, beállítások | `SequenceNotation`, derékszögű élútvonalazás | Szekvencia-parancsok (üzenet beszúrása, átrendezés), validációs panel | Szekvencia-mapper és -export, ismeretlen XML megőrzése |
+| 6. Szombat, nov. 21. | Működik a PNG és SVG export; nap végén funkciózár | Exportpárbeszéd, HiDPI-finomítás, Wayland-teszt | `SvgDrawSurface`, `RasterDrawSurface`, snapshot tesztek | Hibajavítás, a visszavonás lefedettségi tesztjei | Self-contained csomagolás, `xvfb` indulási teszt, 200 elemes teljesítményteszt |
+| 7. Vasárnap, nov. 22. | `v0.1.0` kiadás Windowsra és Linuxra, közös hibavadászat az ellenőrzőlista szerint | UI-hibák, README és képernyőképek | Renderelési hibák | Modellhibák, Modelio oda-vissza teszt | Kiadás és kiadási jegyzet |
+
+**Integráció és vágási sorrend:** minden PR-hoz egy másik szál fejlesztőjének jóváhagyása kell, és a `main` ágnak mindig fordulnia kell. Ha egy szál csúszik, először a derékszögű élútvonalazás esik ki, utána az automatikus mentés, végül a szekvenciadiagram szerkesztése (ilyenkor csak a megjelenítés marad). Az XMI oda-vissza út és az osztálydiagram nem vágható.
+
+## Tesztelés, build és CI
+
+A nem grafikus rétegeket (Core, Interop, Persistence, Layout, Rendering) unit tesztek fedik, a grafikus réteget pedig kézi ellenőrzőlista mindkét OS-en.
+
+- **Core:** minden parancs `Execute` → `Undo` → `Execute` után azonos állapotot ad; a modellből törlés eltávolítja a hozzá tartozó diagramelemeket és éleket.
+- **XMI round-trip:** mind a négy `samples/*.xmi` esetén az import → export → import ugyanazt a Core modellt adja (elemszám, id-k, nevek, hivatkozások).
+- **Persistence:** egy `.umlproj` mentése és visszatöltése bitre azonos JSON-t ad, és a régebbi `formatVersion` értékű fájl is betölthető.
+- **Rendering:** az `SvgDrawSurface` kimenetére snapshot tesztek készülnek diagramtípusonként; változás esetén diffet mutatnak.
+- **Layout:** az automatikus elrendezés után egyik csomópont sem fedi át a másikat.
+- **Kézi ellenőrzőlista (7. nap):** Windows 11 és egy Linux disztribúció (X11 és Wayland), 100% és 150% skálázás, majd az exportált XMI importálása a Modelióba.
+
+**CI (`.github/workflows/build.yml`):** egy `windows-latest` és `ubuntu-latest` mátrix futtatja a `dotnet build` és `dotnet test` parancsokat, majd `win-x64` és `linux-x64` self-contained publish-t készít, a kimenetet pedig artifactként menti. Egy tag (`v0.1.0`) GitHub Release-t készít a két ZIP-pel (a kiadási lépés a 6–7. napon készül el).
+
+## Kockázatok és döntések
+
+A legnagyobb kockázat az egy hét: a terv ezért az első három napon egy teljes, használható osztálydiagram-szerkesztőt épít, a többi diagramtípus erre rétegződik.
+
+| Kockázat | Hatás | Kezelés |
+| --- | --- | --- |
+| A négy párhuzamos szál összeakad (ütköző módosítások, elcsúszott interfészek) | Integrációra megy el az idő | Interfészek rögzítése az 1. nap délelőttjén, napi PR-alapú integráció, szálankénti `CODEOWNERS` |
+| A saját ImGui–SDL_Renderer backend hibás (vágás, textúra, HiDPI) | Az A szál 1. napja csúszik | Az ImGui hivatalos `imgui_impl_sdlrenderer2` backendjét portoljuk sorról sorra, nem a nulláról írjuk |
+| A Modelio nem fogadja el az exportált XMI-t | Az F10 nem teljesül | Az eredeti `xmi:id`-k és az ismeretlen XML megőrzése; Modelio-próba már a 4. napon |
+| Linuxon hiányzó rendszerkönyvtár vagy Wayland-hiba | A Linux-build nem indul | Mellékelt SDL2; tartalékként `SDL_VIDEODRIVER=x11` (az alkalmazásban `UMLTOOL_VIDEODRIVER`); CI-ban `xvfb` alatti indulási teszt |
+| Az ImGui.NET ritkán frissül | Az új ImGui-funkciók később érkeznek | Az MVP-hez elég a rögzített verzió; szükség esetén saját cimgui build |
+| Az automatikus elrendezés csúnya nagy importált diagramoknál | Rossz első benyomás | Egyszerű rétegzett elrendezés; a kézi igazítás a `.umlproj`-ban megmarad |
+
+**Döntések (2026. nov. 15.):**
+
+| Kérdés | Döntés |
+| --- | --- |
+| Csapatméret | 4 fejlesztő; az ütemterv négy párhuzamos szálra bontva |
+| Modelio-kompatibilitás | Az „Objing 3.0.0” exportálóval készült XMI-k, vagyis a minta fájlok formátuma |
+| macOS | Később; az MVP Windowsra és Linuxra készül. Az SDL2 és az ImGui.NET macOS-t is támogat, csak a CI-t kell bővíteni |
+| UI-réteg | Dear ImGui; kereskedelmi terjesztés is lehetséges (lásd: Licencek és kereskedelmi felhasználás) |
