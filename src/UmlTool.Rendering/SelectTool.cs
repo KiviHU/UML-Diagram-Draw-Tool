@@ -1,0 +1,245 @@
+using System.Numerics;
+using UmlTool.Core.Commands;
+using UmlTool.Core.Model;
+
+namespace UmlTool.Rendering;
+
+public enum SelectState { Idle, Pressed, DragNodes, Resize, RubberBand }
+
+/// <summary>
+/// A Select eszköz állapotgépe: kijelölés, húzás, átméretezés és keretes kijelölés. Nem függ a grafikától:
+/// a vászon az egéreseményeket világkoordinátában adja át. Húzás közben csak előnézet készül
+/// (a modell nem változik), a parancs az egérgomb felengedésekor jön létre, így egy húzás egy visszavonási lépés.
+/// </summary>
+public sealed class SelectTool
+{
+    public static readonly Vector2 MinNodeSize = new(40, 30);
+    private const float DragThresholdPixels = 3f;
+
+    private readonly Diagram _diagram;
+    private readonly CommandStack _stack;
+    private readonly Selection _selection;
+    private readonly Viewport _viewport;
+
+    private Vector2 _pressWorld;
+    private HitResult _pressHit;
+    private bool _additive;
+    private bool _pressedWasSelected;
+    private ResizeHandle _handle;
+    private DiagramNode? _resizing;
+    private Vector2 _delta;
+    private Vector2 _previewPosition, _previewSize;
+    private Vector2 _rubberCurrent;
+
+    public SelectTool(Diagram diagram, CommandStack stack, Selection selection, Viewport viewport)
+    {
+        _diagram = diagram;
+        _stack = stack;
+        _selection = selection;
+        _viewport = viewport;
+    }
+
+    public SelectState State { get; private set; } = SelectState.Idle;
+
+    /// <summary>A keretes kijelölés téglalapja (világkoordináta), ha éppen aktív.</summary>
+    public (Vector2 Min, Vector2 Max)? RubberBand => State == SelectState.RubberBand
+        ? (Vector2.Min(_pressWorld, _rubberCurrent), Vector2.Max(_pressWorld, _rubberCurrent))
+        : null;
+
+    /// <summary>A csomópont megjelenítendő helye és mérete húzás közben; ha nem érinti a húzás, a modell értékei.</summary>
+    public (Vector2 Position, Vector2 Size) PreviewOf(DiagramNode node)
+    {
+        switch (State)
+        {
+            case SelectState.DragNodes when _selection.IsNodeSelected(node.ElementId):
+                return (node.Position + _delta, node.Size);
+            case SelectState.Resize when ReferenceEquals(node, _resizing):
+                return (_previewPosition, _previewSize);
+            default:
+                return (node.Position, node.Size);
+        }
+    }
+
+    public void MouseDown(Vector2 world, bool additive = false)
+    {
+        Cancel();
+        _pressWorld = world;
+        _additive = additive;
+        _delta = Vector2.Zero;
+        _pressHit = HitTester.Hit(_diagram, world, 1f / _viewport.Scale, _selection.Nodes);
+        State = SelectState.Pressed;
+
+        switch (_pressHit.Kind)
+        {
+            case HitKind.Handle:
+                _resizing = _diagram.Nodes.First(n => n.ElementId == _pressHit.Id);
+                _handle = _pressHit.Handle;
+                _previewPosition = _resizing.Position;
+                _previewSize = _resizing.Size;
+                break;
+
+            case HitKind.Node:
+                _pressedWasSelected = _selection.IsNodeSelected(_pressHit.Id!.Value);
+                // Kijelöletlen elemre kattintva azonnal kijelöljük, hogy húzni lehessen; kijelölt elemnél a
+                // kijelölés csak felengedéskor szűkül, hogy a többes kijelölés együtt mozgatható maradjon.
+                if (!_pressedWasSelected)
+                {
+                    if (additive) _selection.ToggleNode(_pressHit.Id.Value);
+                    else _selection.SelectNode(_pressHit.Id.Value);
+                }
+                break;
+
+            case HitKind.Edge:
+                if (additive) _selection.ToggleEdge(_pressHit.Id!.Value);
+                else _selection.SelectEdge(_pressHit.Id!.Value);
+                break;
+        }
+    }
+
+    public void MouseMove(Vector2 world)
+    {
+        if (State == SelectState.Idle) return;
+
+        if (State == SelectState.Pressed)
+        {
+            if (Vector2.Distance(world, _pressWorld) * _viewport.Scale < DragThresholdPixels) return;
+
+            State = _pressHit.Kind switch
+            {
+                HitKind.Handle => SelectState.Resize,
+                HitKind.Node when _selection.IsNodeSelected(_pressHit.Id!.Value) => SelectState.DragNodes,
+                HitKind.None => SelectState.RubberBand,
+                _ => SelectState.Idle, // élt nem húzunk (a töréspontok a 3. napon jönnek)
+            };
+            if (State == SelectState.Idle) return;
+        }
+
+        switch (State)
+        {
+            case SelectState.DragNodes:
+                _delta = SnapDelta(world - _pressWorld);
+                break;
+            case SelectState.Resize:
+                var snappedDelta = world - _pressWorld;
+                (_previewPosition, _previewSize) = ResizeRect(_resizing!.Position, _resizing.Size, _handle, snappedDelta, snap: true);
+                break;
+            case SelectState.RubberBand:
+                _rubberCurrent = world;
+                break;
+        }
+    }
+
+    public void MouseUp(Vector2 world)
+    {
+        MouseMove(world);
+
+        switch (State)
+        {
+            case SelectState.Pressed:
+                // Húzás nélküli kattintás.
+                if (_pressHit.Kind == HitKind.None && !_additive) _selection.Clear();
+                else if (_pressHit.Kind == HitKind.Node && _pressedWasSelected)
+                {
+                    if (_additive) _selection.ToggleNode(_pressHit.Id!.Value);
+                    else _selection.SelectNode(_pressHit.Id!.Value);
+                }
+                break;
+
+            case SelectState.DragNodes:
+                if (_delta != Vector2.Zero)
+                {
+                    var nodes = _diagram.Nodes.Where(n => _selection.IsNodeSelected(n.ElementId)).ToList();
+                    _stack.Execute(new MoveNodesCommand(nodes, _delta));
+                }
+                break;
+
+            case SelectState.Resize:
+                if (_previewPosition != _resizing!.Position || _previewSize != _resizing.Size)
+                    _stack.Execute(new ResizeNodeCommand(_resizing, _previewPosition, _previewSize));
+                break;
+
+            case SelectState.RubberBand:
+                var hits = HitTester.NodesInRect(_diagram, _pressWorld, _rubberCurrent).Select(n => n.ElementId);
+                _selection.SelectNodes(hits, _additive);
+                break;
+        }
+
+        Reset();
+    }
+
+    /// <summary>Esc: a félbehagyott húzás eldobása, a modell érintetlen marad.</summary>
+    public void Cancel() => Reset();
+
+    /// <summary>Del: törlés a diagramról; Shift+Del: törlés a modellből is. Null, ha nincs mit törölni.</summary>
+    public ICommand? DeleteSelected(UmlModel model, bool fromModel)
+    {
+        if (_selection.IsEmpty) return null;
+
+        if (!fromModel)
+            return new RemoveFromDiagramCommand(_diagram, _selection.Nodes.ToList(), _selection.Edges.ToList());
+
+        // Előbb az élek, utána a csomópontok: az osztály törlése a rá csatlakozó kapcsolatokat is viszi,
+        // így a kapcsolat külön törlése már nem találná meg az elemet.
+        var commands = new List<ICommand>();
+        commands.AddRange(_selection.Edges.Select(id => new DeleteFromModelCommand(model, id)));
+        commands.AddRange(_selection.Nodes.Select(id => new DeleteFromModelCommand(model, id)));
+        return new CompositeCommand("Törlés a modellből", commands);
+    }
+
+    // ---- segédek ----
+
+    private void Reset()
+    {
+        State = SelectState.Idle;
+        _resizing = null;
+        _delta = Vector2.Zero;
+        _handle = ResizeHandle.None;
+    }
+
+    /// <summary>A húzás úgy igazodik a rácshoz, hogy a megfogott csomópont bal felső sarka rácspontra essen.</summary>
+    private Vector2 SnapDelta(Vector2 delta)
+    {
+        var anchor = _pressHit.Kind == HitKind.Node
+            ? _diagram.Nodes.First(n => n.ElementId == _pressHit.Id).Position
+            : Vector2.Zero;
+        return Viewport.SnapToGrid(anchor + delta) - anchor;
+    }
+
+    /// <summary>Az új téglalap egy fogópont húzása után: az ellenkező oldal marad a helyén, a méret legalább MinNodeSize.</summary>
+    public static (Vector2 Position, Vector2 Size) ResizeRect(
+        Vector2 position, Vector2 size, ResizeHandle handle, Vector2 delta, bool snap = false)
+    {
+        var min = position;
+        var max = position + size;
+
+        var left = handle is ResizeHandle.TopLeft or ResizeHandle.Left or ResizeHandle.BottomLeft;
+        var right = handle is ResizeHandle.TopRight or ResizeHandle.Right or ResizeHandle.BottomRight;
+        var top = handle is ResizeHandle.TopLeft or ResizeHandle.Top or ResizeHandle.TopRight;
+        var bottom = handle is ResizeHandle.BottomLeft or ResizeHandle.Bottom or ResizeHandle.BottomRight;
+
+        if (left) min.X += delta.X;
+        if (right) max.X += delta.X;
+        if (top) min.Y += delta.Y;
+        if (bottom) max.Y += delta.Y;
+
+        if (snap)
+        {
+            if (left) min.X = Viewport.SnapToGrid(min).X;
+            if (right) max.X = Viewport.SnapToGrid(max).X;
+            if (top) min.Y = Viewport.SnapToGrid(min).Y;
+            if (bottom) max.Y = Viewport.SnapToGrid(max).Y;
+        }
+
+        // A minimum a mozgó oldalt tartja vissza, a rögzített oldal marad.
+        if (max.X - min.X < MinNodeSize.X)
+        {
+            if (left) min.X = max.X - MinNodeSize.X; else max.X = min.X + MinNodeSize.X;
+        }
+        if (max.Y - min.Y < MinNodeSize.Y)
+        {
+            if (top) min.Y = max.Y - MinNodeSize.Y; else max.Y = min.Y + MinNodeSize.Y;
+        }
+
+        return (min, max - min);
+    }
+}

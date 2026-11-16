@@ -15,7 +15,8 @@ public sealed class Viewport
     public float Zoom { get; private set; } = 1f;
     public float DpiScale { get; set; } = 1f;
 
-    private float Scale => Zoom * DpiScale;
+    /// <summary>Képernyőpixel / világegység. A találatvizsgálat tűrései ebből számolódnak át.</summary>
+    public float Scale => Zoom * DpiScale;
 
     public Vector2 WorldToScreen(Vector2 world) => (world - Offset) * Scale;
     public Vector2 ScreenToWorld(Vector2 screen) => screen / Scale + Offset;
