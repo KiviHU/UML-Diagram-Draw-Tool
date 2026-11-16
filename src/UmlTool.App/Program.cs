@@ -1,7 +1,9 @@
 using System.Numerics;
 using ImGuiNET;
 using SDL2;
+using UmlTool.App.Localization;
 using UmlTool.App.Platform;
+using UmlTool.App.Ui;
 
 namespace UmlTool.App;
 
@@ -59,6 +61,11 @@ internal static unsafe class Program
         using var imguiRenderer = new ImGuiSdlRenderer(renderer);
         var input = new ImGuiSdlInput();
 
+        var settings = UserSettings.Load();
+        foreach (var broken in Loc.Initialize(settings.Language))
+            Console.Error.WriteLine("Hibás nyelvi csomag: " + broken);
+        var ui = new MainUi(new AppState(), settings);
+
         var running = true;
         var frequency = (double)SDL.SDL_GetPerformanceFrequency();
         var last = SDL.SDL_GetPerformanceCounter();
@@ -85,7 +92,8 @@ internal static unsafe class Program
             last = now;
 
             ImGui.NewFrame();
-            DrawPlaceholderUi();
+            ui.Draw();
+            if (ui.QuitRequested) running = false;
             ImGui.Render();
 
             SDL.SDL_SetRenderDrawColor(renderer, 236, 236, 236, 255);
@@ -101,33 +109,5 @@ internal static unsafe class Program
         SDL.SDL_DestroyWindow(window);
         SDL.SDL_Quit();
         return 0;
-    }
-
-    /// <summary>
-    /// 1. napi ideiglenes felület: üres panelek és a magyar ékezetek ellenőrzése.
-    /// Az A szál 2. napon váltja le a dokkolt panelekkel.
-    /// </summary>
-    private static void DrawPlaceholderUi()
-    {
-        if (ImGui.BeginMainMenuBar())
-        {
-            if (ImGui.BeginMenu("Fájl")) { ImGui.MenuItem("Új"); ImGui.MenuItem("Megnyitás…"); ImGui.EndMenu(); }
-            if (ImGui.BeginMenu("Szerkesztés")) { ImGui.MenuItem("Visszavonás"); ImGui.MenuItem("Újra"); ImGui.EndMenu(); }
-            ImGui.EndMainMenuBar();
-        }
-
-        ImGui.Begin("Modellböngésző");
-        ImGui.Text("Üres modell");
-        ImGui.End();
-
-        ImGui.Begin("Tulajdonságok");
-        ImGui.Text("Nincs kijelölt elem");
-        ImGui.Separator();
-        ImGui.TextWrapped("Ékezettesztelés: árvíztűrő tükörfúrógép, ÁRVÍZTŰRŐ TÜKÖRFÚRÓGÉP (ő, ű, Ő, Ű)");
-        ImGui.End();
-
-        ImGui.Begin("Vászon");
-        ImGui.Text("Itt lesz a diagram.");
-        ImGui.End();
     }
 }

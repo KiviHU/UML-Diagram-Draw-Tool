@@ -1,0 +1,66 @@
+{
+  "_name": "Magyar",
+
+  "menu.file": "Fájl",
+  "menu.file.new": "Új",
+  "menu.file.open": "Megnyitás…",
+  "menu.file.save": "Mentés…",
+  "menu.file.importXmi": "XMI import…",
+  "menu.file.exit": "Kilépés",
+  "menu.edit": "Szerkesztés",
+  "menu.edit.undo": "Visszavonás",
+  "menu.edit.undoNamed": "Visszavonás: {0}",
+  "menu.edit.redo": "Újra",
+  "menu.edit.redoNamed": "Újra: {0}",
+  "menu.view": "Nézet",
+  "menu.view.language": "Nyelv",
+  "menu.diagram": "Diagram",
+  "menu.help": "Súgó",
+  "menu.help.about": "Névjegy",
+
+  "panel.model": "Modellböngésző",
+  "panel.properties": "Tulajdonságok",
+  "panel.canvas": "Vászon",
+
+  "model.empty": "Üres modell",
+  "model.untitled": "(névtelen)",
+  "model.diagrams": "Diagramok",
+  "model.elements": "Modell",
+
+  "props.none": "Nincs kijelölt elem",
+  "props.type": "Típus: {0}",
+  "props.name": "Név: {0}",
+  "props.attributes": "Attribútumok",
+  "props.operations": "Műveletek",
+  "props.literals": "Literálok",
+  "props.relation": "Kapcsolat: {0} → {1}",
+
+  "element.package": "Csomag",
+  "element.class": "Osztály",
+  "element.interface": "Interfész",
+  "element.enumeration": "Felsorolás",
+  "element.association": "Asszociáció",
+  "element.generalization": "Általánosítás",
+  "element.dependency": "Függőség",
+  "element.property": "Attribútum",
+  "element.operation": "Művelet",
+
+  "canvas.info": "{0} – {1} elem, {2} kapcsolat",
+  "canvas.placeholder": "Itt lesz a diagram.",
+
+  "status.zoom": "Nagyítás: {0}%",
+  "status.selection": "Kijelölt: {0}",
+  "status.warnings": "Figyelmeztetések: {0}",
+  "status.ready": "Kész",
+
+  "dialog.path": "Fájl elérési útja",
+  "dialog.ok": "OK",
+  "dialog.cancel": "Mégse",
+  "dialog.import.title": "XMI import",
+  "dialog.open.title": "Projekt megnyitása",
+  "dialog.save.title": "Projekt mentése",
+  "dialog.error.title": "Hiba",
+  "dialog.error.generic": "A művelet nem sikerült: {0}",
+
+  "about.text": "UML Diagram Draw Tool – osztály-, állapotgép-, aktivitás- és szekvenciadiagram-szerkesztő."
+}
