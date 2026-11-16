@@ -1,0 +1,13 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/UmlTool.App/UmlTool.App.csproj" />
+    <Project Path="src/UmlTool.Core/UmlTool.Core.csproj" />
+    <Project Path="src/UmlTool.Interop.Xmi/UmlTool.Interop.Xmi.csproj" />
+    <Project Path="src/UmlTool.Layout/UmlTool.Layout.csproj" />
+    <Project Path="src/UmlTool.Persistence/UmlTool.Persistence.csproj" />
+    <Project Path="src/UmlTool.Rendering/UmlTool.Rendering.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/UmlTool.Tests/UmlTool.Tests.csproj" />
+  </Folder>
+</Solution>

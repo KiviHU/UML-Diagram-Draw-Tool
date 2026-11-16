@@ -1,0 +1,196 @@
+using System.Text;
+using UmlTool.Core.Model;
+
+namespace UmlTool.Core.Syntax;
+
+/// <summary>A Core nem tartalmaz szöveget: a hibát kód jelzi, az App fordítja le.</summary>
+public enum SyntaxError
+{
+    None,
+    EmptyName,
+    InvalidName,
+    MissingClosingParenthesis,
+    InvalidParameter,
+    UnexpectedText,
+}
+
+public readonly record struct ParseResult<T>(T? Value, SyntaxError Error)
+{
+    public bool Ok => Error == SyntaxError.None;
+}
+
+public sealed record PropertySignature(
+    Visibility Visibility, string Name, string? Type, string? Multiplicity, string? DefaultValue, bool IsStatic);
+
+public sealed record OperationSignature(
+    Visibility Visibility, string Name, IReadOnlyList<UmlParameter> Parameters, string? ReturnType,
+    bool IsStatic, bool IsAbstract);
+
+/// <summary>
+/// UML-szintaxis: "+ név: Típus [0..1] = érték" és "+ név(a: int, b): Típus".
+/// A statikus tagot a "static ", az absztraktat az "abstract " előtag jelöli.
+/// </summary>
+public static class UmlSyntax
+{
+    public static char VisibilityChar(Visibility v) => v switch
+    {
+        Visibility.Public => '+',
+        Visibility.Private => '-',
+        Visibility.Protected => '#',
+        _ => '~',
+    };
+
+    public static ParseResult<PropertySignature> ParseProperty(string text)
+    {
+        var (visibility, isStatic, _, rest) = ReadPrefix(text.Trim(), Visibility.Private);
+
+        var name = ReadName(ref rest);
+        if (name.Length == 0)
+            return Fail<PropertySignature>(rest.Length == 0 ? SyntaxError.EmptyName : SyntaxError.InvalidName);
+
+        string? type = null, multiplicity = null, defaultValue = null;
+        rest = rest.TrimStart();
+
+        if (rest.StartsWith(':'))
+        {
+            rest = rest[1..].TrimStart();
+            var end = rest.IndexOfAny(new[] { '[', '=' });
+            type = (end < 0 ? rest : rest[..end]).Trim();
+            rest = end < 0 ? "" : rest[end..];
+            if (type.Length == 0) type = null;
+            else if (type.Any(char.IsWhiteSpace)) return Fail<PropertySignature>(SyntaxError.UnexpectedText);
+        }
+
+        rest = rest.TrimStart();
+        if (rest.StartsWith('['))
+        {
+            var close = rest.IndexOf(']');
+            if (close < 0) return Fail<PropertySignature>(SyntaxError.UnexpectedText);
+            multiplicity = rest[1..close].Trim();
+            rest = rest[(close + 1)..].TrimStart();
+        }
+
+        if (rest.StartsWith('='))
+        {
+            defaultValue = rest[1..].Trim();
+            rest = "";
+        }
+
+        if (rest.Length > 0) return Fail<PropertySignature>(SyntaxError.UnexpectedText);
+        return new(new PropertySignature(visibility, name, type, multiplicity, defaultValue, isStatic), SyntaxError.None);
+    }
+
+    public static ParseResult<OperationSignature> ParseOperation(string text)
+    {
+        var (visibility, isStatic, isAbstract, rest) = ReadPrefix(text.Trim(), Visibility.Public);
+
+        var name = ReadName(ref rest);
+        if (name.Length == 0)
+            return Fail<OperationSignature>(rest.Length == 0 ? SyntaxError.EmptyName : SyntaxError.InvalidName);
+
+        rest = rest.TrimStart();
+        if (!rest.StartsWith('(')) return Fail<OperationSignature>(SyntaxError.MissingClosingParenthesis);
+
+        var close = rest.IndexOf(')');
+        if (close < 0) return Fail<OperationSignature>(SyntaxError.MissingClosingParenthesis);
+
+        var parameters = new List<UmlParameter>();
+        var inner = rest[1..close];
+        if (inner.Trim().Length > 0)
+        {
+            foreach (var part in inner.Split(','))
+            {
+                var p = part.Trim();
+                var colon = p.IndexOf(':');
+                var pName = (colon < 0 ? p : p[..colon]).Trim();
+                var pType = colon < 0 ? null : p[(colon + 1)..].Trim();
+                if (!IsIdentifier(pName)) return Fail<OperationSignature>(SyntaxError.InvalidParameter);
+                parameters.Add(new UmlParameter(pName, string.IsNullOrEmpty(pType) ? null : pType));
+            }
+        }
+
+        rest = rest[(close + 1)..].Trim();
+        string? returnType = null;
+        if (rest.StartsWith(':'))
+        {
+            returnType = rest[1..].Trim();
+            if (returnType.Length == 0) returnType = null;
+        }
+        else if (rest.Length > 0)
+        {
+            return Fail<OperationSignature>(SyntaxError.UnexpectedText);
+        }
+
+        return new(new OperationSignature(visibility, name, parameters, returnType, isStatic, isAbstract), SyntaxError.None);
+    }
+
+    public static string Format(PropertySignature p)
+    {
+        var sb = new StringBuilder();
+        if (p.IsStatic) sb.Append("static ");
+        sb.Append(VisibilityChar(p.Visibility)).Append(' ').Append(p.Name);
+        if (p.Type is not null) sb.Append(": ").Append(p.Type);
+        if (p.Multiplicity is not null) sb.Append(" [").Append(p.Multiplicity).Append(']');
+        if (p.DefaultValue is not null) sb.Append(" = ").Append(p.DefaultValue);
+        return sb.ToString();
+    }
+
+    public static string Format(OperationSignature o)
+    {
+        var sb = new StringBuilder();
+        if (o.IsStatic) sb.Append("static ");
+        if (o.IsAbstract) sb.Append("abstract ");
+        sb.Append(VisibilityChar(o.Visibility)).Append(' ').Append(o.Name).Append('(');
+        sb.Append(string.Join(", ", o.Parameters.Select(p => p.Type is null ? p.Name : p.Name + ": " + p.Type)));
+        sb.Append(')');
+        if (o.ReturnType is not null) sb.Append(": ").Append(o.ReturnType);
+        return sb.ToString();
+    }
+
+    public static string Format(UmlProperty p) =>
+        Format(new PropertySignature(p.Visibility, p.Name ?? "", p.Type, p.Multiplicity, p.DefaultValue, p.IsStatic));
+
+    public static string Format(UmlOperation o) =>
+        Format(new OperationSignature(o.Visibility, o.Name ?? "", o.Parameters, o.ReturnType, o.IsStatic, o.IsAbstract));
+
+    private static (Visibility, bool, bool, string) ReadPrefix(string s, Visibility fallback)
+    {
+        var isStatic = false;
+        var isAbstract = false;
+        while (true)
+        {
+            if (s.StartsWith("static ", StringComparison.Ordinal)) { isStatic = true; s = s[7..].TrimStart(); }
+            else if (s.StartsWith("abstract ", StringComparison.Ordinal)) { isAbstract = true; s = s[9..].TrimStart(); }
+            else break;
+        }
+
+        var visibility = fallback;
+        if (s.Length > 0)
+        {
+            Visibility? v = s[0] switch
+            {
+                '+' => Visibility.Public,
+                '-' => Visibility.Private,
+                '#' => Visibility.Protected,
+                '~' => Visibility.Package,
+                _ => null,
+            };
+            if (v is not null) { visibility = v.Value; s = s[1..].TrimStart(); }
+        }
+        return (visibility, isStatic, isAbstract, s);
+    }
+
+    private static string ReadName(ref string rest)
+    {
+        var i = 0;
+        while (i < rest.Length && (char.IsLetterOrDigit(rest[i]) || rest[i] == '_')) i++;
+        var name = rest[..i];
+        rest = rest[i..];
+        return name.Length > 0 && !char.IsDigit(name[0]) ? name : "";
+    }
+
+    private static bool IsIdentifier(string s) =>
+        s.Length > 0 && !char.IsDigit(s[0]) && s.All(c => char.IsLetterOrDigit(c) || c == '_');
+
+    private static ParseResult<T> Fail<T>(SyntaxError e) => new(default, e);
+}

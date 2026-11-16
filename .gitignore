@@ -59,3 +59,7 @@ nunit-*.xml
 # XMI test files
 .xmi
 
+
+# ImGui elrendezés
+imgui.ini
+publish/

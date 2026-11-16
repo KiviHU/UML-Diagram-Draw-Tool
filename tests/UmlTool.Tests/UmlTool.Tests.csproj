@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.12.0" />
+    <PackageReference Include="xunit" Version="2.9.2" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="2.8.2" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\UmlTool.Core\UmlTool.Core.csproj" />
+    <ProjectReference Include="..\..\src\UmlTool.Rendering\UmlTool.Rendering.csproj" />
+    <ProjectReference Include="..\..\src\UmlTool.Interop.Xmi\UmlTool.Interop.Xmi.csproj" />
+    <ProjectReference Include="..\..\src\UmlTool.Persistence\UmlTool.Persistence.csproj" />
+    <ProjectReference Include="..\..\src\UmlTool.App\UmlTool.App.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="..\..\samples\*.xmi" CopyToOutputDirectory="PreserveNewest" LinkBase="samples" />
+  </ItemGroup>
+</Project>

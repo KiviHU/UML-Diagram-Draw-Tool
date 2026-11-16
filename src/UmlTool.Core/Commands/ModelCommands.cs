@@ -1,0 +1,280 @@
+using System.Numerics;
+using UmlTool.Core.Model;
+
+namespace UmlTool.Core.Commands;
+
+/// <summary>Elem felvétele a szemantikus modellbe (diagramra helyezés nélkül).</summary>
+public sealed class AddElementCommand : ICommand
+{
+    private readonly UmlModel _model;
+    private readonly UmlElement _element;
+
+    public AddElementCommand(UmlModel model, UmlElement element, string name = "Elem létrehozása")
+    {
+        _model = model;
+        _element = element;
+        Name = name;
+    }
+
+    public string Name { get; }
+    public void Execute() => _model.Add(_element);
+    public void Undo() => _model.Remove(_element.Id);
+}
+
+/// <summary>Meglévő elem megjelenítése egy diagramon.</summary>
+public sealed class AddNodeCommand : ICommand
+{
+    private readonly Diagram _diagram;
+    private readonly DiagramNode _node;
+
+    public AddNodeCommand(Diagram diagram, DiagramNode node, string name = "Elem elhelyezése")
+    {
+        _diagram = diagram;
+        _node = node;
+        Name = name;
+    }
+
+    public string Name { get; }
+    public void Execute() => _diagram.Nodes.Add(_node);
+    public void Undo() => _diagram.Nodes.Remove(_node);
+}
+
+public sealed class AddEdgeCommand : ICommand
+{
+    private readonly Diagram _diagram;
+    private readonly DiagramEdge _edge;
+
+    public AddEdgeCommand(Diagram diagram, DiagramEdge edge, string name = "Kapcsolat rajzolása")
+    {
+        _diagram = diagram;
+        _edge = edge;
+        Name = name;
+    }
+
+    public string Name { get; }
+    public void Execute() => _diagram.Edges.Add(_edge);
+    public void Undo() => _diagram.Edges.Remove(_edge);
+}
+
+/// <summary>Csomópontok eltolása. Egy húzás egy parancs: az egérgomb felengedésekor jön létre.</summary>
+public sealed class MoveNodesCommand : ICommand
+{
+    private readonly List<(DiagramNode Node, Vector2 Old, Vector2 New)> _moves;
+
+    public MoveNodesCommand(IEnumerable<DiagramNode> nodes, Vector2 delta, string name = "Mozgatás")
+    {
+        _moves = nodes.Select(n => (n, n.Position, n.Position + delta)).ToList();
+        Name = name;
+    }
+
+    public string Name { get; }
+
+    public void Execute()
+    {
+        foreach (var (node, _, target) in _moves) node.Position = target;
+    }
+
+    public void Undo()
+    {
+        foreach (var (node, old, _) in _moves) node.Position = old;
+    }
+}
+
+/// <summary>Átméretezés: a bal felső sarok is változhat (pl. a bal oldali fogantyú húzásakor).</summary>
+public sealed class ResizeNodeCommand : ICommand
+{
+    private readonly DiagramNode _node;
+    private readonly Vector2 _oldPosition, _oldSize, _newPosition, _newSize;
+
+    public ResizeNodeCommand(DiagramNode node, Vector2 newPosition, Vector2 newSize, string name = "Átméretezés")
+    {
+        _node = node;
+        _oldPosition = node.Position;
+        _oldSize = node.Size;
+        _newPosition = newPosition;
+        _newSize = newSize;
+        Name = name;
+    }
+
+    public string Name { get; }
+
+    public void Execute()
+    {
+        _node.Position = _newPosition;
+        _node.Size = _newSize;
+    }
+
+    public void Undo()
+    {
+        _node.Position = _oldPosition;
+        _node.Size = _oldSize;
+    }
+}
+
+/// <summary>Egyetlen érték átírása (név, láthatóság, multiplicitás…). A régi értéket létrehozáskor rögzíti.</summary>
+public sealed class SetValueCommand<T> : ICommand
+{
+    private readonly Action<T> _apply;
+    private readonly T _old;
+    private readonly T _new;
+
+    public SetValueCommand(string name, T oldValue, T newValue, Action<T> apply)
+    {
+        Name = name;
+        _old = oldValue;
+        _new = newValue;
+        _apply = apply;
+    }
+
+    public string Name { get; }
+    public void Execute() => _apply(_new);
+    public void Undo() => _apply(_old);
+}
+
+/// <summary>Elem beszúrása egy listába (tulajdonság vagy művelet felvétele egy osztályba).</summary>
+public sealed class InsertItemCommand<T> : ICommand
+{
+    private readonly List<T> _list;
+    private readonly T _item;
+    private readonly int _index;
+
+    public InsertItemCommand(string name, List<T> list, T item, int? index = null)
+    {
+        Name = name;
+        _list = list;
+        _item = item;
+        _index = index ?? list.Count;
+    }
+
+    public string Name { get; }
+    public void Execute() => _list.Insert(_index, _item);
+    public void Undo() => _list.RemoveAt(_index);
+}
+
+/// <summary>Elem eltávolítása egy listából; az eredeti helyére állítja vissza.</summary>
+public sealed class RemoveItemCommand<T> : ICommand
+{
+    private readonly List<T> _list;
+    private readonly T _item;
+    private int _index = -1;
+
+    public RemoveItemCommand(string name, List<T> list, T item)
+    {
+        Name = name;
+        _list = list;
+        _item = item;
+    }
+
+    public string Name { get; }
+
+    public void Execute()
+    {
+        _index = _list.IndexOf(_item);
+        if (_index < 0) throw new InvalidOperationException("Az elem nincs a listában.");
+        _list.RemoveAt(_index);
+    }
+
+    public void Undo() => _list.Insert(_index, _item);
+}
+
+/// <summary>Elemek törlése csak a diagramról: a modellben megmaradnak, a rájuk csatlakozó élekkel együtt tűnnek el.</summary>
+public sealed class RemoveFromDiagramCommand : ICommand
+{
+    private readonly Diagram _diagram;
+    private readonly HashSet<ElementId> _nodeIds;
+    private readonly HashSet<ElementId> _edgeIds;
+    private DiagramRemoval? _removed;
+
+    public RemoveFromDiagramCommand(Diagram diagram, IEnumerable<ElementId> nodeIds, IEnumerable<ElementId>? edgeIds = null,
+        string name = "Törlés a diagramról")
+    {
+        _diagram = diagram;
+        _nodeIds = nodeIds.ToHashSet();
+        _edgeIds = edgeIds?.ToHashSet() ?? new HashSet<ElementId>();
+        Name = name;
+    }
+
+    public string Name { get; }
+    public void Execute() => _removed = DiagramRemoval.Remove(_diagram, _nodeIds, _edgeIds);
+    public void Undo() => _removed!.Restore();
+}
+
+/// <summary>
+/// Törlés a modellből: az elem, a rá hivatkozó kapcsolatok, és minden diagramon a megjelenésük
+/// (csomópontok, élek) eltűnik. A visszavonás mindent az eredeti helyére állít.
+/// </summary>
+public sealed class DeleteFromModelCommand : ICommand
+{
+    private readonly UmlModel _model;
+    private readonly ElementId _elementId;
+    private List<UmlElement> _removedElements = new();
+    private List<DiagramRemoval> _removedFromDiagrams = new();
+
+    public DeleteFromModelCommand(UmlModel model, ElementId elementId, string name = "Törlés a modellből")
+    {
+        _model = model;
+        _elementId = elementId;
+        Name = name;
+    }
+
+    public string Name { get; }
+
+    public void Execute()
+    {
+        if (_model.Find(_elementId) is null)
+            throw new InvalidOperationException("Az elem nincs a modellben.");
+
+        var ids = new HashSet<ElementId> { _elementId };
+        foreach (var relationship in _model.Elements.OfType<UmlRelationship>())
+            if (relationship.Ends.Any(ids.Contains)) ids.Add(relationship.Id);
+
+        _removedElements = ids.Select(id => _model.Find(id)!).ToList();
+        _removedFromDiagrams = _model.Diagrams
+            .Select(d => DiagramRemoval.Remove(d, ids, ids))
+            .ToList();
+        foreach (var removed in _removedElements) _model.Remove(removed.Id);
+    }
+
+    public void Undo()
+    {
+        foreach (var element in _removedElements) _model.Add(element);
+        foreach (var removal in _removedFromDiagrams) removal.Restore();
+    }
+}
+
+/// <summary>Egy diagramból kivett csomópontok és élek, az eredeti indexükkel a pontos visszaállításhoz.</summary>
+internal sealed class DiagramRemoval
+{
+    private readonly Diagram _diagram;
+    private readonly List<(int Index, DiagramNode Node)> _nodes = new();
+    private readonly List<(int Index, DiagramEdge Edge)> _edges = new();
+
+    private DiagramRemoval(Diagram diagram) => _diagram = diagram;
+
+    /// <summary>Kiveszi a megadott csomópontokat, a megadott éleket, és minden olyan élt, amely kivett csomópontra csatlakozott.</summary>
+    public static DiagramRemoval Remove(Diagram diagram, ISet<ElementId> nodeIds, ISet<ElementId> edgeIds)
+    {
+        var removal = new DiagramRemoval(diagram);
+
+        for (var i = 0; i < diagram.Edges.Count; i++)
+        {
+            var edge = diagram.Edges[i];
+            if (edgeIds.Contains(edge.ElementId) || nodeIds.Contains(edge.SourceNodeId) || nodeIds.Contains(edge.TargetNodeId))
+                removal._edges.Add((i, edge));
+        }
+        for (var i = 0; i < diagram.Nodes.Count; i++)
+            if (nodeIds.Contains(diagram.Nodes[i].ElementId)) removal._nodes.Add((i, diagram.Nodes[i]));
+
+        // Hátulról törlünk, hogy az előbbi indexek ne csússzanak el.
+        for (var i = removal._edges.Count - 1; i >= 0; i--) diagram.Edges.RemoveAt(removal._edges[i].Index);
+        for (var i = removal._nodes.Count - 1; i >= 0; i--) diagram.Nodes.RemoveAt(removal._nodes[i].Index);
+        return removal;
+    }
+
+    public void Restore()
+    {
+        // Előrefelé szúrunk vissza: a növekvő indexek így az eredeti sorrendet adják.
+        foreach (var (index, node) in _nodes) _diagram.Nodes.Insert(index, node);
+        foreach (var (index, edge) in _edges) _diagram.Edges.Insert(index, edge);
+    }
+}

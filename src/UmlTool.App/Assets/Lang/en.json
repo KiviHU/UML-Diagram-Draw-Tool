@@ -1,0 +1,66 @@
+{
+  "_name": "English",
+
+  "menu.file": "File",
+  "menu.file.new": "New",
+  "menu.file.open": "Open…",
+  "menu.file.save": "Save…",
+  "menu.file.importXmi": "Import XMI…",
+  "menu.file.exit": "Exit",
+  "menu.edit": "Edit",
+  "menu.edit.undo": "Undo",
+  "menu.edit.undoNamed": "Undo: {0}",
+  "menu.edit.redo": "Redo",
+  "menu.edit.redoNamed": "Redo: {0}",
+  "menu.view": "View",
+  "menu.view.language": "Language",
+  "menu.diagram": "Diagram",
+  "menu.help": "Help",
+  "menu.help.about": "About",
+
+  "panel.model": "Model browser",
+  "panel.properties": "Properties",
+  "panel.canvas": "Canvas",
+
+  "model.empty": "Empty model",
+  "model.untitled": "(untitled)",
+  "model.diagrams": "Diagrams",
+  "model.elements": "Model",
+
+  "props.none": "No element selected",
+  "props.type": "Type: {0}",
+  "props.name": "Name: {0}",
+  "props.attributes": "Attributes",
+  "props.operations": "Operations",
+  "props.literals": "Literals",
+  "props.relation": "Relation: {0} → {1}",
+
+  "element.package": "Package",
+  "element.class": "Class",
+  "element.interface": "Interface",
+  "element.enumeration": "Enumeration",
+  "element.association": "Association",
+  "element.generalization": "Generalization",
+  "element.dependency": "Dependency",
+  "element.property": "Attribute",
+  "element.operation": "Operation",
+
+  "canvas.info": "{0} – {1} elements, {2} connections",
+  "canvas.placeholder": "The diagram will appear here.",
+
+  "status.zoom": "Zoom: {0}%",
+  "status.selection": "Selected: {0}",
+  "status.warnings": "Warnings: {0}",
+  "status.ready": "Ready",
+
+  "dialog.path": "File path",
+  "dialog.ok": "OK",
+  "dialog.cancel": "Cancel",
+  "dialog.import.title": "Import XMI",
+  "dialog.open.title": "Open project",
+  "dialog.save.title": "Save project",
+  "dialog.error.title": "Error",
+  "dialog.error.generic": "The operation failed: {0}",
+
+  "about.text": "UML Diagram Draw Tool – class, state machine, activity and sequence diagram editor."
+}
