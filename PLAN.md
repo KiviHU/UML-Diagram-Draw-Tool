@@ -39,6 +39,7 @@ Az MVP akkor kész, ha egy Modelio-ban készült laborfeladat (például a `lab0
 | F11 | Diagram export PNG és SVG formátumba | Kötelező |
 | F12 | Alapvető modellvalidáció (üres név, lóg az él, dupla név egy csomagban) | Kívánatos |
 | F13 | Automatikus mentés és helyreállítás összeomlás után | Kívánatos |
+| F14 | Nyelvi csomagok: a teljes felület magyarul és angolul érhető el, futásidőben váltható, új nyelv a program újrafordítása nélkül, egy fájl hozzáadásával telepíthető | Kötelező |
 
 ### Nem funkcionális követelmények
 
@@ -51,6 +52,7 @@ Az MVP akkor kész, ha egy Modelio-ban készült laborfeladat (például a `lab0
 | N5 | Magyar ékezetek (ő, ű) helyes megjelenítése és bevitele |
 | N6 | Terjesztés: önálló (self-contained) build, telepítés nélkül futtatható, a natív könyvtárak mellékelve |
 | N7 | Adatbiztonság: a mentés atomi (ideiglenes fájl, majd átnevezés), és az XMI beolvasás DTD nélkül történik |
+| N8 | Lokalizáció: a felhasználónak látható szöveg nem kerülhet beégetve a kódba, minden a nyelvi csomagokból jön (kulcs alapján); az alapértelmezett nyelv a rendszernyelv, ismeretlen nyelvnél angol |
 
 ## Technológiai stack
 
@@ -69,6 +71,7 @@ Az alkalmazás .NET 10-en fut, az SDL2 adja az ablakot és a renderert, a felül
 | PNG export | `StbImageWriteSharp` | Tiszta C#, nincs natív függőség |
 | SVG export | Saját `SvgDrawSurface` | Egyszerű szöveges kimenet |
 | Fájlválasztó | Saját ImGui fájlböngésző | Az SDL2-nek nincs natív fájlválasztója |
+| Lokalizáció | Saját, egyszerű `Loc` szolgáltatás, nyelvenként egy JSON fájllal (`Assets/Lang/hu.json`, `en.json`) | Nincs külső függőség, a fájl a program mellé másolva szerkeszthető és bővíthető, a `System.Text.Json` már a stack része |
 | Tesztelés | xUnit | .NET szabvány, CI-ban mindkét OS-en fut |
 
 Az SDL2 a követelmény szerint marad, de a platformréteg egy vékony interfész mögött lesz, így később SDL3-ra válthat a többi modul módosítása nélkül.
@@ -116,6 +119,8 @@ Az App a középső rétegek mellett a Core-t is közvetlenül használja, mert 
 3. Az eszközök `ICommand`-ot adnak a `CommandStack`-nek. Ez módosítja a modellt, és `ModelChanged` eseményt küld.
 4. A vászon a jelölésrajzolókkal kirajzolja a diagramot az `ImGuiDrawSurface`-re.
 5. Az `ImGui.Render()` után az SDL_Renderer backend kirajzolja a rajzolólistákat, majd `SDL_RenderPresent` következik vsync-kel.
+
+**Lokalizáció:** a felhasználónak látható szövegek (menük, panelcímek, gombok, validációs üzenetek, állapotsor) kulcsokkal hivatkozottak: `Loc.T("menu.file")`. Az `UmlTool.Core` nem tartalmaz szöveget, csak üzenetkódokat (például a validáció `ValidationCode.EmptyName` értéket ad vissza), és az App fordítja le őket. A nyelvi csomag egy `{ "kulcs": "szöveg" }` JSON fájl (`Assets/Lang/<kód>.json`, a nyelv megjelenített nevével a fejlécben), amelyet a program a saját mappájából és a felhasználói `lang/` mappából is betölt. Hiányzó kulcsnál az angol szöveg, végső esetben maga a kulcs jelenik meg. Az ImGui azonnali módú, ezért a nyelvváltás újraindítás nélkül, azonnal érvényesül. A betűtípus-atlasz minden támogatott nyelv karaktereit tartalmazza (a Noto Sans Latin-tartománya elég hu/en-hez; más írásrendszerű nyelvhez külön betű kell). Az UML jelölések (például `«interface»`, `alt`, `opt`) nyelvfüggetlenek és nem fordítandók. A kiválasztott nyelv a felhasználói beállításokba kerül, a `.umlproj` fájl nem tartalmaz nyelvfüggő szöveget a modell elemein kívül.
 
 **Szabályok:** a UI kód sosem írja közvetlenül a modellt, csak parancson keresztül. A Core nem tud a diagramok kirajzolásáról. Az Interop nem hivatkozik az App-ra. Minden I/O (mentés, import) a főszálon fut, mert egy laborméretű modell beolvasása elhanyagolható ideig tart.
 
@@ -223,7 +228,7 @@ UML-Diagram-Draw-Tool/
 │  ├─ UmlTool.Rendering/        # IDrawSurface, jelölésrajzolók, SVG/PNG export
 │  └─ UmlTool.App/              # SDL2 platform, ImGui backend, panelek, eszközök
 │     ├─ Platform/              # ImGuiSdlRenderer, ImGuiSdlInput, FontSetup
-│     └─ Assets/                # NotoSans-Regular.ttf, ikonok
+│     └─ Assets/                # NotoSans-Regular.ttf, ikonok, Lang/hu.json, Lang/en.json
 ├─ tests/
 │  └─ UmlTool.Tests/            # xUnit: Core, Xmi round-trip, Persistence, Layout
 ├─ samples/                     # lab02_3.xmi, *base.xmi
@@ -236,7 +241,7 @@ UML-Diagram-Draw-Tool/
 
 Hét nap, négy fejlesztő, négy párhuzamos munkaszál. Az 1. nap délelőttjén közösen rögzítjük a szálak közötti interfészeket (`UmlModel`, `ICommand`, `IDrawSurface`, `INotationRenderer`, a mapper bemenete). Utána mindenki a saját szálán dolgozik, és minden nap végén PR-on keresztül a `main` ágra integrálunk, egy közös, kipróbálható mérföldkővel.
 
-- **A – Platform és UI:** SDL2 ablak, ImGui backend, betűtípus és HiDPI, menü, modellböngésző, tulajdonságpanel, fájlböngésző, gyorsbillentyűk.
+- **A – Platform és UI:** SDL2 ablak, ImGui backend, betűtípus és HiDPI, menü, modellböngésző, tulajdonságpanel, fájlböngésző, gyorsbillentyűk, lokalizációs réteg (`Loc`, nyelvi csomagok, nyelvválasztó a Nézet menüben).
 - **B – Vászon és renderelés:** nézetablak, eszközök, találatvizsgálat, jelölésrajzolók, élek, SVG és PNG export.
 - **C – Core és diagramszemantika:** modell, parancsok és visszavonás, validáció, UML-szintaxis parser, diagramtípusonkénti szabályok.
 - **D – Interop, perzisztencia, layout és CI:** XMI mapper és export, `.umlproj`, automatikus elrendezés, round-trip tesztek, CI és kiadás.
@@ -244,7 +249,7 @@ Hét nap, négy fejlesztő, négy párhuzamos munkaszál. Az 1. nap délelőttj�
 | Nap | Közös mérföldkő (kész, ha…) | A – Platform és UI | B – Vászon és renderelés | C – Core és szemantika | D – Interop, layout, CI |
 | --- | --- | --- | --- | --- | --- |
 | 1. Hétfő, nov. 16. | Az ablak mindkét OS-en megnyílik, az ő/ű látszik, a CI zöld, az interfészek rögzítve | SDL2 ablak, ImGui backend, Noto Sans atlasz | `IDrawSurface`, nézetablak (nagyítás, pásztázás, rács) | Core modell váza, `ICommand`, `CommandStack` | Solution átszervezése, importerek áthelyezése, CI mátrix |
-| 2. Kedd, nov. 17. | Dobozok létrehozhatók, mozgathatók és visszavonhatók; a `lab02_3.xmi` Core modellbe töltődik | Dokkolt panelek, menü, modellböngésző | Kijelölés, mozgatás, átméretezés, keretes kijelölés, találatvizsgálat | Osztálydiagram-elemek és parancsaik, UML-szintaxis parser | `XmiToCoreMapper` (osztály), `.umlproj` mentés és betöltés |
+| 2. Kedd, nov. 17. | Dobozok létrehozhatók, mozgathatók és visszavonhatók; a `lab02_3.xmi` Core modellbe töltődik | Dokkolt panelek, menü, modellböngésző; `Loc` szolgáltatás és `hu`/`en` csomag, a meglévő szövegek kulcsokra cserélése | Kijelölés, mozgatás, átméretezés, keretes kijelölés, találatvizsgálat | Osztálydiagram-elemek és parancsaik, UML-szintaxis parser | `XmiToCoreMapper` (osztály), `.umlproj` mentés és betöltés |
 | 3. Szerda, nov. 18. | Az osztálydiagram teljesen szerkeszthető; a `lab02_3.xmi` elrendezve megnyílik és menthető | Tulajdonságpanel, helyben szerkesztés, fájlböngésző, gyorsbillentyűk | `ClassNotation`, élek nyílhegyekkel, élrajzoló eszköz, töréspontok | Állapotgép- és aktivitásmodell, parancsok, validáció | Automatikus elrendezés, osztálydiagram XMI export, round-trip tesztek |
 | 4. Csütörtök, nov. 19. | Az állapotgép- és aktivitásdiagram szerkeszthető; első sikeres visszaimport a Modelióba | Diagramtípusonkénti eszköztár, másolás és beillesztés, több fül | `StateNotation`, `ActivityNotation` (partíciók, beágyazás) | Szekvenciamodell, üzenetsorrend, kombinált fragmensek | Állapotgép- és aktivitás-mapper és -export, Modelio-próba |
 | 5. Péntek, nov. 20. | A szekvenciadiagram szerkeszthető; mind a négy típus importálható és exportálható | Automatikus mentés és helyreállítás, beállítások | `SequenceNotation`, derékszögű élútvonalazás | Szekvencia-parancsok (üzenet beszúrása, átrendezés), validációs panel | Szekvencia-mapper és -export, ismeretlen XML megőrzése |
