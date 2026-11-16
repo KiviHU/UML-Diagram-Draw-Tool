@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="..\UmlTool.Core\UmlTool.Core.csproj" />
+  </ItemGroup>
+</Project>

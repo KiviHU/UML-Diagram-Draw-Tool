@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <!-- A meglévő importerek névtere változatlan marad. -->
+    <RootNamespace>EclipseUML2Integration</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\UmlTool.Core\UmlTool.Core.csproj" />
+  </ItemGroup>
+</Project>

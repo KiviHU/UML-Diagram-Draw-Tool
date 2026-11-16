@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <RootNamespace>UmlTool.App</RootNamespace>
+    <AssemblyName>UmlTool</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- A verziók az 1. napon nem lettek ellenőrizve (nincs hálózat); a CI első futása igazolja. -->
+    <PackageReference Include="ppy.SDL2-CS" Version="1.0.82" />
+    <PackageReference Include="ImGui.NET" Version="1.91.6.1" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\UmlTool.Core\UmlTool.Core.csproj" />
+    <ProjectReference Include="..\UmlTool.Rendering\UmlTool.Rendering.csproj" />
+    <ProjectReference Include="..\UmlTool.Layout\UmlTool.Layout.csproj" />
+    <ProjectReference Include="..\UmlTool.Persistence\UmlTool.Persistence.csproj" />
+    <ProjectReference Include="..\UmlTool.Interop.Xmi\UmlTool.Interop.Xmi.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="Assets\**" CopyToOutputDirectory="PreserveNewest" LinkBase="Assets" />
+  </ItemGroup>
+</Project>
