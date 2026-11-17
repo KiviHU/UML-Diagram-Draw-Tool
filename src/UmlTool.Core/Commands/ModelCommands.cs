@@ -278,3 +278,47 @@ internal sealed class DiagramRemoval
         foreach (var (index, edge) in _edges) _diagram.Edges.Insert(index, edge);
     }
 }
+
+/// <summary>
+/// Automatikus elrendezés alkalmazása egyetlen visszavonási lépésként: a csomópontok új helye és az élek új töréspontjai.
+/// A régi állapotot a létrehozáskor rögzíti.
+/// </summary>
+public sealed class ApplyLayoutCommand : ICommand
+{
+    private readonly Diagram _diagram;
+    private readonly Dictionary<ElementId, Vector2> _newPositions;
+    private readonly Dictionary<ElementId, List<Vector2>> _newWaypoints;
+    private readonly Dictionary<ElementId, Vector2> _oldPositions = new();
+    private readonly Dictionary<ElementId, List<Vector2>> _oldWaypoints = new();
+
+    public ApplyLayoutCommand(Diagram diagram, IReadOnlyDictionary<ElementId, Vector2> positions,
+        IReadOnlyDictionary<ElementId, IReadOnlyList<Vector2>> waypoints, string name = "Automatikus elrendezés")
+    {
+        _diagram = diagram;
+        Name = name;
+        _newPositions = positions.ToDictionary(p => p.Key, p => p.Value);
+        _newWaypoints = waypoints.ToDictionary(p => p.Key, p => p.Value.ToList());
+
+        foreach (var node in diagram.Nodes) _oldPositions[node.ElementId] = node.Position;
+        foreach (var edge in diagram.Edges) _oldWaypoints[edge.ElementId] = edge.Waypoints.ToList();
+    }
+
+    public string Name { get; }
+
+    public void Execute() => Set(_newPositions, _newWaypoints);
+
+    public void Undo() => Set(_oldPositions, _oldWaypoints);
+
+    private void Set(Dictionary<ElementId, Vector2> positions, Dictionary<ElementId, List<Vector2>> waypoints)
+    {
+        foreach (var node in _diagram.Nodes)
+            if (positions.TryGetValue(node.ElementId, out var position)) node.Position = position;
+
+        foreach (var edge in _diagram.Edges)
+        {
+            if (!waypoints.TryGetValue(edge.ElementId, out var points)) continue;
+            edge.Waypoints.Clear();
+            edge.Waypoints.AddRange(points);
+        }
+    }
+}
