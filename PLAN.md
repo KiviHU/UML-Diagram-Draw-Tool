@@ -1,6 +1,6 @@
 # UML Diagram Draw Tool – Rendszerterv
 
-Állapot: 2026. nov. 15. (elfogadott terv), élő változata a Claude dokumentumban.
+Állapot: 2026. nov. 15. (elfogadott terv), élő változata a Claude dokumentumban. Módosítva 2026. nov. 17-én: a tárgy öt diagramtípusa miatt a használati eset (use case) diagram a kötelező hatókörbe került.
 Csapat: 4 fejlesztő. Határidő: 1 hét (2026. nov. 16–22.).
 
 ## Áttekintés és célok
@@ -14,9 +14,9 @@ Amiben jobb lesz a Modelio-nál:
 - **Billentyűbarát:** minden gyakori művelethez tartozik gyorsbillentyű, a címkék helyben szerkeszthetők.
 - **Modelio-kompatibilis:** a Modelio XMI exportja beolvasható, és a saját export visszaolvasható a Modelióba.
 
-**Az MVP hatóköre:** osztály-, állapotgép-, aktivitás- és szekvenciadiagramok létrehozása és szerkesztése, saját projektfájlba mentés, XMI import és export, valamint PNG/SVG kép export.
+**Az MVP hatóköre:** a tárgyban oktatott öt diagramtípus (osztály-, állapotgép-, aktivitás-, szekvencia- és használati eset diagram) létrehozása és szerkesztése, saját projektfájlba mentés, XMI import és export, valamint PNG/SVG kép export.
 
-**Nem cél az első héten:** kódgenerálás, BPMN és SysML, többfelhasználós szerkesztés, beépülő modulok és a további UML diagramtípusok (use case, komponens, telepítési). Ezek a második körre maradnak.
+**Nem cél az első héten:** kódgenerálás, BPMN és SysML, többfelhasználós szerkesztés, beépülő modulok és a további UML diagramtípusok (komponens, telepítési, objektum). Ezek a második körre maradnak.
 
 ## Követelmények
 
@@ -27,10 +27,10 @@ Az MVP akkor kész, ha egy Modelio-ban készült laborfeladat (például a `lab0
 | ID | Követelmény | Prioritás |
 | --- | --- | --- |
 | F1 | Projekt létrehozása, megnyitása, mentése (saját `.umlproj` formátum) | Kötelező |
-| F2 | Osztálydiagram: osztály, interfész, felsorolás, attribútum, művelet, asszociáció (multiplicitás, aggregáció, kompozíció), általánosítás, függőség, csomag | Kötelező |
-| F3 | Állapotgép-diagram: kezdő- és végállapot, állapot entry/do/exit viselkedéssel, összetett állapot, átmenet trigger/guard/effect címkével, choice és junction | Kötelező |
-| F4 | Aktivitásdiagram: akció, kezdő- és végcsomópont, döntés/összevonás, fork/join, vezérlési és objektumfolyam guarddal, partíció (swimlane) | Kötelező |
-| F5 | Szekvenciadiagram: életvonal, szinkron, aszinkron és válaszüzenet, végrehajtási sáv, kombinált fragmens (alt, opt, loop) | Kötelező |
+| F2 | Osztálydiagram: osztály, interfész, felsorolás, attribútum, művelet, asszociáció (multiplicitás, szerepnév, navigálhatóság, aggregáció, kompozíció), általánosítás, interfész-megvalósítás, függőség, csomag; statikus tag aláhúzással, láthatóság (`+ - # ~`), absztrakt osztály dőlt névvel, sztereotípiák (`«interface»`, `«enumeration»`, függőségen `«use»`, `«create»`, `«destroy»`), a kezdőérték megjelenítése; a tárgyban tanított bővítés: minősített asszociáció (qualifier) | Kötelező |
+| F3 | Állapotgép-diagram: kezdő- és végállapot, állapot entry/do/exit viselkedéssel, összetett állapot, átmenet trigger/guard/effect címkével, choice és junction, terminate pszeudoállapot, régiók (ortogonális összetett állapot), fork és join; a tárgyban tanított bővítés: alállapotgép, sekély és mély történet (H, H\*), be- és kilépési pont | Kötelező |
+| F4 | Aktivitásdiagram: akció, kezdő- és végcsomópont, döntés/összevonás, fork/join, vezérlési és objektumfolyam guarddal, partíció (swimlane), flow final, hívás aktivitás (hierarchikus dekompozíció), esemény fogadása és küldése, időesemény; a tárgyban tanított bővítés: objektumcsomópont pinnel | Kötelező |
+| F5 | Szekvenciadiagram: életvonal (`név: típus`, példányok), szinkron, aszinkron és válaszüzenet, belső (saját) üzenet, létrehozás (`«create»`, később induló életvonal) és megszüntetés, végrehajtási sáv, kombinált fragmens (alt, opt, loop, par) | Kötelező |
 | F6 | Szerkesztés: kijelölés, többes kijelölés, mozgatás, átméretezés, törlés, másolás/beillesztés, helyben címkeszerkesztés, korlátlan visszavonás/újra | Kötelező |
 | F7 | Navigáció: nagyítás (10–400%), pásztázás, „kitöltés”, rács és rácsra igazítás | Kötelező |
 | F8 | Modellböngésző: a modell elemei fában, egy elem több diagramon is megjelenhet | Kötelező |
@@ -40,6 +40,7 @@ Az MVP akkor kész, ha egy Modelio-ban készült laborfeladat (például a `lab0
 | F12 | Alapvető modellvalidáció (üres név, lóg az él, dupla név egy csomagban) | Kívánatos |
 | F13 | Automatikus mentés és helyreállítás összeomlás után | Kívánatos |
 | F14 | Nyelvi csomagok: a teljes felület magyarul és angolul érhető el, futásidőben váltható, új nyelv a program újrafordítása nélkül, egy fájl hozzáadásával telepíthető | Kötelező |
+| F15 | Használati eset (use case) diagram: szereplő, használati eset, rendszerhatár (subject), asszociáció, include, extend, általánosítás (szereplők és használati esetek között is), elsődleges és másodlagos szereplő sztereotípiával, multiplicitás (alapesetben 1..1), kiterjesztési pont az extendnél; a Modelio által nem támogatott rendszerhatár jelölése is | Kötelező |
 
 ### Nem funkcionális követelmények
 
@@ -133,15 +134,16 @@ A szemantikus modell (mi van a modellben) és a diagrammodell (mi hol látszik) 
 - `UmlModel`: a gyökér, egy `Dictionary<ElementId, UmlElement>` indexszel a gyors kereséshez.
 - `UmlElement` (absztrakt): `Id`, `Name`, `Owner`. Az `Id` megtartja az eredeti `xmi:id`-t, így az XMI oda-vissza út veszteségmentes.
 - Családok:
-    - osztálydiagram: `UmlPackage`, `UmlClass`, `UmlInterface`, `UmlEnumeration`, `UmlProperty`, `UmlOperation`, `UmlAssociation`, `UmlGeneralization`, `UmlDependency`
-    - állapotgép: `UmlStateMachine`, `UmlRegion`, `UmlState`, `UmlPseudostate`, `UmlTransition`
-    - aktivitás: `UmlActivity`, `UmlActivityNode` altípusai, `UmlActivityEdge`, `UmlPartition`
-    - szekvencia: `UmlInteraction`, `UmlLifeline`, `UmlMessage`, `UmlCombinedFragment`, `UmlOperand`
+    - osztálydiagram: `UmlPackage`, `UmlClass`, `UmlInterface`, `UmlEnumeration`, `UmlProperty`, `UmlOperation`, `UmlAssociation` (végeken szerepnév, multiplicitás, navigálhatóság, láthatóság, minősítő), `UmlGeneralization`, `UmlInterfaceRealization`, `UmlDependency`; minden elemen `Stereotypes` lista
+    - állapotgép: `UmlStateMachine`, `UmlRegion`, `UmlState`, `UmlPseudostate` (initial, choice, junction, fork, join, terminate, shallowHistory, deepHistory, entryPoint, exitPoint), `UmlSubmachineState`, `UmlTransition`
+    - aktivitás: `UmlActivity`, `UmlActivityNode` altípusai (akció, hívás aktivitás, kezdő, végső, flow final, döntés/összevonás, fork/join, objektumcsomópont pinnel, esemény fogadása és küldése, időesemény), `UmlActivityEdge`, `UmlPartition`
+    - szekvencia: `UmlInteraction`, `UmlLifeline`, `UmlMessage` (szinkron, aszinkron, válasz, belső, létrehozás, megszüntetés), `UmlCombinedFragment` (alt, opt, loop, par), `UmlOperand`
+    - használati eset: `UmlActor`, `UmlUseCase`, `UmlSubject` (a rendszerhatár, amely a használati eseteket tartalmazza), `UmlInclude`, `UmlExtend`; az asszociáció és az általánosítás az osztálydiagramból újrahasznosul
 - Az elemek közötti hivatkozás mindig `ElementId`, sosem közvetlen objektumreferencia. Ez egyszerűsíti a szerializálást és a visszavonást.
 
 **Diagrammodell (`UmlTool.Core.Model`):**
 
-- `Diagram`: `Id`, `Name`, `Kind` (Class, StateMachine, Activity, Sequence), valamint a `Nodes` és `Edges` lista.
+- `Diagram`: `Id`, `Name`, `Kind` (Class, StateMachine, Activity, Sequence, UseCase), valamint a `Nodes` és `Edges` lista.
 - `DiagramNode`: `ElementId`, `Position`, `Size` (világkoordinátában, float), `ZOrder`, `ParentNodeId` (beágyazott állapotokhoz és partíciókhoz).
 - `DiagramEdge`: `ElementId`, `SourceNodeId`, `TargetNodeId`, `Waypoints`.
 - A szekvenciadiagramnál a függőleges sorrend az üzenetek sorszámából adódik, nem szabad koordinátából.
@@ -157,7 +159,7 @@ A munkafájl a saját `.umlproj` JSON, az XMI csak cserefájl. Ennek az az oka, 
 | Formátum | Irány | Tartalom | Megjegyzés |
 | --- | --- | --- | --- |
 | `.umlproj` (JSON) | olvasás, írás | Szemantikus modell, diagramok, elrendezés, `formatVersion` mező | Atomi mentés; ember által olvasható, gitben jól diffelhető |
-| `.xmi` / `.uml` | import | Eclipse UML2 3.0.0 névtér, XMI 2.1 (Modelio „Objing” exportáló) | A meglévő négy importerre épül; a diagramokat automatikus elrendezés helyezi el |
+| `.xmi` / `.uml` | import | Eclipse UML2 3.0.0 névtér, XMI 2.1 (Modelio „Objing” exportáló) | A meglévő négy importerre épül, a használati esethez új `XmiUseCaseDiagramImporter` készül (várhatóan `uml:Actor`, `uml:UseCase`, `include`/`extend` gyerekelemek; mintafájllal ellenőrizendő); a diagramokat automatikus elrendezés helyezi el |
 | `.xmi` | export | Ugyanaz a dialektus, az eredeti `xmi:id`-kkel | A Modelio importjával kell ellenőrizni |
 | `.png` | export | Az aktív diagram 1× vagy 2× felbontásban | Dokumentációhoz, beadandóhoz |
 | `.svg` | export | Az aktív diagram vektorosan | Ugyanazzal a jelölésrajzolóval készül, mint a vászon |
@@ -252,20 +254,45 @@ Hét nap, négy fejlesztő, négy párhuzamos munkaszál. Az 1. nap délelőttj�
 | 2. Kedd, nov. 17. | Dobozok létrehozhatók, mozgathatók és visszavonhatók; a `lab02_3.xmi` Core modellbe töltődik | Dokkolt panelek, menü, modellböngésző; `Loc` szolgáltatás és `hu`/`en` csomag, a meglévő szövegek kulcsokra cserélése | Kijelölés, mozgatás, átméretezés, keretes kijelölés, találatvizsgálat | Osztálydiagram-elemek és parancsaik, UML-szintaxis parser | `XmiToCoreMapper` (osztály), `.umlproj` mentés és betöltés |
 | 3. Szerda, nov. 18. | Az osztálydiagram teljesen szerkeszthető; a `lab02_3.xmi` elrendezve megnyílik és menthető | Tulajdonságpanel, helyben szerkesztés, fájlböngésző, gyorsbillentyűk | `ClassNotation`, élek nyílhegyekkel, élrajzoló eszköz, töréspontok | Állapotgép- és aktivitásmodell, parancsok, validáció | Automatikus elrendezés, osztálydiagram XMI export, round-trip tesztek |
 | 4. Csütörtök, nov. 19. | Az állapotgép- és aktivitásdiagram szerkeszthető; első sikeres visszaimport a Modelióba | Diagramtípusonkénti eszköztár, másolás és beillesztés, több fül | `StateNotation`, `ActivityNotation` (partíciók, beágyazás) | Szekvenciamodell, üzenetsorrend, kombinált fragmensek | Állapotgép- és aktivitás-mapper és -export, Modelio-próba |
-| 5. Péntek, nov. 20. | A szekvenciadiagram szerkeszthető; mind a négy típus importálható és exportálható | Automatikus mentés és helyreállítás, beállítások | `SequenceNotation`, derékszögű élútvonalazás | Szekvencia-parancsok (üzenet beszúrása, átrendezés), validációs panel | Szekvencia-mapper és -export, ismeretlen XML megőrzése |
-| 6. Szombat, nov. 21. | Működik a PNG és SVG export; nap végén funkciózár | Exportpárbeszéd, HiDPI-finomítás, Wayland-teszt | `SvgDrawSurface`, `RasterDrawSurface`, snapshot tesztek | Hibajavítás, a visszavonás lefedettségi tesztjei | Self-contained csomagolás, `xvfb` indulási teszt, 200 elemes teljesítményteszt |
+| 5. Péntek, nov. 20. | A szekvenciadiagram szerkeszthető; mind a négy eredeti típus importálható és exportálható; a használati eset modell és parancsai kész | Automatikus mentés és helyreállítás, beállítások | `SequenceNotation`, derékszögű élútvonalazás | Szekvencia-parancsok (üzenet beszúrása, átrendezés), használati eset modell és parancsai (`UmlActor`, `UmlUseCase`, rendszerhatár, include/extend) | Szekvencia-mapper és -export, ismeretlen XML megőrzése, használati eset importer |
+| 6. Szombat, nov. 21. | Működik a PNG és SVG export, és mind az öt diagramtípus szerkeszthető, importálható és exportálható; nap végén funkciózár | Exportpárbeszéd, HiDPI-finomítás, Wayland-teszt, használati eset eszköztár | `UseCaseNotation` (szereplő, használati eset ellipszis, rendszerhatár, include/extend nyíl), `SvgDrawSurface`, `RasterDrawSurface`, snapshot tesztek | Validációs panel, hibajavítás, a visszavonás lefedettségi tesztjei | Használati eset mapper és export, self-contained csomagolás, `xvfb` indulási teszt, 200 elemes teljesítményteszt |
 | 7. Vasárnap, nov. 22. | `v0.1.0` kiadás Windowsra és Linuxra, közös hibavadászat az ellenőrzőlista szerint | UI-hibák, README és képernyőképek | Renderelési hibák | Modellhibák, Modelio oda-vissza teszt | Kiadás és kiadási jegyzet |
 
 **Integráció és vágási sorrend:** minden PR-hoz egy másik szál fejlesztőjének jóváhagyása kell, és a `main` ágnak mindig fordulnia kell. Ha egy szál csúszik, először a derékszögű élútvonalazás esik ki, utána az automatikus mentés, végül a szekvenciadiagram szerkesztése (ilyenkor csak a megjelenítés marad). Az XMI oda-vissza út és az osztálydiagram nem vágható.
+
+## Tárgyi jelölésrendszer és elfogadási tesztek
+
+A jelölésrendszer forrása a tárgy előadásainak anyaga (EA02–EA07). A szerkesztőnek azt az elemkészletet kell tudnia, amelyet a tárgy tanít, ezért az alábbi lista az F2–F5 és F15 követelmények részletezése. Az „Alap” elemek a napi ütemterv szerint készülnek; a „Tárgyi bővítés” a tárgyban is szereplő, de ritkább elem, amely a 6. nap funkciózárja előtt kerül be, ha az alapok kész vannak.
+
+| Diagram | Alap | Tárgyi bővítés |
+| --- | --- | --- |
+| Osztály (EA02–04) | osztály, interfész, felsorolás, absztrakt osztály, láthatóság, statikus tag, multiplicitás, szerepnév, navigálhatóság, kompozíció, aggregáció, általánosítás, függőség, sztereotípia | interfész-megvalósítás jelölése, minősített asszociáció (qualifier), függőség sztereotípiái (`«use»`, `«create»`, `«destroy»`) |
+| Szekvencia (EA03–04) | életvonal, szinkron, aszinkron és válaszüzenet, végrehajtási sáv, alt, opt, loop | par, belső üzenet, létrehozás és megszüntetés |
+| Aktivitás (EA05) | kezdő, végső, akció, vezérlési él guarddal, döntés/összevonás, fork/join, partíció | flow final, hívás aktivitás, objektumcsomópont és pin, esemény fogadása/küldése, időesemény |
+| Állapotgép (EA05) | kezdő, végső, állapot, átmenet trigger/guard/akció, entry/do/exit, összetett állapot | terminate, régiók, fork/join, történet (H, H\*), alállapotgép, be- és kilépési pont |
+| Használati eset (EA06) | rendszerhatár, szereplő, használati eset, asszociáció, általánosítás, include, extend | elsődleges/másodlagos szereplő, multiplicitás, kiterjesztési pont |
+
+A tárgy szerint a Modelio nem támogatja a használati eset rendszerhatárát, az aktivitás kivételjelölését (villám) és az attribútum kezdőértékének megjelenítését. Ezek közül a rendszerhatár és a kezdőérték kötelező nálunk, mert ebben jobbak lehetünk a Modelio-nál.
+
+**Elfogadási tesztek:** az előadások gyakorló feladataiból. Egy feladat akkor teljesül, ha a szerkesztőben végig megrajzolható, elmenthető, XMI-ként exportálható és visszaolvasható.
+
+| Diagram | Feladat (előadás) |
+| --- | --- |
+| Használati eset | téli postás, koncertjegy-vásárlás, webshop (EA06–07); repülés rendszerhatárral, include, extend és kiterjesztési ponttal (EA06) |
+| Osztály | tehén, könyv, háromszög/négyzet, újság (EA04); banki rendszer, könyvtár, űrhajók (EA02–04) |
+| Szekvencia | `a1`/`a2` üzenetek (szinkron, aszinkron, létrehozás), telefonos ügyintézés alt/loop/opt/par blokkokkal (EA03–04) |
+| Aktivitás | BKV jegyvásárlás partíciókkal és eseményekkel, a beteg király (fork/join, ciklus), postás–címzett (EA05–06) |
+| Állapotgép | digitális óra, szerver (fork/join), `S` alállapotokkal és történettel, a programozó (EA05–06) |
 
 ## Tesztelés, build és CI
 
 A nem grafikus rétegeket (Core, Interop, Persistence, Layout, Rendering) unit tesztek fedik, a grafikus réteget pedig kézi ellenőrzőlista mindkét OS-en.
 
 - **Core:** minden parancs `Execute` → `Undo` → `Execute` után azonos állapotot ad; a modellből törlés eltávolítja a hozzá tartozó diagramelemeket és éleket.
-- **XMI round-trip:** mind a négy `samples/*.xmi` esetén az import → export → import ugyanazt a Core modellt adja (elemszám, id-k, nevek, hivatkozások).
+- **XMI round-trip:** mind az öt `samples/*.xmi` esetén (a használati eset mintát egy Modelio exportból kell pótolni) az import → export → import ugyanazt a Core modellt adja (elemszám, id-k, nevek, hivatkozások).
 - **Persistence:** egy `.umlproj` mentése és visszatöltése bitre azonos JSON-t ad, és a régebbi `formatVersion` értékű fájl is betölthető.
 - **Rendering:** az `SvgDrawSurface` kimenetére snapshot tesztek készülnek diagramtípusonként; változás esetén diffet mutatnak.
+- **Elfogadási tesztek:** az előző szakasz feladataiból készülnek mintamodellek; a tesztek ellenőrzik, hogy a modell felépíthető, mentés–betöltés és XMI import–export után azonos, és a validáció nem jelez hibát.
 - **Layout:** az automatikus elrendezés után egyik csomópont sem fedi át a másikat.
 - **Kézi ellenőrzőlista (7. nap):** Windows 11 és egy Linux disztribúció (X11 és Wayland), 100% és 150% skálázás, majd az exportált XMI importálása a Modelióba.
 
@@ -279,6 +306,8 @@ A legnagyobb kockázat az egy hét: a terv ezért az első három napon egy telj
 | --- | --- | --- |
 | A négy párhuzamos szál összeakad (ütköző módosítások, elcsúszott interfészek) | Integrációra megy el az idő | Interfészek rögzítése az 1. nap délelőttjén, napi PR-alapú integráció, szálankénti `CODEOWNERS` |
 | A saját ImGui–SDL_Renderer backend hibás (vágás, textúra, HiDPI) | Az A szál 1. napja csúszik | Az ImGui hivatalos `imgui_impl_sdlrenderer2` backendjét portoljuk sorról sorra, nem a nulláról írjuk |
+| Nincs használati eset minta XMI és importer, az ötödik típus az 5–6. napra szorul | A tárgy öt diagramjából egy hiányozna, az F15 nem teljesül | Egy Modelio export beszerzése már most (a tárgyból vagy egy saját rajzból); a modell egyszerű, és az asszociáció/általánosítás újrahasznosul; ha csúszik, a használati eset először csak szerkeszthető és `.umlproj`-ba menthető, az XMI-vel a 7. napon zárunk |
+| A tárgyi elemkészlet nagyobb, mint amit egy hét alatt kényelmesen le lehet fedni | A ritkább elemek (történet, qualifier, pin, alállapotgép) kimaradnak | Az „Alap” és „Tárgyi bővítés” szétválasztása; a bővítés a funkciózár előtt, a megmaradt időben készül; a modell elemei eleve megvannak, így a hiányzó jelölés utólag is hozzáadható |
 | A Modelio nem fogadja el az exportált XMI-t | Az F10 nem teljesül | Az eredeti `xmi:id`-k és az ismeretlen XML megőrzése; Modelio-próba már a 4. napon |
 | Linuxon hiányzó rendszerkönyvtár vagy Wayland-hiba | A Linux-build nem indul | Mellékelt SDL2; tartalékként `SDL_VIDEODRIVER=x11` (az alkalmazásban `UMLTOOL_VIDEODRIVER`); CI-ban `xvfb` alatti indulási teszt |
 | A `Hexa.NET.ImGui` kötés változhat | A frissítés API-törést okozhat | A verzió rögzített; az ImGui-hívások az `App` projektben vannak, így a csere egy helyre korlátozódik |
