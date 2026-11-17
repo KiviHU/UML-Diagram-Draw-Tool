@@ -15,7 +15,9 @@ namespace EclipseUML2Integration
 			var diagram = new UmlStateMachineDiagram
 			{
 				Id = XmiDiagramXml.GetId(stateMachine),
-				Name = XmiDiagramXml.GetAttribute(stateMachine, "name")
+				Name = XmiDiagramXml.GetAttribute(stateMachine, "name"),
+				ModelId = XmiDiagramXml.GetId(model),
+				ModelName = XmiDiagramXml.GetAttribute(model, "name")
 			};
 
 			foreach (var region in stateMachine.Elements().Where(element => element.Name.LocalName == "region"))
@@ -54,7 +56,8 @@ namespace EclipseUML2Integration
 				Id = XmiDiagramXml.GetId(element),
 				Name = XmiDiagramXml.GetAttribute(element, "name"),
 				Metaclass = XmiDiagramXml.GetMetaclass(element),
-				Kind = XmiDiagramXml.GetAttribute(element, "kind")
+				Kind = XmiDiagramXml.GetAttribute(element, "kind"),
+				SubmachineId = XmiDiagramXml.GetAttribute(element, "submachine")
 			};
 
 			foreach (var connectionPoint in element.Elements()
@@ -109,10 +112,14 @@ namespace EclipseUML2Integration
 				transition.GuardExpression = XmiDiagramXml.GetLiteralValue(specification);
 			}
 
-			transition.TriggerIds.AddRange(element.Elements()
-				.Where(child => child.Name.LocalName == "trigger")
-				.Select(XmiDiagramXml.GetId)
-				.Where(id => id != null)!);
+			var triggers = element.Elements().Where(child => child.Name.LocalName == "trigger").ToList();
+			transition.TriggerIds.AddRange(triggers.Select(XmiDiagramXml.GetId).Where(id => id != null)!);
+			transition.TriggerNames.AddRange(triggers
+				.Select(trigger => XmiDiagramXml.GetAttribute(trigger, "name"))
+				.Where(name => !string.IsNullOrEmpty(name))!);
+
+			var effect = element.Elements().FirstOrDefault(child => child.Name.LocalName == "effect");
+			transition.Effect = effect?.Elements().FirstOrDefault(child => child.Name.LocalName == "body")?.Value;
 			return transition;
 		}
 	}

@@ -2,6 +2,7 @@ using System.Numerics;
 using Hexa.NET.ImGui;
 using UmlTool.App.Localization;
 using UmlTool.App.Platform;
+using UmlTool.Core.Commands;
 using UmlTool.Core.Model;
 using UmlTool.Layout;
 using UmlTool.Rendering;
@@ -26,11 +27,23 @@ public sealed class CanvasView
         CanvasToolKind.Generalization, CanvasToolKind.Dependency,
     };
 
+    private static readonly CanvasToolKind[] StateElementTools =
+    {
+        CanvasToolKind.Select, CanvasToolKind.AddState, CanvasToolKind.AddCompositeState, CanvasToolKind.AddSubmachineState,
+        CanvasToolKind.AddInitial, CanvasToolKind.AddFinal, CanvasToolKind.AddChoice, CanvasToolKind.AddJunction,
+        CanvasToolKind.AddFork, CanvasToolKind.AddJoin, CanvasToolKind.AddTerminate,
+        CanvasToolKind.AddShallowHistory, CanvasToolKind.AddDeepHistory, CanvasToolKind.AddEntryPoint, CanvasToolKind.AddExitPoint,
+    };
+
+    private static readonly CanvasToolKind[] StateRelationshipTools = { CanvasToolKind.Transition };
+
+    /// <summary>A modellböngészőből a vászonra húzott állapotgép jelzése (a gép azonosítója az AppState.DraggedMachine-ben).</summary>
+    public const string MachinePayload = "UML_STATEMACHINE";
+
     private const string ContextPopup = "canvas_ctx";
     private const float HandleSize = 7f;
 
     private readonly AppState _state;
-    private readonly ClassNotation _notation = new();
 
     private const int SettleFrames = 6;
 
@@ -60,6 +73,7 @@ public sealed class CanvasView
         ImGui.InvisibleButton("##canvas", size,
             ImGuiButtonFlags.MouseButtonLeft | ImGuiButtonFlags.MouseButtonRight | ImGuiButtonFlags.MouseButtonMiddle);
         var hovered = ImGui.IsItemHovered();
+        AcceptMachineDrop(diagram, origin);
 
         var viewport = _state.Viewport;
         var list = ImGui.GetWindowDrawList();
@@ -71,8 +85,8 @@ public sealed class CanvasView
             // mert induláskor a dokkolt ablak mérete csak pár képkocka után lesz végleges.
             if (!_arranged)
             {
-                NodeFitter.FitSizes(diagram, _state.Model, _notation, surface);
-                new LayeredLayout().Compute(diagram, _state.Model).ApplyTo(diagram);
+                NodeFitter.FitSizes(diagram, _state.Model, Notations.For(diagram.Kind), surface);
+                DiagramLayouts.For(diagram.Kind).Compute(diagram, _state.Model).ApplyTo(diagram);
                 _arranged = true;
                 _settleFrames = SettleFrames;
             }
@@ -97,7 +111,8 @@ public sealed class CanvasView
         DrawGrid(list, origin, size, viewport);
         DrawDiagram(diagram, surface, list, origin, viewport);
         if (diagram.Nodes.Count == 0 && !_leftActive)
-            list.AddText(origin + new Vector2(16, 16), Pack(NotationStyle.TextMuted), Loc.T("canvas.hint"));
+            list.AddText(origin + new Vector2(16, 16), Pack(NotationStyle.TextMuted),
+                Loc.T(diagram.Kind == DiagramKind.StateMachine ? "canvas.hint.state" : "canvas.hint"));
         list.PopClipRect();
 
         DrawContextMenu(diagram, size);
@@ -108,18 +123,32 @@ public sealed class CanvasView
 
     private void DrawToolbar()
     {
-        // Az elemek és a kapcsolatok eszközei egy sorban; a gombok közé SameLine kerül, de a sor végére nem,
-        // különben a vászon az utolsó gomb mellé csúszna.
+        // Az eszközök a diagram típusától függenek. A gombok egy sorban állnak, és ha nem férnek ki, törnek; a sor végére
+        // nem kerül SameLine, különben a vászon az utolsó gomb mellé csúszna.
+        var stateMachine = _state.ActiveDiagram?.Kind == DiagramKind.StateMachine;
+        var elements = stateMachine ? StateElementTools : ElementTools;
+        var relationships = stateMachine ? StateRelationshipTools : RelationshipTools;
+
+        var style = ImGui.GetStyle();
+        var right = ImGui.GetWindowPos().X + ImGui.GetWindowWidth() - style.WindowPadding.X;
         var first = true;
-        foreach (var tool in ElementTools.Concat(RelationshipTools))
+        foreach (var tool in elements.Concat(relationships))
         {
+            var label = Loc.T("tool." + tool.ToString().ToLowerInvariant());
+            var width = ImGui.CalcTextSize(label).X + 2 * style.FramePadding.X;
+
             if (!first)
             {
-                ImGui.SameLine();
-                if (tool == RelationshipTools[0])
+                var fits = ImGui.GetItemRectMax().X + style.ItemSpacing.X + width <= right;
+                var separator = tool == relationships[0];
+                if (fits)
                 {
-                    Txt.Disabled("|");
                     ImGui.SameLine();
+                    if (separator)
+                    {
+                        Txt.Disabled("|");
+                        ImGui.SameLine();
+                    }
                 }
             }
             first = false;
@@ -254,6 +283,12 @@ public sealed class CanvasView
     /// <summary>Új elem a kattintás helyén: elem és csomópont egyetlen parancsban, a tartalomhoz mért mérettel.</summary>
     private void Place(Diagram diagram, CanvasToolKind kind, Vector2 world)
     {
+        if (kind.IsStateElement())
+        {
+            PlaceState(diagram, kind, world);
+            return;
+        }
+
         var baseName = Loc.T("new." + kind.ToString().Substring(3).ToLowerInvariant());
         var element = CanvasTools.CreateElement(kind, _state.NewName(baseName));
 
@@ -261,10 +296,74 @@ public sealed class CanvasView
         var measuring = new UmlModel();
         measuring.Add(element);
         var surface = new ImGuiDrawSurface(ImGui.GetWindowDrawList(), _state.Viewport, Vector2.Zero);
-        node.Size = Vector2.Max(_notation.Measure(node, measuring, surface), SelectTool.MinNodeSize);
+        node.Size = Vector2.Max(Notations.For(diagram.Kind).Measure(node, measuring, surface), SelectTool.MinNodeSize);
 
         _state.Stack.Execute(UmlTool.Core.Commands.ClassDiagramCommands.CreateElement(
             _state.Model, diagram, element, node, Loc.T("command.create")));
+        _state.Selection.SelectNode(element.Id);
+    }
+
+    /// <summary>
+    /// A modellböngészőből idehúzott állapotgép beillesztése: a felengedés helyén alállapotgép-állapot jön létre, amely a
+    /// húzott gépre hivatkozik. Önmagába vagy körkörösen nem lehet beilleszteni.
+    /// </summary>
+    private void AcceptMachineDrop(Diagram diagram, Vector2 origin)
+    {
+        if (!ImGui.BeginDragDropTarget()) return;
+
+        var payload = ImGui.AcceptDragDropPayload(MachinePayload);
+        if (!payload.IsNull && diagram.Kind == DiagramKind.StateMachine
+            && _state.DraggedMachine is { } id && _state.Model.Find(id) is UmlStateMachine machine)
+        {
+            PlaceSubmachine(diagram, machine, _state.Viewport.ScreenToWorld(ImGui.GetIO().MousePos - origin));
+            _state.DraggedMachine = null;
+        }
+        ImGui.EndDragDropTarget();
+    }
+
+    private void PlaceSubmachine(Diagram diagram, UmlStateMachine machine, Vector2 world)
+    {
+        // A méretet a tartalomhoz mérjük (a gép neve), ahogy az egyszerű állapotnál.
+        var probeState = new UmlSubmachineState(ElementId.New()) { Name = machine.Name, SubmachineId = machine.Id };
+        var measuring = new UmlModel();
+        measuring.Add(probeState);
+        var surface = new ImGuiDrawSurface(ImGui.GetWindowDrawList(), _state.Viewport, Vector2.Zero);
+        var probe = new DiagramNode(probeState.Id, Vector2.Zero, StateMachineGeometry.StateSize);
+        var size = Vector2.Max(Notations.For(diagram.Kind).Measure(probe, measuring, surface), SelectTool.MinNodeSize);
+
+        if (StateMachineCommands.PlaceSubmachine(_state.Model, diagram, machine, Viewport.SnapToGrid(world), size,
+                Loc.T("command.insertMachine")) is not { } result) return;
+        _state.Stack.Execute(result.Command);
+        _state.Selection.SelectNode(result.State.Id);
+    }
+
+    /// <summary>
+    /// Állapotgép-elem a kattintás helyén: az állapot a tartalmához mért méretet kapja, az összetett állapot és a
+    /// pszeudoállapotok az alapméretüket. A tulajdonos régiót és a szülő csomópontot a parancs adja a pont alatti összetett állapotból.
+    /// </summary>
+    private void PlaceState(Diagram diagram, CanvasToolKind kind, Vector2 world)
+    {
+        var named = kind is CanvasToolKind.AddState or CanvasToolKind.AddCompositeState or CanvasToolKind.AddSubmachineState
+                         or CanvasToolKind.AddEntryPoint or CanvasToolKind.AddExitPoint;
+        var name = named ? _state.NewName(Loc.T("new." + kind.ToString().Substring(3).ToLowerInvariant())) : "";
+        var element = (UmlVertex)CanvasTools.CreateElement(kind, name);
+        if (!named) element.Name = null;
+
+        var composite = kind == CanvasToolKind.AddCompositeState;
+        Vector2? size = null;
+        if (element is UmlState && !composite)
+        {
+            var measuring = new UmlModel();
+            measuring.Add(element);
+            var surface = new ImGuiDrawSurface(ImGui.GetWindowDrawList(), _state.Viewport, Vector2.Zero);
+            var probe = new DiagramNode(element.Id, Vector2.Zero, StateMachineGeometry.StateSize);
+            size = Vector2.Max(Notations.For(diagram.Kind).Measure(probe, measuring, surface), SelectTool.MinNodeSize);
+        }
+
+        var command = StateMachineCommands.Place(_state.Model, diagram, element, Viewport.SnapToGrid(world), size, composite,
+            Loc.T("command.create"));
+        if (command is null) return;
+        _state.Stack.Execute(command);
         _state.Selection.SelectNode(element.Id);
     }
 
@@ -272,10 +371,27 @@ public sealed class CanvasView
     {
         if (!ImGui.BeginPopup(ContextPopup)) return;
 
-        foreach (var kind in new[] { CanvasToolKind.AddClass, CanvasToolKind.AddInterface, CanvasToolKind.AddEnumeration, CanvasToolKind.AddPackage })
+        var contextTools = diagram.Kind == DiagramKind.StateMachine
+            ? StateElementTools.Where(t => t != CanvasToolKind.Select).ToArray()
+            : new[] { CanvasToolKind.AddClass, CanvasToolKind.AddInterface, CanvasToolKind.AddEnumeration, CanvasToolKind.AddPackage };
+        foreach (var kind in contextTools)
         {
             if (ImGui.MenuItem(Loc.Id("tool." + kind.ToString().ToLowerInvariant(), "ctx_" + kind)))
                 Place(diagram, kind, _contextWorld);
+        }
+
+        if (diagram.Kind == DiagramKind.StateMachine)
+        {
+            // Kattintással is beilleszthető egy másik állapotgép (ugyanaz, mint a böngészőből húzni).
+            var candidates = _state.Model.Elements.OfType<UmlStateMachine>()
+                .Where(m => StateMachines.CanEmbed(_state.Model, diagram.Id, m.Id)).ToList();
+            if (ImGui.BeginMenu(Loc.Id("canvas.insertMachine", "ctx_insert_machine"), candidates.Count > 0))
+            {
+                foreach (var machine in candidates)
+                    if (ImGui.MenuItem((machine.Name ?? "?") + "###ctx_machine_" + machine.Id.Value))
+                        PlaceSubmachine(diagram, machine, _contextWorld);
+                ImGui.EndMenu();
+            }
         }
 
         ImGui.Separator();
@@ -298,6 +414,7 @@ public sealed class CanvasView
         var edges = _state.EdgeTool!;
         var model = _state.Model;
         var selection = _state.Selection;
+        var notation = Notations.For(diagram.Kind);
 
         // Húzás közben a modell nem változik: az előnézeti helyű és méretű másolatokat rajzoljuk.
         var preview = new Diagram(diagram.Id, diagram.Name, diagram.Kind);
@@ -311,17 +428,25 @@ public sealed class CanvasView
         }
         preview.Edges.AddRange(diagram.Edges);
 
-        foreach (var edge in diagram.Edges)
-            _notation.DrawEdge(edge, preview, model, surface, selection.IsEdgeSelected(edge.ElementId));
+        // Az osztálydiagramon az élek a dobozok alatt futnak. Az állapotgépen az összetett állapot kitöltése
+        // eltakarná a belsejében futó átmeneteket, ezért ott az élek a csomópontok fölé kerülnek.
+        var edgesOnTop = diagram.Kind == DiagramKind.StateMachine;
+        void DrawEdges()
+        {
+            foreach (var edge in diagram.Edges)
+                notation.DrawEdge(edge, preview, model, surface, selection.IsEdgeSelected(edge.ElementId));
+        }
 
+        if (!edgesOnTop) DrawEdges();
         foreach (var (node, _) in preview.Nodes.Select((n, i) => (n, i)).OrderBy(x => x.n.ZOrder).ThenBy(x => x.i))
-            _notation.DrawNode(node, model, surface, selection.IsNodeSelected(node.ElementId));
+            notation.DrawNode(node, model, surface, selection.IsNodeSelected(node.ElementId));
+        if (edgesOnTop) DrawEdges();
 
         // Átméretezési fogópontok: csak pontosan egy kijelölt csomópontnál.
         if (selection.Nodes.Count == 1 && select.State is SelectState.Idle or SelectState.Resize or SelectState.Pressed)
         {
             var selected = preview.Nodes.FirstOrDefault(n => selection.IsNodeSelected(n.ElementId));
-            if (selected is not null) DrawHandles(list, origin, viewport, selected);
+            if (selected is not null && notation.SizingOf(selected, model).Resizable) DrawHandles(list, origin, viewport, selected);
         }
 
         // Kapcsolatrajzolás előnézete és a célelem kiemelése.

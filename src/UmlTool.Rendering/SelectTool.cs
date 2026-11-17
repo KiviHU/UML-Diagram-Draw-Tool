@@ -31,6 +31,15 @@ public sealed class SelectTool
     private Vector2 _previewPosition, _previewSize;
     private Vector2 _rubberCurrent;
 
+    /// <summary>Csomópontonkénti méretkorlát és átméretezhetőség (a jelölésrajzolótól); alapértelmezés: <see cref="MinNodeSize"/>, átméretezhető.</summary>
+    public Func<DiagramNode, NodeSizing>? Sizing { get; set; }
+
+    /// <summary>
+    /// Mozgatás után lefut: a kijelölt gyökércsomópontokat és az eltolást kapja, és egy kiegészítő parancsot adhat vissza
+    /// (például az állapotgépben az áthelyezés másik összetett állapotba). A mozgatással egyetlen visszavonási lépés lesz.
+    /// </summary>
+    public Func<IReadOnlyList<DiagramNode>, Vector2, ICommand?>? AfterMove { get; set; }
+
     public SelectTool(Diagram diagram, CommandStack stack, Selection selection, Viewport viewport)
     {
         _diagram = diagram;
@@ -51,7 +60,7 @@ public sealed class SelectTool
     {
         switch (State)
         {
-            case SelectState.DragNodes when _selection.IsNodeSelected(node.ElementId):
+            case SelectState.DragNodes when MovesWithSelection(node):
                 return (node.Position + _delta, node.Size);
             case SelectState.Resize when ReferenceEquals(node, _resizing):
                 return (_previewPosition, _previewSize);
@@ -66,7 +75,7 @@ public sealed class SelectTool
         _pressWorld = world;
         _additive = additive;
         _delta = Vector2.Zero;
-        _pressHit = HitTester.Hit(_diagram, world, 1f / _viewport.Scale, _selection.Nodes);
+        _pressHit = HitTester.Hit(_diagram, world, 1f / _viewport.Scale, _selection.Nodes, ResizableOf);
         State = SelectState.Pressed;
 
         switch (_pressHit.Kind)
@@ -121,7 +130,8 @@ public sealed class SelectTool
                 break;
             case SelectState.Resize:
                 var snappedDelta = world - _pressWorld;
-                (_previewPosition, _previewSize) = ResizeRect(_resizing!.Position, _resizing.Size, _handle, snappedDelta, snap: true);
+                (_previewPosition, _previewSize) = ResizeRect(_resizing!.Position, _resizing.Size, _handle, snappedDelta, snap: true,
+                    minSize: (Sizing?.Invoke(_resizing) ?? NodeSizing.Default).Min);
                 break;
             case SelectState.RubberBand:
                 _rubberCurrent = world;
@@ -148,8 +158,14 @@ public sealed class SelectTool
             case SelectState.DragNodes:
                 if (_delta != Vector2.Zero)
                 {
-                    var nodes = _diagram.Nodes.Where(n => _selection.IsNodeSelected(n.ElementId)).ToList();
-                    _stack.Execute(new MoveNodesCommand(nodes, _delta));
+                    // A kijelölt csomópontokkal együtt mozognak a bennük álló (ParentNodeId) csomópontok is.
+                    var moving = _diagram.Nodes.Where(MovesWithSelection).ToList();
+                    var roots = _diagram.Nodes.Where(n => _selection.IsNodeSelected(n.ElementId) && !HasSelectedAncestor(n)).ToList();
+                    var move = new MoveNodesCommand(moving, _delta);
+                    if (AfterMove?.Invoke(roots, _delta) is { } extra)
+                        _stack.Execute(new CompositeCommand(move.Name, new ICommand[] { move, extra }));
+                    else
+                        _stack.Execute(move);
                 }
                 break;
 
@@ -182,11 +198,32 @@ public sealed class SelectTool
         // így a kapcsolat külön törlése már nem találná meg az elemet.
         var commands = new List<ICommand>();
         commands.AddRange(_selection.Edges.Select(id => new DeleteFromModelCommand(model, id)));
-        commands.AddRange(_selection.Nodes.Select(id => new DeleteFromModelCommand(model, id)));
+        // Az összetett állapot törlése a benne állókat is viszi, ezért azok külön parancsot nem kapnak.
+        commands.AddRange(_selection.Nodes
+            .Where(id => _diagram.Nodes.FirstOrDefault(n => n.ElementId == id) is not { } node || !HasSelectedAncestor(node))
+            .Select(id => new DeleteFromModelCommand(model, id)));
         return new CompositeCommand("Törlés a modellből", commands);
     }
 
     // ---- segédek ----
+
+    private bool ResizableOf(DiagramNode node) => (Sizing?.Invoke(node) ?? NodeSizing.Default).Resizable;
+
+    /// <summary>Igaz, ha a csomópont vagy valamelyik őse ki van jelölve: ilyenkor húzás közben vele mozog.</summary>
+    private bool MovesWithSelection(DiagramNode node) =>
+        _selection.IsNodeSelected(node.ElementId) || HasSelectedAncestor(node);
+
+    private bool HasSelectedAncestor(DiagramNode node)
+    {
+        var current = node;
+        for (var depth = 0; depth < 64 && current.ParentNodeId is { } parentId; depth++)
+        {
+            if (_selection.IsNodeSelected(parentId)) return true;
+            current = _diagram.Nodes.FirstOrDefault(n => n.ElementId == parentId);
+            if (current is null) return false;
+        }
+        return false;
+    }
 
     private void Reset()
     {
@@ -207,8 +244,9 @@ public sealed class SelectTool
 
     /// <summary>Az új téglalap egy fogópont húzása után: az ellenkező oldal marad a helyén, a méret legalább MinNodeSize.</summary>
     public static (Vector2 Position, Vector2 Size) ResizeRect(
-        Vector2 position, Vector2 size, ResizeHandle handle, Vector2 delta, bool snap = false)
+        Vector2 position, Vector2 size, ResizeHandle handle, Vector2 delta, bool snap = false, Vector2? minSize = null)
     {
+        var minimum = minSize ?? MinNodeSize;
         var min = position;
         var max = position + size;
 
@@ -231,13 +269,13 @@ public sealed class SelectTool
         }
 
         // A minimum a mozgó oldalt tartja vissza, a rögzített oldal marad.
-        if (max.X - min.X < MinNodeSize.X)
+        if (max.X - min.X < minimum.X)
         {
-            if (left) min.X = max.X - MinNodeSize.X; else max.X = min.X + MinNodeSize.X;
+            if (left) min.X = max.X - minimum.X; else max.X = min.X + minimum.X;
         }
-        if (max.Y - min.Y < MinNodeSize.Y)
+        if (max.Y - min.Y < minimum.Y)
         {
-            if (top) min.Y = max.Y - MinNodeSize.Y; else max.Y = min.Y + MinNodeSize.Y;
+            if (top) min.Y = max.Y - minimum.Y; else max.Y = min.Y + minimum.Y;
         }
 
         return (min, max - min);

@@ -39,6 +39,17 @@ internal sealed class ElementDto
     public string? Multiplicity2 { get; set; }
     public string? Aggregation { get; set; }
 
+    // állapotgép: state/submachineState (entry, doActivity, exit, submachineId), pseudostate (pseudoKind),
+    // transition (from/to + trigger, guard, effect)
+    public string? Entry { get; set; }
+    public string? DoActivity { get; set; }
+    public string? Exit { get; set; }
+    public string? SubmachineId { get; set; }
+    public string? PseudoKind { get; set; }
+    public string? Trigger { get; set; }
+    public string? Guard { get; set; }
+    public string? Effect { get; set; }
+
     /// <summary>Csak akkor szerepel, ha hamis (a hiányzó érték igaz: a régi fájlok mindkét irányban navigálhatóak).</summary>
     public bool? Navigable1 { get; set; }
     public bool? Navigable2 { get; set; }

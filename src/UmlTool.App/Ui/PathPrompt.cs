@@ -8,8 +8,8 @@ public enum PromptKind { Open, Save, ImportXmi, ExportXmi }
 public readonly record struct PromptResult(PromptKind Kind, string Path);
 
 /// <summary>
-/// Ideiglenes fájlútvonal-bekérő. A valódi fájlböngésző a 3. napon készül el (A szál), addig ez teszi
-/// lehetővé a megnyitást, mentést és importot.
+/// Kézi fájlútvonal-bekérő: tartalék, amely akkor jelenik meg, ha nincs használható natív fájlválasztó
+/// (lásd <see cref="FileDialogCoordinator"/>).
 /// </summary>
 public sealed class PathPrompt
 {

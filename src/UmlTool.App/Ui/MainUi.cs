@@ -19,7 +19,7 @@ public sealed class MainUi
 
     private readonly AppState _state;
     private readonly UserSettings _settings;
-    private readonly PathPrompt _prompt = new();
+    private readonly FileDialogCoordinator _files;
     private readonly CanvasView _canvas;
     private string _nameBuffer = "";
     private ElementId? _nameBufferFor;
@@ -33,6 +33,7 @@ public sealed class MainUi
     {
         _state = state;
         _settings = settings;
+        _files = new FileDialogCoordinator(state, settings);
         _canvas = new CanvasView(state);
     }
 
@@ -133,14 +134,14 @@ public sealed class MainUi
         {
             if (ImGui.MenuItem(Loc.Id("menu.file.new", "file_new"))) _state.NewProject();
             if (ImGui.MenuItem(Loc.Id("menu.file.open", "file_open")))
-                _prompt.Open(PromptKind.Open, "dialog.open.title", _state.FilePath ?? "project.umlproj");
+                _files.Request(PromptKind.Open, "dialog.open.title");
             if (ImGui.MenuItem(Loc.Id("menu.file.save", "file_save")))
-                _prompt.Open(PromptKind.Save, "dialog.save.title", _state.FilePath ?? "project.umlproj");
+                _files.Request(PromptKind.Save, "dialog.save.title");
             ImGui.Separator();
             if (ImGui.MenuItem(Loc.Id("menu.file.importXmi", "file_import")))
-                _prompt.Open(PromptKind.ImportXmi, "dialog.import.title", "samples/lab02_3.xmi");
+                _files.Request(PromptKind.ImportXmi, "dialog.import.title");
             if (ImGui.MenuItem(Loc.Id("menu.file.exportXmi", "file_export")))
-                _prompt.Open(PromptKind.ExportXmi, "dialog.exportXmi.title", DefaultExportPath());
+                _files.Request(PromptKind.ExportXmi, "dialog.exportXmi.title");
             ImGui.Separator();
             if (ImGui.MenuItem(Loc.Id("menu.file.exit", "file_exit"))) QuitRequested = true;
             ImGui.EndMenu();
@@ -178,6 +179,10 @@ public sealed class MainUi
 
         if (ImGui.BeginMenu(Loc.Id("menu.diagram", "menu_diagram")))
         {
+            if (ImGui.MenuItem(Loc.Id("menu.diagram.newClass", "diagram_new_class"))) _state.NewDiagram(DiagramKind.Class);
+            if (ImGui.MenuItem(Loc.Id("menu.diagram.newStateMachine", "diagram_new_statemachine")))
+                _state.NewDiagram(DiagramKind.StateMachine);
+            ImGui.Separator();
             var hasNodes = _state.ActiveDiagram is { Nodes.Count: > 0 };
             if (ImGui.MenuItem(Loc.Id("menu.diagram.autoLayout", "diagram_autolayout"), "Ctrl+L", false, hasNodes))
                 _state.AutoLayout();
@@ -221,6 +226,13 @@ public sealed class MainUi
                     var flags = ImGuiTreeNodeFlags.Leaf | ImGuiTreeNodeFlags.NoTreePushOnOpen;
                     if (diagram == _state.ActiveDiagram) flags |= ImGuiTreeNodeFlags.Selected;
                     ImGui.TreeNodeEx(diagram.Name + "###diagram_" + diagram.Id.Value, flags);
+                    if (diagram.Kind == DiagramKind.StateMachine) MachineDragSource(diagram.Id, diagram.Name);
+
+                    // A váltás felengedéskor történik és csak húzás nélkül: a húzott állapotgép diagramja nem cserélődhet ki
+                    // a vászon alatt, amíg a vászonra visszük.
+                    var clicked = ImGui.IsItemHovered() && ImGui.IsMouseReleased(ImGuiMouseButton.Left)
+                                  && ImGui.GetMouseDragDelta(ImGuiMouseButton.Left, 0f).LengthSquared() < 16f;
+                    if (clicked && diagram != _state.ActiveDiagram) _state.ActivateDiagram(diagram);
                 }
                 ImGui.TreePop();
             }
@@ -241,6 +253,7 @@ public sealed class MainUi
             if (IsHighlighted(element.Id)) flags |= ImGuiTreeNodeFlags.Selected;
 
             var open = ImGui.TreeNodeEx(Label(element) + "###el_" + element.Id.Value, flags);
+            if (element is UmlStateMachine) MachineDragSource(element.Id, element.Name ?? "");
             if (ImGui.IsItemClicked() && !ImGui.IsItemToggledOpen()) SelectFromBrowser(element);
 
             if (open && hasChildren)
@@ -256,8 +269,25 @@ public sealed class MainUi
         }
     }
 
+    /// <summary>Az állapotgép a fáról a vászonra húzható (alállapotgépként illeszkedik be a megnyitott állapotgépbe).</summary>
+    private unsafe void MachineDragSource(ElementId machineId, string name)
+    {
+        if (!ImGui.BeginDragDropSource(ImGuiDragDropFlags.None)) return;
+        _state.DraggedMachine = machineId;
+        ImGui.SetDragDropPayload(CanvasView.MachinePayload, null, 0);
+        Txt.Text(name);
+        ImGui.EndDragDropSource();
+    }
+
     private string Label(UmlElement element)
     {
+        if (element is UmlTransition transition)
+        {
+            var text = StateSyntax.FormatTransition(transition.Trigger, transition.Guard, transition.Effect);
+            var ends = $"{_state.Model.Find(transition.Source)?.Name ?? "?"} → {_state.Model.Find(transition.Target)?.Name ?? "?"}";
+            return $"{(text.Length > 0 ? text + "  " : "")}({ends})  [{TypeName(element)}]";
+        }
+
         var name = string.IsNullOrEmpty(element.Name) ? Loc.T("model.untitled") : element.Name;
         return $"{name}  [{TypeName(element)}]";
     }
@@ -307,6 +337,12 @@ public sealed class MainUi
                 case UmlEnumeration enumeration:
                     List(Loc.T("props.literals"), enumeration.Literals);
                     break;
+                case UmlState state:
+                    DrawStateProperties(state);
+                    break;
+                case UmlTransition transition:
+                    DrawTransitionProperties(transition);
+                    break;
                 case UmlAssociation association:
                     DrawAssociation(association);
                     break;
@@ -320,10 +356,6 @@ public sealed class MainUi
     }
 
     // ---- asszociáció tulajdonságai ----
-
-    private string? _activeField;
-    private string _fieldBuffer = "";
-    private string? _fieldError;
 
     /// <summary>Az asszociáció két vége: szerepnév, multiplicitás, navigálhatóság, valamint az aggregáció fajtája.</summary>
     private void DrawAssociation(UmlAssociation association)
@@ -352,7 +384,7 @@ public sealed class MainUi
             ImGui.EndCombo();
         }
 
-        if (_fieldError is not null) Txt.Wrapped(_fieldError);
+        if (_memberError is not null) Txt.Wrapped(_memberError);
     }
 
     private void DrawEnd(UmlAssociation association, bool firstEnd, string className)
@@ -360,17 +392,20 @@ public sealed class MainUi
         var suffix = firstEnd ? "1" : "2";
         Txt.Disabled(Loc.T("props.end", className));
 
-        TextField("role" + suffix + association.Id.Value, Loc.T("props.role"),
-            firstEnd ? association.Role1 : association.Role2,
-            value => _state.Stack.Execute(ClassDiagramCommands.SetRole(association, firstEnd, value)));
+        TextField("role" + suffix, Loc.T("props.role"), association, firstEnd ? association.Role1 : association.Role2,
+            text => ClassDiagramCommands.SetRole(association, firstEnd, text));
 
-        TextField("mult" + suffix + association.Id.Value, Loc.T("props.multiplicity"),
+        TextField("mult" + suffix, Loc.T("props.multiplicity"), association,
             firstEnd ? association.Multiplicity1 : association.Multiplicity2,
-            value =>
+            text =>
             {
-                if (!UmlSyntax.IsValidMultiplicity(value)) { _fieldError = Loc.T("syntax.InvalidMultiplicity"); return; }
-                _fieldError = null;
-                _state.Stack.Execute(ClassDiagramCommands.SetMultiplicity(association, firstEnd, string.IsNullOrWhiteSpace(value) ? null : value.Trim()));
+                if (!UmlSyntax.IsValidMultiplicity(text))
+                {
+                    _memberError = Loc.T("syntax.InvalidMultiplicity");
+                    return null;
+                }
+                _memberError = null;
+                return ClassDiagramCommands.SetMultiplicity(association, firstEnd, string.IsNullOrWhiteSpace(text) ? null : text.Trim());
             });
 
         var navigable = firstEnd ? association.Navigable1 : association.Navigable2;
@@ -378,28 +413,82 @@ public sealed class MainUi
             _state.Stack.Execute(ClassDiagramCommands.SetNavigable(association, firstEnd, navigable));
     }
 
-    /// <summary>Szövegmező, amely a mező elhagyásakor (vagy Enterre) egyetlen visszavonható parancsot ad.</summary>
-    private void TextField(string key, string label, string? current, Action<string> commit)
+    // ---- állapotgép tulajdonságai ----
+
+    private readonly Dictionary<string, string> _fieldBuffers = new();
+
+    /// <summary>Állapot: belépési, tevékenység- és kilépési viselkedés, régiók és (alállapotgép-állapotnál) az alállapotgép.</summary>
+    private void DrawStateProperties(UmlState state)
     {
-        var id = "###field_" + key;
-        var editing = _activeField == id;
-        var buffer = editing ? _fieldBuffer : current ?? "";
+        TextField("entry", Loc.T("props.entry"), state, state.Entry, text => StateMachineCommands.SetEntry(state, text));
+        TextField("do", Loc.T("props.doActivity"), state, state.DoActivity, text => StateMachineCommands.SetDoActivity(state, text));
+        TextField("exit", Loc.T("props.exit"), state, state.Exit, text => StateMachineCommands.SetExit(state, text));
+        ImGui.Separator();
+
+        var regions = StateMachines.RegionsOf(_state.Model, state.Id).Count();
+        Txt.Text(Loc.T("props.regions", regions));
+        if (_state.ActiveDiagram is { } diagram
+            && ImGui.Button(Loc.Id("props.addRegion", "add_region")))
+            _state.Stack.Execute(StateMachineCommands.AddRegion(_state.Model, diagram, state, Loc.T("model.stateMachineRegion")));
+
+        if (state is UmlSubmachineState submachineState)
+        {
+            ImGui.Separator();
+            Txt.Disabled(Loc.T("props.submachine"));
+            var current = submachineState.SubmachineId is { } id ? _state.Model.Find(id)?.Name : null;
+            ImGui.SetNextItemWidth(-1);
+            if (ImGui.BeginCombo("###submachine", current ?? Loc.T("props.noSubmachine")))
+            {
+                if (ImGui.Selectable(Loc.Id("props.noSubmachine", "sub_none"), submachineState.SubmachineId is null))
+                    _state.Stack.Execute(StateMachineCommands.SetSubmachine(submachineState, null));
+                foreach (var machine in _state.Model.Elements.OfType<UmlStateMachine>())
+                    if (ImGui.Selectable((machine.Name ?? "?") + "###sub_" + machine.Id.Value, submachineState.SubmachineId == machine.Id))
+                        _state.Stack.Execute(StateMachineCommands.SetSubmachine(submachineState, machine.Id));
+                ImGui.EndCombo();
+            }
+        }
+    }
+
+    /// <summary>Átmenet: a "trigger [guard] / effect" címke egyetlen szövegmezőben.</summary>
+    private void DrawTransitionProperties(UmlTransition transition)
+    {
+        Txt.Wrapped(Loc.T("props.relation",
+            _state.Model.Find(transition.Source)?.Name ?? "?", _state.Model.Find(transition.Target)?.Name ?? "?"));
+
+        var current = StateSyntax.FormatTransition(transition.Trigger, transition.Guard, transition.Effect);
+        TextField("label", Loc.T("props.transitionLabel"), transition, current, text =>
+        {
+            if (StateSyntax.TryParseTransition(text, out _) != TransitionLabelError.None)
+            {
+                _memberError = Loc.T("syntax.UnclosedGuard");
+                return null;
+            }
+            _memberError = null;
+            return StateMachineCommands.SetTransitionLabel(transition, text);
+        }, Loc.T("props.transitionHint"));
+        if (_memberError is not null) Txt.Wrapped(_memberError);
+    }
+
+    /// <summary>
+    /// Címkézett szövegmező: a módosítás a mező elhagyásakor (vagy Enterre) egyetlen visszavonható parancs.
+    /// Amíg a mező nem aktív, mindig a modell aktuális értékét mutatja, így a visszavonás is látszik.
+    /// </summary>
+    private void TextField(string key, string label, UmlElement owner, string? current, Func<string, ICommand?> make, string? hint = null)
+    {
+        Txt.Disabled(label);
+        var bufferKey = key + owner.Id.Value;
+        var buffer = _fieldBuffers.TryGetValue(bufferKey, out var typed) ? typed : current ?? "";
 
         ImGui.SetNextItemWidth(-1);
-        ImGui.InputTextWithHint(id, label, ref buffer, 64);
-
-        if (ImGui.IsItemActivated()) _activeField = id;
-        if (ImGui.IsItemActive()) _fieldBuffer = buffer;
+        ImGui.InputTextWithHint("###f_" + bufferKey, hint ?? "", ref buffer, 512);
 
         if (ImGui.IsItemDeactivatedAfterEdit())
         {
-            if (buffer != (current ?? "")) commit(buffer);
-            _activeField = null;
+            _fieldBuffers.Remove(bufferKey);
+            if (buffer != (current ?? "") && make(buffer) is { } command) _state.Stack.Execute(command);
         }
-        else if (ImGui.IsItemDeactivated())
-        {
-            _activeField = null;
-        }
+        else if (ImGui.IsItemActive()) _fieldBuffers[bufferKey] = buffer;
+        else _fieldBuffers.Remove(bufferKey);
     }
 
     /// <summary>A név szerkesztése: a módosítás a mező elhagyásakor (vagy Enterre) egyetlen visszavonható parancs.</summary>
@@ -500,7 +589,7 @@ public sealed class MainUi
 
     private void DrawDialogs()
     {
-        if (_prompt.Draw() is { } result)
+        if (_files.Draw() is { } result)
         {
             switch (result.Kind)
             {
@@ -527,14 +616,6 @@ public sealed class MainUi
         }
     }
 
-    /// <summary>Az export alapértelmezett útvonala: a projektfájl vagy a modell neve, .xmi kiterjesztéssel.</summary>
-    private string DefaultExportPath()
-    {
-        if (_state.FilePath is { } path) return Path.ChangeExtension(path, ".xmi");
-        var name = string.IsNullOrWhiteSpace(_state.Model.Name) ? "model" : _state.Model.Name;
-        return name + ".xmi";
-    }
-
     private static string TypeName(UmlElement element) => Loc.T(element switch
     {
         UmlPackage => "element.package",
@@ -546,6 +627,13 @@ public sealed class MainUi
         UmlDependency => "element.dependency",
         UmlProperty => "element.property",
         UmlOperation => "element.operation",
+        UmlStateMachine => "element.stateMachine",
+        UmlRegion => "element.region",
+        UmlSubmachineState => "element.submachineState",
+        UmlState => "element.state",
+        UmlFinalState => "element.finalState",
+        UmlPseudostate p => "pseudo." + char.ToLowerInvariant(p.Kind.ToString()[0]) + p.Kind.ToString()[1..],
+        UmlTransition => "element.transition",
         _ => "model.untitled",
     });
 }
