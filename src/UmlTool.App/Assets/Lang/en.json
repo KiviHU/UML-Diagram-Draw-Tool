@@ -165,5 +165,12 @@
   "command.newDiagram": "Create diagram",
   "canvas.hint.state": "Pick a tool above (State, Initial, …) or right-click to add elements.",
   "canvas.insertMachine": "Insert state machine",
-  "command.insertMachine": "Insert submachine"
+  "command.insertMachine": "Insert submachine",
+  "dialog.filter.project": "UML project (*.umlproj)",
+  "dialog.filter.xmi": "XMI model (*.xmi)",
+  "dialog.filter.xmiImport": "XMI / UML model (*.xmi, *.uml)",
+  "dialog.filter.all": "All files (*)",
+  "dialog.native.title": "File chooser",
+  "dialog.native.waiting": "The system file chooser is open: {0}",
+  "dialog.native.hint": "Pick a file in the window that opened. If you cannot see it, press Cancel to abort."
 }

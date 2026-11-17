@@ -19,7 +19,7 @@ public sealed class MainUi
 
     private readonly AppState _state;
     private readonly UserSettings _settings;
-    private readonly PathPrompt _prompt = new();
+    private readonly FileDialogCoordinator _files;
     private readonly CanvasView _canvas;
     private string _nameBuffer = "";
     private ElementId? _nameBufferFor;
@@ -33,6 +33,7 @@ public sealed class MainUi
     {
         _state = state;
         _settings = settings;
+        _files = new FileDialogCoordinator(state, settings);
         _canvas = new CanvasView(state);
     }
 
@@ -133,14 +134,14 @@ public sealed class MainUi
         {
             if (ImGui.MenuItem(Loc.Id("menu.file.new", "file_new"))) _state.NewProject();
             if (ImGui.MenuItem(Loc.Id("menu.file.open", "file_open")))
-                _prompt.Open(PromptKind.Open, "dialog.open.title", _state.FilePath ?? "project.umlproj");
+                _files.Request(PromptKind.Open, "dialog.open.title");
             if (ImGui.MenuItem(Loc.Id("menu.file.save", "file_save")))
-                _prompt.Open(PromptKind.Save, "dialog.save.title", _state.FilePath ?? "project.umlproj");
+                _files.Request(PromptKind.Save, "dialog.save.title");
             ImGui.Separator();
             if (ImGui.MenuItem(Loc.Id("menu.file.importXmi", "file_import")))
-                _prompt.Open(PromptKind.ImportXmi, "dialog.import.title", "samples/lab02_3.xmi");
+                _files.Request(PromptKind.ImportXmi, "dialog.import.title");
             if (ImGui.MenuItem(Loc.Id("menu.file.exportXmi", "file_export")))
-                _prompt.Open(PromptKind.ExportXmi, "dialog.exportXmi.title", DefaultExportPath());
+                _files.Request(PromptKind.ExportXmi, "dialog.exportXmi.title");
             ImGui.Separator();
             if (ImGui.MenuItem(Loc.Id("menu.file.exit", "file_exit"))) QuitRequested = true;
             ImGui.EndMenu();
@@ -527,7 +528,7 @@ public sealed class MainUi
 
     private void DrawDialogs()
     {
-        if (_prompt.Draw() is { } result)
+        if (_files.Draw() is { } result)
         {
             switch (result.Kind)
             {
@@ -552,14 +553,6 @@ public sealed class MainUi
             if (ImGui.Button(Loc.Id("dialog.ok", "error_ok"))) ImGui.CloseCurrentPopup();
             ImGui.EndPopup();
         }
-    }
-
-    /// <summary>Az export alapértelmezett útvonala: a projektfájl vagy a modell neve, .xmi kiterjesztéssel.</summary>
-    private string DefaultExportPath()
-    {
-        if (_state.FilePath is { } path) return Path.ChangeExtension(path, ".xmi");
-        var name = string.IsNullOrWhiteSpace(_state.Model.Name) ? "model" : _state.Model.Name;
-        return name + ".xmi";
     }
 
     private static string TypeName(UmlElement element) => Loc.T(element switch

@@ -7,6 +7,9 @@ public sealed class UserSettings
 {
     public string? Language { get; set; }
 
+    /// <summary>A legutóbb használt mappa a fájlválasztókhoz (megnyitás, mentés, import, export).</summary>
+    public string? LastDirectory { get; set; }
+
     public static string DataDirectory => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "UmlTool");
 

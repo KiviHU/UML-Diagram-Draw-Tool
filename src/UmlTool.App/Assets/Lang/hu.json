@@ -165,5 +165,12 @@
   "command.newDiagram": "Diagram létrehozása",
   "canvas.hint.state": "Válassz eszközt fent (Állapot, Kezdő, …), vagy jobb gombbal vegyél fel elemet.",
   "canvas.insertMachine": "Állapotgép beillesztése",
-  "command.insertMachine": "Alállapotgép beillesztése"
+  "command.insertMachine": "Alállapotgép beillesztése",
+  "dialog.filter.project": "UML-projekt (*.umlproj)",
+  "dialog.filter.xmi": "XMI-modell (*.xmi)",
+  "dialog.filter.xmiImport": "XMI / UML modell (*.xmi, *.uml)",
+  "dialog.filter.all": "Minden fájl (*)",
+  "dialog.native.title": "Fájlválasztó",
+  "dialog.native.waiting": "A rendszer fájlválasztója nyitva van: {0}",
+  "dialog.native.hint": "Válassz fájlt a megnyílt ablakban. Ha nem látod, a Mégse gombbal megszakíthatod."
 }
