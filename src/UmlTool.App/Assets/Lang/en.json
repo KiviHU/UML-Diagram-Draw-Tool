@@ -163,5 +163,7 @@
   "diagram.defaultName.class": "Class diagram",
   "model.stateMachineRegion": "Region",
   "command.newDiagram": "Create diagram",
-  "canvas.hint.state": "Pick a tool above (State, Initial, …) or right-click to add elements."
+  "canvas.hint.state": "Pick a tool above (State, Initial, …) or right-click to add elements.",
+  "canvas.insertMachine": "Insert state machine",
+  "command.insertMachine": "Insert submachine"
 }

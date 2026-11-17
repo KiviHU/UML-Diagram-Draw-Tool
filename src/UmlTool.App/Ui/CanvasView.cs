@@ -37,6 +37,9 @@ public sealed class CanvasView
 
     private static readonly CanvasToolKind[] StateRelationshipTools = { CanvasToolKind.Transition };
 
+    /// <summary>A modellböngészőből a vászonra húzott állapotgép jelzése (a gép azonosítója az AppState.DraggedMachine-ben).</summary>
+    public const string MachinePayload = "UML_STATEMACHINE";
+
     private const string ContextPopup = "canvas_ctx";
     private const float HandleSize = 7f;
 
@@ -70,6 +73,7 @@ public sealed class CanvasView
         ImGui.InvisibleButton("##canvas", size,
             ImGuiButtonFlags.MouseButtonLeft | ImGuiButtonFlags.MouseButtonRight | ImGuiButtonFlags.MouseButtonMiddle);
         var hovered = ImGui.IsItemHovered();
+        AcceptMachineDrop(diagram, origin);
 
         var viewport = _state.Viewport;
         var list = ImGui.GetWindowDrawList();
@@ -300,6 +304,40 @@ public sealed class CanvasView
     }
 
     /// <summary>
+    /// A modellböngészőből idehúzott állapotgép beillesztése: a felengedés helyén alállapotgép-állapot jön létre, amely a
+    /// húzott gépre hivatkozik. Önmagába vagy körkörösen nem lehet beilleszteni.
+    /// </summary>
+    private void AcceptMachineDrop(Diagram diagram, Vector2 origin)
+    {
+        if (!ImGui.BeginDragDropTarget()) return;
+
+        var payload = ImGui.AcceptDragDropPayload(MachinePayload);
+        if (!payload.IsNull && diagram.Kind == DiagramKind.StateMachine
+            && _state.DraggedMachine is { } id && _state.Model.Find(id) is UmlStateMachine machine)
+        {
+            PlaceSubmachine(diagram, machine, _state.Viewport.ScreenToWorld(ImGui.GetIO().MousePos - origin));
+            _state.DraggedMachine = null;
+        }
+        ImGui.EndDragDropTarget();
+    }
+
+    private void PlaceSubmachine(Diagram diagram, UmlStateMachine machine, Vector2 world)
+    {
+        // A méretet a tartalomhoz mérjük (a gép neve), ahogy az egyszerű állapotnál.
+        var probeState = new UmlSubmachineState(ElementId.New()) { Name = machine.Name, SubmachineId = machine.Id };
+        var measuring = new UmlModel();
+        measuring.Add(probeState);
+        var surface = new ImGuiDrawSurface(ImGui.GetWindowDrawList(), _state.Viewport, Vector2.Zero);
+        var probe = new DiagramNode(probeState.Id, Vector2.Zero, StateMachineGeometry.StateSize);
+        var size = Vector2.Max(Notations.For(diagram.Kind).Measure(probe, measuring, surface), SelectTool.MinNodeSize);
+
+        if (StateMachineCommands.PlaceSubmachine(_state.Model, diagram, machine, Viewport.SnapToGrid(world), size,
+                Loc.T("command.insertMachine")) is not { } result) return;
+        _state.Stack.Execute(result.Command);
+        _state.Selection.SelectNode(result.State.Id);
+    }
+
+    /// <summary>
     /// Állapotgép-elem a kattintás helyén: az állapot a tartalmához mért méretet kapja, az összetett állapot és a
     /// pszeudoállapotok az alapméretüket. A tulajdonos régiót és a szülő csomópontot a parancs adja a pont alatti összetett állapotból.
     /// </summary>
@@ -340,6 +378,20 @@ public sealed class CanvasView
         {
             if (ImGui.MenuItem(Loc.Id("tool." + kind.ToString().ToLowerInvariant(), "ctx_" + kind)))
                 Place(diagram, kind, _contextWorld);
+        }
+
+        if (diagram.Kind == DiagramKind.StateMachine)
+        {
+            // Kattintással is beilleszthető egy másik állapotgép (ugyanaz, mint a böngészőből húzni).
+            var candidates = _state.Model.Elements.OfType<UmlStateMachine>()
+                .Where(m => StateMachines.CanEmbed(_state.Model, diagram.Id, m.Id)).ToList();
+            if (ImGui.BeginMenu(Loc.Id("canvas.insertMachine", "ctx_insert_machine"), candidates.Count > 0))
+            {
+                foreach (var machine in candidates)
+                    if (ImGui.MenuItem((machine.Name ?? "?") + "###ctx_machine_" + machine.Id.Value))
+                        PlaceSubmachine(diagram, machine, _contextWorld);
+                ImGui.EndMenu();
+            }
         }
 
         ImGui.Separator();

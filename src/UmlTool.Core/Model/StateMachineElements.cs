@@ -95,6 +95,42 @@ public static class StateMachines
     public static UmlStateMachine? Of(UmlModel model, Diagram diagram) =>
         diagram.Kind == DiagramKind.StateMachine ? model.Find(diagram.Id) as UmlStateMachine : null;
 
+    /// <summary>Az állapotgép, amelyben az elem (régió, állapot, átmenet…) a tulajdonosláncon át áll; null, ha nincs.</summary>
+    public static UmlStateMachine? OwningMachine(UmlModel model, UmlElement element)
+    {
+        var current = element;
+        for (var depth = 0; depth < 64 && current is not null; depth++)
+        {
+            if (current is UmlStateMachine machine) return machine;
+            current = current.OwnerId is { } id ? model.Find(id) : null;
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// Igaz, ha az <paramref name="inner"/> állapotgép alállapotgépként beilleszthető a <paramref name="host"/>-ba:
+    /// nem önmaga, és (közvetve sem) tartalmazza a gazdát, mert a körkörös beágyazásnak nincs értelme.
+    /// </summary>
+    public static bool CanEmbed(UmlModel model, ElementId host, ElementId inner)
+    {
+        if (host == inner) return false;
+        var seen = new HashSet<ElementId>();
+        var pending = new Stack<ElementId>();
+        pending.Push(inner);
+        while (pending.Count > 0)
+        {
+            var machine = pending.Pop();
+            if (!seen.Add(machine)) continue;
+            foreach (var sub in model.Elements.OfType<UmlSubmachineState>())
+            {
+                if (sub.SubmachineId is not { } referenced || OwningMachine(model, sub)?.Id != machine) continue;
+                if (referenced == host) return false;
+                pending.Push(referenced);
+            }
+        }
+        return true;
+    }
+
     public static IEnumerable<UmlRegion> RegionsOf(UmlModel model, ElementId owner) =>
         model.Elements.OfType<UmlRegion>().Where(r => r.OwnerId == owner);
 

@@ -20,6 +20,9 @@ public sealed class AppState
     public Diagram? ActiveDiagram { get; private set; }
     public string? FilePath { get; private set; }
 
+    /// <summary>A modellböngészőből éppen a vászonra húzott állapotgép (az ImGui húzás-hasznosadata csak jelzés).</summary>
+    public ElementId? DraggedMachine { get; set; }
+
     /// <summary>A modellböngészőben rákattintott elem, ha az nincs a diagramon (pl. csomag).</summary>
     public ElementId? FocusedElement { get; set; }
 

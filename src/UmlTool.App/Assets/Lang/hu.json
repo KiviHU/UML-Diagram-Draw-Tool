@@ -163,5 +163,7 @@
   "diagram.defaultName.class": "Osztálydiagram",
   "model.stateMachineRegion": "Régió",
   "command.newDiagram": "Diagram létrehozása",
-  "canvas.hint.state": "Válassz eszközt fent (Állapot, Kezdő, …), vagy jobb gombbal vegyél fel elemet."
+  "canvas.hint.state": "Válassz eszközt fent (Állapot, Kezdő, …), vagy jobb gombbal vegyél fel elemet.",
+  "canvas.insertMachine": "Állapotgép beillesztése",
+  "command.insertMachine": "Alállapotgép beillesztése"
 }

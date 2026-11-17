@@ -225,7 +225,13 @@ public sealed class MainUi
                     var flags = ImGuiTreeNodeFlags.Leaf | ImGuiTreeNodeFlags.NoTreePushOnOpen;
                     if (diagram == _state.ActiveDiagram) flags |= ImGuiTreeNodeFlags.Selected;
                     ImGui.TreeNodeEx(diagram.Name + "###diagram_" + diagram.Id.Value, flags);
-                    if (ImGui.IsItemClicked() && diagram != _state.ActiveDiagram) _state.ActivateDiagram(diagram);
+                    if (diagram.Kind == DiagramKind.StateMachine) MachineDragSource(diagram.Id, diagram.Name);
+
+                    // A váltás felengedéskor történik és csak húzás nélkül: a húzott állapotgép diagramja nem cserélődhet ki
+                    // a vászon alatt, amíg a vászonra visszük.
+                    var clicked = ImGui.IsItemHovered() && ImGui.IsMouseReleased(ImGuiMouseButton.Left)
+                                  && ImGui.GetMouseDragDelta(ImGuiMouseButton.Left, 0f).LengthSquared() < 16f;
+                    if (clicked && diagram != _state.ActiveDiagram) _state.ActivateDiagram(diagram);
                 }
                 ImGui.TreePop();
             }
@@ -246,6 +252,7 @@ public sealed class MainUi
             if (IsHighlighted(element.Id)) flags |= ImGuiTreeNodeFlags.Selected;
 
             var open = ImGui.TreeNodeEx(Label(element) + "###el_" + element.Id.Value, flags);
+            if (element is UmlStateMachine) MachineDragSource(element.Id, element.Name ?? "");
             if (ImGui.IsItemClicked() && !ImGui.IsItemToggledOpen()) SelectFromBrowser(element);
 
             if (open && hasChildren)
@@ -259,6 +266,16 @@ public sealed class MainUi
                 ImGui.TreePop();
             }
         }
+    }
+
+    /// <summary>Az állapotgép a fáról a vászonra húzható (alállapotgépként illeszkedik be a megnyitott állapotgépbe).</summary>
+    private unsafe void MachineDragSource(ElementId machineId, string name)
+    {
+        if (!ImGui.BeginDragDropSource(ImGuiDragDropFlags.None)) return;
+        _state.DraggedMachine = machineId;
+        ImGui.SetDragDropPayload(CanvasView.MachinePayload, null, 0);
+        Txt.Text(name);
+        ImGui.EndDragDropSource();
     }
 
     private string Label(UmlElement element)

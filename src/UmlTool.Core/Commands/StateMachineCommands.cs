@@ -197,6 +197,20 @@ public static class StateMachineCommands
         return new CompositeCommand(name, commands);
     }
 
+    /// <summary>
+    /// Egy állapotgép beillesztése másikba: a gazda diagramon alállapotgép-állapot jön létre, amely a beillesztett gépre
+    /// hivatkozik (az állapot neve a gép neve). A gazda a "nagy" összetett állapotgép marad. Null, ha a beillesztés nem
+    /// lehetséges (önmaga vagy körkörös beágyazás, nincs gazdagép).
+    /// </summary>
+    public static (ICommand Command, UmlSubmachineState State)? PlaceSubmachine(UmlModel model, Diagram diagram, UmlStateMachine inner,
+        Vector2 position, Vector2? size = null, string name = "Alállapotgép beillesztése")
+    {
+        if (StateMachines.Of(model, diagram) is not { } host || !StateMachines.CanEmbed(model, host.Id, inner.Id)) return null;
+
+        var state = new UmlSubmachineState(ElementId.New()) { Name = inner.Name, SubmachineId = inner.Id };
+        return Place(model, diagram, state, position, size, composite: false, name) is { } command ? (command, state) : null;
+    }
+
     /// <summary>A kialakítható átmenet kérdése: az irány és a végpontok szabályai (a Core csak kódot ad vissza).</summary>
     public static TransitionIssue CheckTransition(UmlModel model, ElementId source, ElementId target)
     {

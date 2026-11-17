@@ -263,7 +263,8 @@ public sealed class StateNotation : INotationRenderer
     private static string StateTitle(UmlState state, UmlModel model)
     {
         var name = state.Name ?? "";
-        if (state is UmlSubmachineState { SubmachineId: { } id } && model.Find(id) is { Name: { Length: > 0 } sub })
+        // A beillesztett gép saját nevén jelenik meg; csak ha az állapotot átnevezték, látszik mellette, melyik gépre mutat.
+        if (state is UmlSubmachineState { SubmachineId: { } id } && model.Find(id) is { Name: { Length: > 0 } sub } && sub != name)
             return name + " : " + sub;
         return name;
     }

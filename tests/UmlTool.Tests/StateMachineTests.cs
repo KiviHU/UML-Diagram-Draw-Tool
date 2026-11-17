@@ -373,6 +373,106 @@ public class StateMachineModelTests
     }
 }
 
+public class SubmachineEmbeddingTests
+{
+    private static (UmlModel Model, Diagram Diagram, UmlStateMachine Machine) NewMachine(UmlModel model, string name)
+    {
+        var diagram = new Diagram(ElementId.New(), name, DiagramKind.StateMachine);
+        model.Diagrams.Add(diagram);
+        var created = StateMachineCommands.CreateMachine(model, diagram, name, "R");
+        created.Command.Execute();
+        return (model, diagram, created.Machine);
+    }
+
+    [Fact]
+    public void PlaceSubmachine_AddsReferencingStateNamedAfterTheMachine_AndUndoes()
+    {
+        var model = new UmlModel();
+        var (_, hostDiagram, host) = NewMachine(model, "Host");
+        var (_, _, inner) = NewMachine(model, "Inner");
+        var stack = new CommandStack();
+
+        var result = StateMachineCommands.PlaceSubmachine(model, hostDiagram, inner, new Vector2(40, 40))!.Value;
+        stack.Execute(result.Command);
+
+        Assert.Equal("Inner", result.State.Name);
+        Assert.Equal(inner.Id, result.State.SubmachineId);
+        Assert.Equal(host.Id, StateMachines.OwningMachine(model, result.State)!.Id);
+        Assert.Single(hostDiagram.Nodes);
+
+        stack.Undo();
+        Assert.Empty(hostDiagram.Nodes);
+        Assert.Null(model.Find(result.State.Id));
+    }
+
+    [Fact]
+    public void PlaceSubmachine_DroppedOnComposite_LandsInsideIt()
+    {
+        var model = new UmlModel();
+        var (_, diagram, _) = NewMachine(model, "Host");
+        var (_, _, inner) = NewMachine(model, "Inner");
+        var composite = new UmlState(ElementId.New()) { Name = "C" };
+        StateMachineCommands.Place(model, diagram, composite, Vector2.Zero, composite: true)!.Execute();
+
+        var result = StateMachineCommands.PlaceSubmachine(model, diagram, inner, new Vector2(30, 70))!.Value;
+        result.Command.Execute();
+
+        Assert.Equal(composite.Id, diagram.Nodes.Single(n => n.ElementId == result.State.Id).ParentNodeId);
+    }
+
+    [Fact]
+    public void CanEmbed_RefusesSelfAndCycles()
+    {
+        var model = new UmlModel();
+        var (_, aDiagram, a) = NewMachine(model, "A");
+        var (_, bDiagram, b) = NewMachine(model, "B");
+        var (_, _, c) = NewMachine(model, "C");
+
+        Assert.False(StateMachines.CanEmbed(model, a.Id, a.Id));
+        Assert.True(StateMachines.CanEmbed(model, a.Id, b.Id));
+
+        StateMachineCommands.PlaceSubmachine(model, aDiagram, b, Vector2.Zero)!.Value.Command.Execute(); // A tartalmazza B-t
+        Assert.False(StateMachines.CanEmbed(model, b.Id, a.Id));  // B-be nem kerülhet A (kör)
+        Assert.Null(StateMachineCommands.PlaceSubmachine(model, bDiagram, a, Vector2.Zero));
+
+        StateMachineCommands.PlaceSubmachine(model, bDiagram, c, Vector2.Zero)!.Value.Command.Execute(); // B tartalmazza C-t
+        Assert.False(StateMachines.CanEmbed(model, c.Id, a.Id));  // közvetett kör: A > B > C > A
+        Assert.True(StateMachines.CanEmbed(model, a.Id, c.Id));   // ez nem kör
+    }
+
+    [Fact]
+    public void PlaceSubmachine_OnClassDiagram_IsRefused()
+    {
+        var model = new UmlModel();
+        var classDiagram = new Diagram(ElementId.New(), "cls", DiagramKind.Class);
+        model.Diagrams.Add(classDiagram);
+        var (_, _, inner) = NewMachine(model, "Inner");
+
+        Assert.Null(StateMachineCommands.PlaceSubmachine(model, classDiagram, inner, Vector2.Zero));
+    }
+
+    [Fact]
+    public void SubmachineState_ShowsItsOwnNameOnly_UntilRenamed()
+    {
+        var model = new UmlModel();
+        var (_, diagram, _) = NewMachine(model, "Host");
+        var (_, _, inner) = NewMachine(model, "Inner");
+        var result = StateMachineCommands.PlaceSubmachine(model, diagram, inner, Vector2.Zero)!.Value;
+        result.Command.Execute();
+        var node = diagram.Nodes.Single();
+        var notation = new StateNotation();
+
+        var plain = new RecordingSurface();
+        notation.DrawNode(node, model, plain, false);
+        Assert.True(plain.HasText("Inner"));
+
+        result.State.Name = "Alias";
+        var renamed = new RecordingSurface();
+        notation.DrawNode(node, model, renamed, false);
+        Assert.True(renamed.HasText("Alias : Inner"));
+    }
+}
+
 public class StateNotationTests
 {
     private static readonly StateNotation Notation = new();
