@@ -1,6 +1,7 @@
 using UmlTool.Core.Commands;
 using UmlTool.Core.Model;
 using UmlTool.Interop.Xmi;
+using UmlTool.Layout;
 using UmlTool.Persistence;
 using UmlTool.Rendering;
 
@@ -46,6 +47,9 @@ public sealed class AppState
 
     /// <summary>Import után igaz: a vászon az első rajzoláskor a tartalomhoz méretezi a dobozokat és kitölti vele a nézetet.</summary>
     public bool NeedsFit { get; set; }
+
+    /// <summary>Igaz, ha a vászon a következő rajzoláskor a nézetet a diagram tartalmához illessze (a dobozokat nem méretezi).</summary>
+    public bool FitViewRequested { get; set; }
 
     /// <summary>Egyedi alapnév új elemhez: "Osztály1", "Osztály2", …</summary>
     public string NewName(string baseName)
@@ -101,6 +105,19 @@ public sealed class AppState
             _store.Save(new UmlProject { Model = Model }, path);
             FilePath = path;
         });
+    }
+
+    /// <summary>
+    /// Automatikus elrendezés az aktív diagramon: egyetlen visszavonható parancs. A dobozok méretét nem változtatja,
+    /// a nézetet pedig a tartalomhoz illeszti. Üres diagramnál nem csinál semmit.
+    /// </summary>
+    public void AutoLayout()
+    {
+        if (ActiveDiagram is not { Nodes.Count: > 0 } diagram) return;
+
+        var result = new LayeredLayout().Compute(diagram, Model);
+        Stack.Execute(new ApplyLayoutCommand(diagram, result.Positions, result.Waypoints, Localization.Loc.T("command.autoLayout")));
+        FitViewRequested = true;
     }
 
     /// <summary>A kijelölésből vagy a böngészőből következő elem, ha pontosan egy van.</summary>

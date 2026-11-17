@@ -96,5 +96,8 @@
   "syntax.UnexpectedText": "Váratlan szöveg a végén.",
 
   "menu.file.exportXmi": "XMI export…",
-  "dialog.exportXmi.title": "XMI export"
+  "dialog.exportXmi.title": "XMI export",
+
+  "menu.diagram.autoLayout": "Automatikus elrendezés",
+  "command.autoLayout": "Automatikus elrendezés"
 }

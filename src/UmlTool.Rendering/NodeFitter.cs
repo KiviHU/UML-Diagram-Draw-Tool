@@ -9,11 +9,18 @@ namespace UmlTool.Rendering;
 /// </summary>
 public static class NodeFitter
 {
-    public static void FitAndArrange(Diagram diagram, UmlModel model, INotationRenderer renderer, IDrawSurface surface,
-        int columns = 4, float gap = 56f)
+    /// <summary>Minden csomópont a tartalmához mért méretet kapja (legalább a minimális méretet).</summary>
+    public static void FitSizes(Diagram diagram, UmlModel model, INotationRenderer renderer, IDrawSurface surface)
     {
         foreach (var node in diagram.Nodes)
             node.Size = Vector2.Max(renderer.Measure(node, model, surface), SelectTool.MinNodeSize);
+    }
+
+    /// <summary>Méretezés és egyszerű rács (tartalék, ha nincs automatikus elrendezés).</summary>
+    public static void FitAndArrange(Diagram diagram, UmlModel model, INotationRenderer renderer, IDrawSurface surface,
+        int columns = 4, float gap = 56f)
+    {
+        FitSizes(diagram, model, renderer, surface);
 
         var x = 0f;
         var y = 0f;

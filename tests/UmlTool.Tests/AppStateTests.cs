@@ -137,3 +137,55 @@ public class AppStateTests
         Assert.Null(state.CurrentElement());
     }
 }
+
+public class AppStateLayoutTests
+{
+    private static string Sample(string name) => Path.Combine(AppContext.BaseDirectory, "samples", name);
+
+    private static AppState Imported()
+    {
+        var state = new AppState();
+        state.ImportXmi(Sample("lab02_3.xmi"));
+        return state;
+    }
+
+    [Fact]
+    public void AutoLayout_IsOneUndoStepAndRequestsFit()
+    {
+        var state = Imported();
+        var before = state.ActiveDiagram!.Nodes.Select(n => n.Position).ToList();
+
+        state.AutoLayout();
+
+        Assert.True(state.Stack.CanUndo);
+        Assert.True(state.FitViewRequested);
+        var after = state.ActiveDiagram.Nodes.Select(n => n.Position).ToList();
+        Assert.NotEqual(before, after);
+
+        state.Stack.Undo();
+        Assert.Equal(before, state.ActiveDiagram.Nodes.Select(n => n.Position).ToList());
+        Assert.False(state.Stack.CanUndo);
+    }
+
+    [Fact]
+    public void AutoLayout_OnEmptyDiagram_DoesNothing()
+    {
+        var state = new AppState();
+
+        state.AutoLayout();
+
+        Assert.False(state.Stack.CanUndo);
+        Assert.False(state.FitViewRequested);
+    }
+
+    [Fact]
+    public void AutoLayout_KeepsNodeSizes()
+    {
+        var state = Imported();
+        var sizes = state.ActiveDiagram!.Nodes.Select(n => n.Size).ToList();
+
+        state.AutoLayout();
+
+        Assert.Equal(sizes, state.ActiveDiagram.Nodes.Select(n => n.Size).ToList());
+    }
+}

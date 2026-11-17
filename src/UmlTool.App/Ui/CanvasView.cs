@@ -3,6 +3,7 @@ using Hexa.NET.ImGui;
 using UmlTool.App.Localization;
 using UmlTool.App.Platform;
 using UmlTool.Core.Model;
+using UmlTool.Layout;
 using UmlTool.Rendering;
 
 namespace UmlTool.App.Ui;
@@ -70,7 +71,8 @@ public sealed class CanvasView
             // mert induláskor a dokkolt ablak mérete csak pár képkocka után lesz végleges.
             if (!_arranged)
             {
-                NodeFitter.FitAndArrange(diagram, _state.Model, _notation, surface);
+                NodeFitter.FitSizes(diagram, _state.Model, _notation, surface);
+                new LayeredLayout().Compute(diagram, _state.Model).ApplyTo(diagram);
                 _arranged = true;
                 _settleFrames = SettleFrames;
             }
@@ -80,6 +82,12 @@ public sealed class CanvasView
                 _state.NeedsFit = false;
                 _arranged = false;
             }
+        }
+
+        if (_state.FitViewRequested)
+        {
+            FitView(diagram, size);
+            _state.FitViewRequested = false;
         }
 
         HandleInput(diagram, origin, size, hovered);

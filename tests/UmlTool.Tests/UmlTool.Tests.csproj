@@ -13,6 +13,7 @@
     <ProjectReference Include="..\..\src\UmlTool.Rendering\UmlTool.Rendering.csproj" />
     <ProjectReference Include="..\..\src\UmlTool.Interop.Xmi\UmlTool.Interop.Xmi.csproj" />
     <ProjectReference Include="..\..\src\UmlTool.Persistence\UmlTool.Persistence.csproj" />
+    <ProjectReference Include="..\..\src\UmlTool.Layout\UmlTool.Layout.csproj" />
     <ProjectReference Include="..\..\src\UmlTool.App\UmlTool.App.csproj" />
   </ItemGroup>
   <ItemGroup>

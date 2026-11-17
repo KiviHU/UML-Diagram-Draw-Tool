@@ -96,5 +96,8 @@
   "syntax.UnexpectedText": "Unexpected text at the end.",
 
   "menu.file.exportXmi": "Export XMI…",
-  "dialog.exportXmi.title": "Export XMI"
+  "dialog.exportXmi.title": "Export XMI",
+
+  "menu.diagram.autoLayout": "Auto layout",
+  "command.autoLayout": "Auto layout"
 }

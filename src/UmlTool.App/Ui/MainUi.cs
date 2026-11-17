@@ -122,6 +122,7 @@ public sealed class MainUi
 
         if (ImGui.IsKeyPressed(ImGuiKey.Z) && _state.Stack.CanUndo) _state.Stack.Undo();
         if (ImGui.IsKeyPressed(ImGuiKey.Y) && _state.Stack.CanRedo) _state.Stack.Redo();
+        if (ImGui.IsKeyPressed(ImGuiKey.L)) _state.AutoLayout();
     }
 
     private void DrawMenu()
@@ -172,6 +173,14 @@ public sealed class MainUi
             }
             ImGui.Separator();
             if (ImGui.MenuItem(Loc.Id("menu.view.resetLayout", "view_reset_layout"))) _resetLayout = true;
+            ImGui.EndMenu();
+        }
+
+        if (ImGui.BeginMenu(Loc.Id("menu.diagram", "menu_diagram")))
+        {
+            var hasNodes = _state.ActiveDiagram is { Nodes.Count: > 0 };
+            if (ImGui.MenuItem(Loc.Id("menu.diagram.autoLayout", "diagram_autolayout"), "Ctrl+L", false, hasNodes))
+                _state.AutoLayout();
             ImGui.EndMenu();
         }
 
