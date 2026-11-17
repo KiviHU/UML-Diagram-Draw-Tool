@@ -29,6 +29,20 @@ public sealed class Viewport
         Offset = anchor - screenPoint / Scale;
     }
 
+    /// <summary>A megadott világ-téglalapot kitölti a képernyőterületen (Ctrl+0), a megadott margóval.</summary>
+    public void Fit(Vector2 worldMin, Vector2 worldMax, Vector2 screenSize, float margin = 24f)
+    {
+        var size = worldMax - worldMin;
+        var available = screenSize - new Vector2(2 * margin);
+        if (size.X <= 0 || size.Y <= 0 || available.X <= 0 || available.Y <= 0) return;
+
+        Zoom = Math.Clamp(MathF.Min(available.X / size.X, available.Y / size.Y) / DpiScale, MinZoom, MaxZoom);
+
+        // A tartalom a képernyőterület közepére kerül.
+        var contentScreen = size * Scale;
+        Offset = worldMin - ((screenSize - contentScreen) / 2f) / Scale;
+    }
+
     public void Pan(Vector2 screenDelta) => Offset -= screenDelta / Scale;
 
     public static Vector2 SnapToGrid(Vector2 world, float grid = 8f) =>

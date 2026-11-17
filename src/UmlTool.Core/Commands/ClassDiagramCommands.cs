@@ -20,6 +20,14 @@ public static class ClassDiagramCommands
             new AddNodeCommand(diagram, new DiagramNode(element.Id, position, DefaultNodeSize)),
         });
 
+    /// <summary>Mint az előző, de a hívó adja a csomópontot (például a tartalomhoz mért mérettel).</summary>
+    public static ICommand CreateElement(UmlModel model, Diagram diagram, UmlElement element, DiagramNode node, string name)
+        => new CompositeCommand(name, new ICommand[]
+        {
+            new AddElementCommand(model, element),
+            new AddNodeCommand(diagram, node),
+        });
+
     public static ICommand CreateClass(UmlModel model, Diagram diagram, UmlClass created, Vector2 position)
         => CreateElement(model, diagram, created, position, "Osztály létrehozása");
 
