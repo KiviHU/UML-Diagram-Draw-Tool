@@ -54,7 +54,7 @@ public class XmiExportTests
                     lines.Add($"{head}|{string.Join(",", e.Literals)}");
                     break;
                 case UmlAssociation a:
-                    lines.Add($"{head}|{a.End1}|{a.End2}|{a.Role1}|{a.Role2}|{a.Multiplicity1}|{a.Multiplicity2}|{a.Aggregation}");
+                    lines.Add($"{head}|{a.End1}|{a.End2}|{a.Role1}|{a.Role2}|{a.Multiplicity1}|{a.Multiplicity2}|{a.Aggregation}|nav={a.Navigable1}/{a.Navigable2}");
                     break;
                 case UmlGeneralization g:
                     lines.Add($"{head}|{g.Specific}|{g.General}");
@@ -152,6 +152,7 @@ public class XmiExportTests
         {
             Role1 = "order", Role2 = "owner", Multiplicity1 = "0..*", Multiplicity2 = "1",
             Aggregation = AggregationKind.Composite,
+            Navigable2 = false, // az End2 típusú vég az asszociáció ownedEnd-je
         };
         foreach (var e in new UmlElement[] { table, order, association }) model.Add(e);
         return (model, table, order, association);

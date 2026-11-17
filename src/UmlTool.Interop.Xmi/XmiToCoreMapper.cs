@@ -45,6 +45,8 @@ public static class XmiToCoreMapper
         private readonly List<string> _skipped = new();
         private readonly Dictionary<string, string> _typeNames = new();
         private readonly Dictionary<string, Dto.UmlProperty> _endsById = new();
+        // Navigálható vég: az osztály attribútuma (association attribútummal) vagy az asszociáció navigableOwnedEnd-je.
+        private readonly HashSet<string> _navigableEnds = new();
         private readonly Dictionary<string, ElementId> _ids = new();
 
         public XmiMappingResult Run(Dto.UmlClassDiagram source)
@@ -80,11 +82,16 @@ public static class XmiToCoreMapper
                         break;
                     case Dto.UmlClass umlClass:
                         foreach (var attribute in umlClass.Attributes)
-                            if (attribute.Id is not null) _endsById[attribute.Id] = attribute;
+                        {
+                            if (attribute.Id is null) continue;
+                            _endsById[attribute.Id] = attribute;
+                            if (attribute.AssociationId is not null) _navigableEnds.Add(attribute.Id);
+                        }
                         break;
                     case Dto.UmlAssociation association:
                         foreach (var end in association.OwnedEnds)
                             if (end.Id is not null) _endsById[end.Id] = end;
+                        foreach (var id in association.NavigableOwnedEndIds) _navigableEnds.Add(id);
                         break;
                 }
             }
@@ -260,6 +267,8 @@ public static class XmiToCoreMapper
                 Multiplicity1 = Multiplicity(endA.LowerBound, endA.UpperBound),
                 Multiplicity2 = Multiplicity(endB.LowerBound, endB.UpperBound),
                 Aggregation = aggregationB,
+                Navigable1 = IsNavigable(endA),
+                Navigable2 = IsNavigable(endB),
             };
 
             if (aggregationA != AggregationKind.None && aggregationB == AggregationKind.None)
@@ -272,6 +281,7 @@ public static class XmiToCoreMapper
                     Role1 = result.Role2, Role2 = result.Role1,
                     Multiplicity1 = result.Multiplicity2, Multiplicity2 = result.Multiplicity1,
                     Aggregation = aggregationA,
+                    Navigable1 = result.Navigable2, Navigable2 = result.Navigable1,
                 };
             }
 
@@ -341,6 +351,8 @@ public static class XmiToCoreMapper
             lower ??= upper == "1" ? "1" : "0";
             return lower == upper ? lower : lower + ".." + upper;
         }
+
+        private bool IsNavigable(Dto.UmlProperty end) => end.Id is not null && _navigableEnds.Contains(end.Id);
 
         private static string? Blank(string? s) => string.IsNullOrEmpty(s) ? null : s;
 

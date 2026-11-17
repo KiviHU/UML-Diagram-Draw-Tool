@@ -89,6 +89,19 @@ public static class ClassDiagramCommands
             ? new SetValueCommand<string?>("Multiplicitás", association.Multiplicity1, value, v => association.Multiplicity1 = v)
             : new SetValueCommand<string?>("Multiplicitás", association.Multiplicity2, value, v => association.Multiplicity2 = v);
 
+    public static ICommand SetRole(UmlAssociation association, bool firstEnd, string? value)
+    {
+        var normalized = string.IsNullOrEmpty(value) ? null : value;
+        return firstEnd
+            ? new SetValueCommand<string?>("Szerepnév", association.Role1, normalized, v => association.Role1 = v)
+            : new SetValueCommand<string?>("Szerepnév", association.Role2, normalized, v => association.Role2 = v);
+    }
+
+    public static ICommand SetNavigable(UmlAssociation association, bool firstEnd, bool navigable)
+        => firstEnd
+            ? new SetValueCommand<bool>("Navigálhatóság", association.Navigable1, navigable, v => association.Navigable1 = v)
+            : new SetValueCommand<bool>("Navigálhatóság", association.Navigable2, navigable, v => association.Navigable2 = v);
+
     public static ICommand SetAggregation(UmlAssociation association, AggregationKind kind)
         => new SetValueCommand<AggregationKind>("Aggregáció", association.Aggregation, kind, v => association.Aggregation = v);
 }

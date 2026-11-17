@@ -343,6 +343,9 @@ public sealed class MainUi
                 case UmlTransition transition:
                     DrawTransitionProperties(transition);
                     break;
+                case UmlAssociation association:
+                    DrawAssociation(association);
+                    break;
                 case UmlRelationship relationship:
                     var ends = relationship.Ends.Select(id => _state.Model.Find(id)?.Name ?? "?").ToList();
                     Txt.Wrapped(Loc.T("props.relation", ends[0], ends[1]));
@@ -350,6 +353,64 @@ public sealed class MainUi
             }
         }
         ImGui.End();
+    }
+
+    // ---- asszociáció tulajdonságai ----
+
+    /// <summary>Az asszociáció két vége: szerepnév, multiplicitás, navigálhatóság, valamint az aggregáció fajtája.</summary>
+    private void DrawAssociation(UmlAssociation association)
+    {
+        var first = _state.Model.Find(association.End1)?.Name ?? "?";
+        var second = _state.Model.Find(association.End2)?.Name ?? "?";
+        Txt.Wrapped(Loc.T("props.relation", first, second));
+        ImGui.Spacing();
+
+        DrawEnd(association, firstEnd: true, first);
+        ImGui.Spacing();
+        DrawEnd(association, firstEnd: false, second);
+        ImGui.Spacing();
+
+        // A rombusz az első (End1) vég oldalán áll.
+        Txt.Disabled(Loc.T("props.aggregation"));
+        var kinds = new[] { AggregationKind.None, AggregationKind.Shared, AggregationKind.Composite };
+        var names = new[] { Loc.T("props.aggregation.none"), Loc.T("props.aggregation.shared"), Loc.T("props.aggregation.composite") };
+        var current = Array.IndexOf(kinds, association.Aggregation);
+        ImGui.SetNextItemWidth(-1);
+        if (ImGui.BeginCombo("###aggregation", names[current]))
+        {
+            for (var i = 0; i < kinds.Length; i++)
+                if (ImGui.Selectable(names[i] + "###agg_" + i, i == current) && i != current)
+                    _state.Stack.Execute(ClassDiagramCommands.SetAggregation(association, kinds[i]));
+            ImGui.EndCombo();
+        }
+
+        if (_memberError is not null) Txt.Wrapped(_memberError);
+    }
+
+    private void DrawEnd(UmlAssociation association, bool firstEnd, string className)
+    {
+        var suffix = firstEnd ? "1" : "2";
+        Txt.Disabled(Loc.T("props.end", className));
+
+        TextField("role" + suffix, Loc.T("props.role"), association, firstEnd ? association.Role1 : association.Role2,
+            text => ClassDiagramCommands.SetRole(association, firstEnd, text));
+
+        TextField("mult" + suffix, Loc.T("props.multiplicity"), association,
+            firstEnd ? association.Multiplicity1 : association.Multiplicity2,
+            text =>
+            {
+                if (!UmlSyntax.IsValidMultiplicity(text))
+                {
+                    _memberError = Loc.T("syntax.InvalidMultiplicity");
+                    return null;
+                }
+                _memberError = null;
+                return ClassDiagramCommands.SetMultiplicity(association, firstEnd, string.IsNullOrWhiteSpace(text) ? null : text.Trim());
+            });
+
+        var navigable = firstEnd ? association.Navigable1 : association.Navigable2;
+        if (ImGui.Checkbox(Loc.T("props.navigable") + "###nav" + suffix, ref navigable))
+            _state.Stack.Execute(ClassDiagramCommands.SetNavigable(association, firstEnd, navigable));
     }
 
     // ---- állapotgép tulajdonságai ----

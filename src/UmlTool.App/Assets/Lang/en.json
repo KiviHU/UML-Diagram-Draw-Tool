@@ -36,7 +36,7 @@
   "props.attributes": "Attributes",
   "props.operations": "Operations",
   "props.literals": "Literals",
-  "props.relation": "Relation: {0} → {1}",
+  "props.relation": "Relation: {0} – {1}",
 
   "element.package": "Package",
   "element.class": "Class",
@@ -172,5 +172,15 @@
   "dialog.filter.all": "All files (*)",
   "dialog.native.title": "File chooser",
   "dialog.native.waiting": "The system file chooser is open: {0}",
-  "dialog.native.hint": "Pick a file in the window that opened. If you cannot see it, press Cancel to abort."
+  "dialog.native.hint": "Pick a file in the window that opened. If you cannot see it, press Cancel to abort.",
+
+  "props.end": "End: {0}",
+  "props.role": "Role name",
+  "props.multiplicity": "Multiplicity, e.g. 0..*",
+  "props.navigable": "Navigable",
+  "props.aggregation": "Aggregation (diamond at the first end)",
+  "props.aggregation.none": "None",
+  "props.aggregation.shared": "Aggregation",
+  "props.aggregation.composite": "Composition",
+  "syntax.InvalidMultiplicity": "The multiplicity is not valid (e.g. 1, 0..1, 1..*)."
 }

@@ -121,6 +121,9 @@ namespace EclipseUML2Integration
     {
         public List<string> MemberEndIds { get; set; } = new List<string>();
         public List<UmlProperty> OwnedEnds { get; } = new List<UmlProperty>();
+
+        /// <summary>Az asszociáció saját végei közül a navigálhatók (a navigableOwnedEnd attribútum).</summary>
+        public List<string> NavigableOwnedEndIds { get; set; } = new List<string>();
     }
 
     public sealed class UmlDependency : UmlElement

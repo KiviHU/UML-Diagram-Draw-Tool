@@ -36,7 +36,7 @@
   "props.attributes": "Attribútumok",
   "props.operations": "Műveletek",
   "props.literals": "Literálok",
-  "props.relation": "Kapcsolat: {0} → {1}",
+  "props.relation": "Kapcsolat: {0} – {1}",
 
   "element.package": "Csomag",
   "element.class": "Osztály",
@@ -172,5 +172,15 @@
   "dialog.filter.all": "Minden fájl (*)",
   "dialog.native.title": "Fájlválasztó",
   "dialog.native.waiting": "A rendszer fájlválasztója nyitva van: {0}",
-  "dialog.native.hint": "Válassz fájlt a megnyílt ablakban. Ha nem látod, a Mégse gombbal megszakíthatod."
+  "dialog.native.hint": "Válassz fájlt a megnyílt ablakban. Ha nem látod, a Mégse gombbal megszakíthatod.",
+
+  "props.end": "Vég: {0}",
+  "props.role": "Szerepnév",
+  "props.multiplicity": "Multiplicitás, pl. 0..*",
+  "props.navigable": "Navigálható",
+  "props.aggregation": "Aggregáció (a rombusz az első végen áll)",
+  "props.aggregation.none": "Nincs",
+  "props.aggregation.shared": "Aggregáció",
+  "props.aggregation.composite": "Kompozíció",
+  "syntax.InvalidMultiplicity": "A multiplicitás nem érvényes (pl. 1, 0..1, 1..*)."
 }
