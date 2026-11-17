@@ -35,6 +35,26 @@ public sealed class AppState
     /// <summary>Az utolsó sikertelen fájlművelet szövege; a UI megjeleníti, majd törli.</summary>
     public string? LastError { get; set; }
 
+    /// <summary>A vászon nézetablaka (nagyítás, eltolás); projektenként új.</summary>
+    public Viewport Viewport { get; private set; } = new();
+
+    /// <summary>Az aktív diagram eszközei; null, ha nincs diagram. Minden projektváltáskor újak készülnek.</summary>
+    public SelectTool? SelectTool { get; private set; }
+    public EdgeTool? EdgeTool { get; private set; }
+
+    public CanvasToolKind ActiveTool { get; set; } = CanvasToolKind.Select;
+
+    /// <summary>Import után igaz: a vászon az első rajzoláskor a tartalomhoz méretezi a dobozokat és kitölti vele a nézetet.</summary>
+    public bool NeedsFit { get; set; }
+
+    /// <summary>Egyedi alapnév új elemhez: "Osztály1", "Osztály2", …</summary>
+    public string NewName(string baseName)
+    {
+        var n = 1;
+        while (Model.Elements.Any(e => e.Name == baseName + n)) n++;
+        return baseName + n;
+    }
+
     public void NewProject()
     {
         var model = new UmlModel();
@@ -50,7 +70,16 @@ public sealed class AppState
             var source = new EclipseUML2Integration.XmiClassDiagramImporter().Import(path);
             var result = XmiToCoreMapper.Map(source);
             Replace(result.Model, result.Diagram, null);
+            NeedsFit = true;
         });
+    }
+
+    /// <summary>Kiterjesztés szerint: .xmi/.uml importál, minden más projektfájlként nyílik meg.</summary>
+    public void OpenFromPath(string path)
+    {
+        var extension = Path.GetExtension(path).ToLowerInvariant();
+        if (extension is ".xmi" or ".uml") ImportXmi(path);
+        else Open(path);
     }
 
     public void Open(string path)
@@ -90,6 +119,12 @@ public sealed class AppState
         Stack = new CommandStack();
         Selection = new Selection();
         FocusedElement = null;
+
+        Viewport = new Viewport { DpiScale = 1f }; // az ImGui koordinátái logikai pontok, a HiDPI-t a backend kezeli
+        ActiveTool = CanvasToolKind.Select;
+        NeedsFit = false;
+        SelectTool = diagram is null ? null : new SelectTool(diagram, Stack, Selection, Viewport);
+        EdgeTool = diagram is null ? null : new EdgeTool(diagram, Model, Stack, Selection, Viewport);
     }
 
     private void Run(Action action)

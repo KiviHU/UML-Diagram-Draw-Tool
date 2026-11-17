@@ -1,6 +1,7 @@
 using System.Numerics;
 using Hexa.NET.ImGui;
 using UmlTool.App.Localization;
+using UmlTool.Core.Commands;
 using UmlTool.Core.Model;
 using UmlTool.Core.Syntax;
 
@@ -19,6 +20,12 @@ public sealed class MainUi
     private readonly AppState _state;
     private readonly UserSettings _settings;
     private readonly PathPrompt _prompt = new();
+    private readonly CanvasView _canvas;
+    private string _nameBuffer = "";
+    private ElementId? _nameBufferFor;
+    private string _attributeInput = "";
+    private string _operationInput = "";
+    private string? _memberError;
     private string? _errorToShow;
     private bool _resetLayout;
 
@@ -26,9 +33,13 @@ public sealed class MainUi
     {
         _state = state;
         _settings = settings;
+        _canvas = new CanvasView(state);
     }
 
     public bool QuitRequested { get; private set; }
+
+    /// <summary>Igaz, ha a felület a következő képkockát is kéri (például az import utáni illesztés még tart).</summary>
+    public bool WantsFrame => _state.NeedsFit;
 
     public void Draw()
     {
@@ -258,19 +269,7 @@ public sealed class MainUi
 
     // ---- vászon ----
 
-    private void DrawCanvas()
-    {
-        ImGui.Begin(Loc.Id("panel.canvas", "panel_canvas"));
-
-        if (_state.ActiveDiagram is { } diagram)
-        {
-            Txt.Text(diagram.Name);
-            Txt.Disabled(Loc.T("canvas.info", diagram.Name, diagram.Nodes.Count, diagram.Edges.Count));
-        }
-        ImGui.Separator();
-        Txt.Disabled(Loc.T("canvas.placeholder"));
-        ImGui.End();
-    }
+    private void DrawCanvas() => _canvas.Draw();
 
     // ---- tulajdonságok ----
 
@@ -286,14 +285,13 @@ public sealed class MainUi
         else
         {
             Txt.Text(Loc.T("props.type", TypeName(element)));
-            Txt.Wrapped(Loc.T("props.name", element.Name ?? Loc.T("model.untitled")));
+            DrawNameField(element);
             ImGui.Separator();
 
             switch (element)
             {
                 case UmlClassifier classifier:
-                    List(Loc.T("props.attributes"), classifier.Properties.Select(UmlSyntax.Format));
-                    List(Loc.T("props.operations"), classifier.Operations.Select(UmlSyntax.Format));
+                    DrawMembers(classifier);
                     break;
                 case UmlEnumeration enumeration:
                     List(Loc.T("props.literals"), enumeration.Literals);
@@ -305,6 +303,73 @@ public sealed class MainUi
             }
         }
         ImGui.End();
+    }
+
+    /// <summary>A név szerkesztése: a módosítás a mező elhagyásakor (vagy Enterre) egyetlen visszavonható parancs.</summary>
+    private void DrawNameField(UmlElement element)
+    {
+        if (_nameBufferFor != element.Id)
+        {
+            _nameBuffer = element.Name ?? "";
+            _nameBufferFor = element.Id;
+        }
+
+        ImGui.SetNextItemWidth(-1);
+        ImGui.InputText("###prop_name", ref _nameBuffer, 256);
+        if (ImGui.IsItemDeactivatedAfterEdit() && _nameBuffer != element.Name)
+            _state.Stack.Execute(ClassDiagramCommands.Rename(element, _nameBuffer));
+        else if (!ImGui.IsItemActive())
+            _nameBuffer = element.Name ?? "";
+    }
+
+    /// <summary>Attribútumok és műveletek: listázás, törlés és új felvétele UML-szintaxissal (pl. "- nev: String [0..1]").</summary>
+    private void DrawMembers(UmlClassifier classifier)
+    {
+        Txt.Disabled(Loc.T("props.attributes"));
+        foreach (var property in classifier.Properties.ToList())
+        {
+            if (ImGui.SmallButton("x###rm_" + property.Id.Value))
+                _state.Stack.Execute(new RemoveItemCommand<UmlProperty>(Loc.T("command.removeMember"), classifier.Properties, property));
+            ImGui.SameLine();
+            Txt.Text(UmlSyntax.Format(property));
+        }
+        if (MemberInput("###add_attribute", "props.addAttribute", ref _attributeInput) is { } attribute)
+            AddMember(UmlSyntax.ParseProperty(attribute).Error, () => ClassDiagramCommands.AddProperty(classifier, attribute), ref _attributeInput);
+
+        ImGui.Spacing();
+        Txt.Disabled(Loc.T("props.operations"));
+        foreach (var operation in classifier.Operations.ToList())
+        {
+            if (ImGui.SmallButton("x###rm_" + operation.Id.Value))
+                _state.Stack.Execute(new RemoveItemCommand<UmlOperation>(Loc.T("command.removeMember"), classifier.Operations, operation));
+            ImGui.SameLine();
+            Txt.Text(UmlSyntax.Format(operation));
+        }
+        if (MemberInput("###add_operation", "props.addOperation", ref _operationInput) is { } operationText)
+            AddMember(UmlSyntax.ParseOperation(operationText).Error, () => ClassDiagramCommands.AddOperation(classifier, operationText), ref _operationInput);
+
+        if (_memberError is not null) Txt.Wrapped(_memberError);
+    }
+
+    /// <summary>Beviteli mező hinttel; Enterre visszaadja a szöveget.</summary>
+    private static string? MemberInput(string id, string hintKey, ref string buffer)
+    {
+        ImGui.SetNextItemWidth(-1);
+        var entered = ImGui.InputTextWithHint(id, Loc.T(hintKey), ref buffer, 256, ImGuiInputTextFlags.EnterReturnsTrue);
+        return entered && buffer.Trim().Length > 0 ? buffer : null;
+    }
+
+    private void AddMember(SyntaxError error, Func<ICommand?> create, ref string buffer)
+    {
+        if (error != SyntaxError.None)
+        {
+            _memberError = Loc.T("syntax." + error);
+            return;
+        }
+        if (create() is { } command) _state.Stack.Execute(command);
+        _memberError = null;
+        buffer = "";
+        ImGui.SetKeyboardFocusHere(-1); // a mező marad aktív: több tag gyorsan egymás után felvehető
     }
 
     private static void List(string title, IEnumerable<string> lines)
@@ -326,7 +391,7 @@ public sealed class MainUi
         ImGui.Begin("###statusbar", flags);
 
         var selected = _state.Selection.Nodes.Count + _state.Selection.Edges.Count;
-        Txt.Text(Loc.T("status.zoom", 100));
+        Txt.Text(Loc.T("status.zoom", (int)MathF.Round(_state.Viewport.Zoom * 100)));
         ImGui.SameLine(0, 24);
         Txt.Text(Loc.T("status.selection", selected));
         ImGui.SameLine(0, 24);

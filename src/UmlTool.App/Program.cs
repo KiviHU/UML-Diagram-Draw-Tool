@@ -64,7 +64,9 @@ internal static unsafe class Program
         var settings = UserSettings.Load();
         foreach (var broken in Loc.Initialize(settings.Language))
             Console.Error.WriteLine("Hibás nyelvi csomag: " + broken);
-        var ui = new MainUi(new AppState(), settings);
+        var state = new AppState();
+        if (args.Length > 0) state.OpenFromPath(args[0]); // fájl megnyitása parancssorból (pl. "Megnyitás ezzel")
+        var ui = new MainUi(state, settings);
 
         var running = true;
         var frequency = (double)SDL.SDL_GetPerformanceFrequency();
@@ -94,6 +96,7 @@ internal static unsafe class Program
             ImGui.NewFrame();
             ui.Draw();
             if (ui.QuitRequested) running = false;
+            if (ui.WantsFrame) dirtyFrames = 2;
             ImGui.Render();
 
             SDL.SDL_SetRenderDrawColor(renderer, 236, 236, 236, 255);

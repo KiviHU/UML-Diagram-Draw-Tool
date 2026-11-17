@@ -23,6 +23,7 @@ public sealed class ImGuiSdlInput
         [SDL.SDL_Keycode.SDLK_ESCAPE] = ImGuiKey.Escape,
         [SDL.SDL_Keycode.SDLK_SPACE] = ImGuiKey.Space,
         [SDL.SDL_Keycode.SDLK_F2] = ImGuiKey.F2,
+        [SDL.SDL_Keycode.SDLK_0] = ImGuiKey.Key0,
         [SDL.SDL_Keycode.SDLK_a] = ImGuiKey.A,
         [SDL.SDL_Keycode.SDLK_c] = ImGuiKey.C,
         [SDL.SDL_Keycode.SDLK_o] = ImGuiKey.O,

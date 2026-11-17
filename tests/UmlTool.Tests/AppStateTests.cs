@@ -74,6 +74,54 @@ public class AppStateTests
     }
 
     [Fact]
+    public void NewName_IsUniqueWithinModel()
+    {
+        var state = new AppState();
+        Assert.Equal("Class1", state.NewName("Class"));
+
+        state.Model.Add(new UmlClass(ElementId.New()) { Name = "Class1" });
+        state.Model.Add(new UmlClass(ElementId.New()) { Name = "Class2" });
+
+        Assert.Equal("Class3", state.NewName("Class"));
+    }
+
+    [Fact]
+    public void OpenFromPath_ImportsXmiByExtension_AndRequestsFit()
+    {
+        var state = new AppState();
+
+        state.OpenFromPath(Sample("lab02_3.xmi"));
+
+        Assert.Null(state.LastError);
+        Assert.Equal("lab02_3", state.Model.Name);
+        Assert.True(state.NeedsFit);
+        Assert.NotNull(state.SelectTool);
+        Assert.NotNull(state.EdgeTool);
+    }
+
+    [Fact]
+    public void NewProject_ResetsViewportAndTool()
+    {
+        var state = new AppState();
+        state.ActiveTool = UmlTool.Rendering.CanvasToolKind.Generalization;
+        state.Viewport.ZoomAt(System.Numerics.Vector2.Zero, 2f);
+
+        state.NewProject();
+
+        Assert.Equal(UmlTool.Rendering.CanvasToolKind.Select, state.ActiveTool);
+        Assert.Equal(1f, state.Viewport.Zoom);
+        Assert.False(state.NeedsFit);
+    }
+
+    [Fact]
+    public void OpenMissingFile_FromPath_SetsError()
+    {
+        var state = new AppState();
+        state.OpenFromPath(Path.Combine(Path.GetTempPath(), "nincs-" + Guid.NewGuid().ToString("N") + ".umlproj"));
+        Assert.NotNull(state.LastError);
+    }
+
+    [Fact]
     public void FocusedElement_ClearsWhenSelectionChanges_ButBrowserClickSurvives()
     {
         var state = new AppState();
