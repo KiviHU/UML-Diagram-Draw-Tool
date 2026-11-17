@@ -3,7 +3,7 @@ using UmlTool.Core.Model;
 
 namespace UmlTool.Rendering;
 
-public enum HitKind { None, Handle, Edge, Node }
+public enum HitKind { None, Handle, Waypoint, SegmentMidpoint, Edge, Node }
 
 public enum ResizeHandle
 {
@@ -13,7 +13,8 @@ public enum ResizeHandle
     BottomLeft, Bottom, BottomRight,
 }
 
-public readonly record struct HitResult(HitKind Kind, ElementId? Id = null, ResizeHandle Handle = ResizeHandle.None)
+/// <param name="Index">Töréspontnál a töréspont sorszáma; szakaszfelezőnél a szakasz sorszáma (ide kerülne az új töréspont).</param>
+public readonly record struct HitResult(HitKind Kind, ElementId? Id = null, ResizeHandle Handle = ResizeHandle.None, int Index = -1)
 {
     public static readonly HitResult Nothing = new(HitKind.None);
 }
@@ -26,9 +27,11 @@ public static class HitTester
 {
     public const float HandleRadiusPixels = 6f;
     public const float EdgeTolerancePixels = 5f;
+    public const float WaypointRadiusPixels = 6f;
 
     public static HitResult Hit(Diagram diagram, Vector2 world, float worldPerPixel,
-        IReadOnlyCollection<ElementId>? selectedNodes = null, Func<DiagramNode, bool>? resizable = null)
+        IReadOnlyCollection<ElementId>? selectedNodes = null, Func<DiagramNode, bool>? resizable = null,
+        IReadOnlyCollection<ElementId>? selectedEdges = null)
     {
         // Fogópont csak akkor van, ha pontosan egy csomópont van kijelölve.
         if (selectedNodes is { Count: 1 })
@@ -40,6 +43,12 @@ public static class HitTester
                 if (handle != ResizeHandle.None) return new HitResult(HitKind.Handle, selected.ElementId, handle);
             }
         }
+
+        // Töréspontok és szakaszfelezők: csak pontosan egy kijelölt él esetén kezelhetők.
+        if (selectedEdges is { Count: 1 }
+            && diagram.Edges.FirstOrDefault(e => e.ElementId == selectedEdges.First()) is { } selectedEdge
+            && WaypointHit(diagram, selectedEdge, world, WaypointRadiusPixels * worldPerPixel) is { } waypointHit)
+            return waypointHit;
 
         var edgeTolerance = EdgeTolerancePixels * worldPerPixel;
         DiagramEdge? bestEdge = null;
@@ -59,6 +68,23 @@ public static class HitTester
             if (Contains(node, world)) return new HitResult(HitKind.Node, node.ElementId);
 
         return HitResult.Nothing;
+    }
+
+    /// <summary>A kijelölt él töréspontja vagy szakaszfelezője a pont közelében; a töréspont előnyt élvez.</summary>
+    private static HitResult? WaypointHit(Diagram diagram, DiagramEdge edge, Vector2 world, float radius)
+    {
+        var route = EdgeGeometry.Route(edge, diagram);
+        for (var i = 0; i < edge.Waypoints.Count; i++)
+            if (Vector2.Distance(world, edge.Waypoints[i]) <= radius)
+                return new HitResult(HitKind.Waypoint, edge.ElementId, Index: i);
+
+        for (var segment = 0; segment + 1 < route.Count; segment++)
+        {
+            var middle = (route[segment] + route[segment + 1]) / 2f;
+            if (Vector2.Distance(world, middle) <= radius)
+                return new HitResult(HitKind.SegmentMidpoint, edge.ElementId, Index: segment);
+        }
+        return null;
     }
 
     /// <summary>A téglalappal metsző csomópontok (keretes kijelöléshez).</summary>

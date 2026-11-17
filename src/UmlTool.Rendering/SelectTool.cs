@@ -4,7 +4,7 @@ using UmlTool.Core.Model;
 
 namespace UmlTool.Rendering;
 
-public enum SelectState { Idle, Pressed, DragNodes, Resize, RubberBand }
+public enum SelectState { Idle, Pressed, DragNodes, Resize, RubberBand, DragWaypoint }
 
 /// <summary>
 /// A Select eszköz állapotgépe: kijelölés, húzás, átméretezés és keretes kijelölés. Nem függ a grafikától:
@@ -30,6 +30,10 @@ public sealed class SelectTool
     private Vector2 _delta;
     private Vector2 _previewPosition, _previewSize;
     private Vector2 _rubberCurrent;
+    private DiagramEdge? _wpEdge;
+    private List<Vector2>? _wpPoints;
+    private int _wpIndex = -1;
+    private bool _wpInserted;
 
     /// <summary>Csomópontonkénti méretkorlát és átméretezhetőség (a jelölésrajzolótól); alapértelmezés: <see cref="MinNodeSize"/>, átméretezhető.</summary>
     public Func<DiagramNode, NodeSizing>? Sizing { get; set; }
@@ -55,6 +59,12 @@ public sealed class SelectTool
         ? (Vector2.Min(_pressWorld, _rubberCurrent), Vector2.Max(_pressWorld, _rubberCurrent))
         : null;
 
+    /// <summary>
+    /// Az él töréspontjai húzás közben (előnézet); null, ha az élt nem húzzuk. A modell csak felengedéskor változik.
+    /// </summary>
+    public IReadOnlyList<Vector2>? PreviewWaypoints(DiagramEdge edge) =>
+        State == SelectState.DragWaypoint && ReferenceEquals(edge, _wpEdge) ? _wpPoints : null;
+
     /// <summary>A csomópont megjelenítendő helye és mérete húzás közben; ha nem érinti a húzás, a modell értékei.</summary>
     public (Vector2 Position, Vector2 Size) PreviewOf(DiagramNode node)
     {
@@ -75,7 +85,7 @@ public sealed class SelectTool
         _pressWorld = world;
         _additive = additive;
         _delta = Vector2.Zero;
-        _pressHit = HitTester.Hit(_diagram, world, 1f / _viewport.Scale, _selection.Nodes, ResizableOf);
+        _pressHit = HitTester.Hit(_diagram, world, 1f / _viewport.Scale, _selection.Nodes, ResizableOf, _selection.Edges);
         State = SelectState.Pressed;
 
         switch (_pressHit.Kind)
@@ -102,7 +112,39 @@ public sealed class SelectTool
                 if (additive) _selection.ToggleEdge(_pressHit.Id!.Value);
                 else _selection.SelectEdge(_pressHit.Id!.Value);
                 break;
+
+            case HitKind.Waypoint or HitKind.SegmentMidpoint:
+                BeginWaypointDrag();
+                break;
         }
+    }
+
+    /// <summary>A törésponthúzás előkészítése: a szakaszfelezőből új töréspont lesz (a modell még nem változik).</summary>
+    private void BeginWaypointDrag()
+    {
+        _wpEdge = _diagram.Edges.First(e => e.ElementId == _pressHit.Id);
+        _wpPoints = _wpEdge.Waypoints.ToList();
+        _wpIndex = _pressHit.Index;
+        _wpInserted = _pressHit.Kind == HitKind.SegmentMidpoint;
+        if (_wpInserted)
+        {
+            var route = EdgeGeometry.Route(_wpEdge, _diagram);
+            _wpPoints.Insert(_wpIndex, (route[_wpIndex] + route[_wpIndex + 1]) / 2f);
+        }
+    }
+
+    /// <summary>
+    /// Dupla kattintás egy töréspontra: törli azt. Null, ha a pont közelében nincs a kijelölt élnek töréspontja.
+    /// </summary>
+    public ICommand? RemoveWaypointAt(Vector2 world)
+    {
+        var hit = HitTester.Hit(_diagram, world, 1f / _viewport.Scale, _selection.Nodes, ResizableOf, _selection.Edges);
+        if (hit.Kind != HitKind.Waypoint) return null;
+
+        var edge = _diagram.Edges.First(e => e.ElementId == hit.Id);
+        var points = edge.Waypoints.ToList();
+        points.RemoveAt(hit.Index);
+        return new SetWaypointsCommand(edge, points, "Töréspont törlése");
     }
 
     public void MouseMove(Vector2 world)
@@ -117,8 +159,9 @@ public sealed class SelectTool
             {
                 HitKind.Handle => SelectState.Resize,
                 HitKind.Node when _selection.IsNodeSelected(_pressHit.Id!.Value) => SelectState.DragNodes,
+                HitKind.Waypoint or HitKind.SegmentMidpoint => SelectState.DragWaypoint,
                 HitKind.None => SelectState.RubberBand,
-                _ => SelectState.Idle, // élt nem húzunk (a töréspontok a 3. napon jönnek)
+                _ => SelectState.Idle, // magát az élt nem húzzuk, csak a töréspontjait
             };
             if (State == SelectState.Idle) return;
         }
@@ -135,6 +178,9 @@ public sealed class SelectTool
                 break;
             case SelectState.RubberBand:
                 _rubberCurrent = world;
+                break;
+            case SelectState.DragWaypoint:
+                _wpPoints![_wpIndex] = Viewport.SnapToGrid(world);
                 break;
         }
     }
@@ -177,6 +223,12 @@ public sealed class SelectTool
             case SelectState.RubberBand:
                 var hits = HitTester.NodesInRect(_diagram, _pressWorld, _rubberCurrent).Select(n => n.ElementId);
                 _selection.SelectNodes(hits, _additive);
+                break;
+
+            case SelectState.DragWaypoint:
+                // Szakaszfelezőből húzott új pont akkor is új töréspont, ha éppen a helyén engedtük el; a változatlan nem parancs.
+                if (_wpInserted || !_wpPoints!.SequenceEqual(_wpEdge!.Waypoints))
+                    _stack.Execute(new SetWaypointsCommand(_wpEdge!, _wpPoints!, _wpInserted ? "Töréspont felvétele" : "Töréspont mozgatása"));
                 break;
         }
 
@@ -228,6 +280,10 @@ public sealed class SelectTool
     private void Reset()
     {
         State = SelectState.Idle;
+        _wpEdge = null;
+        _wpPoints = null;
+        _wpIndex = -1;
+        _wpInserted = false;
         _resizing = null;
         _delta = Vector2.Zero;
         _handle = ResizeHandle.None;

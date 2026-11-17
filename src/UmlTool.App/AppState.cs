@@ -1,4 +1,6 @@
 using UmlTool.Core.Commands;
+using UmlTool.Core.Validation;
+using CoreClipboard = UmlTool.Core.Commands.Clipboard;
 using UmlTool.Core.Model;
 using UmlTool.Interop.Xmi;
 using UmlTool.Layout;
@@ -47,6 +49,69 @@ public sealed class AppState
     public EdgeTool? EdgeTool { get; private set; }
 
     public CanvasToolKind ActiveTool { get; set; } = CanvasToolKind.Select;
+
+    /// <summary>A modell validációs hibái; a modell minden változása (parancs, megnyitás) után frissül.</summary>
+    public IReadOnlyList<ValidationIssue> Issues { get; private set; } = Array.Empty<ValidationIssue>();
+
+    public void RefreshIssues() => Issues = ModelValidator.Validate(Model);
+
+    // ---- vágólap ----
+
+    /// <summary>A másolt elemek (osztálydiagram-elemek); a beillesztés ebből készít új példányokat.</summary>
+    public ClipboardSnapshot? Clipboard { get; private set; }
+
+    private int _pasteCount;
+
+    public bool CanPaste => Clipboard is not null && ActiveDiagram is { Kind: DiagramKind.Class };
+
+    /// <summary>A kijelölt csomópontok másolása. Hamis, ha nincs másolható elem (például állapotgépen vagy üres kijelölésnél).</summary>
+    public bool CopySelection()
+    {
+        if (ActiveDiagram is null || CoreClipboard.Copy(Model, ActiveDiagram, Selection.Nodes) is not { } snapshot) return false;
+        Clipboard = snapshot;
+        _pasteCount = 0;
+        return true;
+    }
+
+    /// <summary>Kivágás: másolás, majd törlés a modellből egyetlen visszavonási lépésben.</summary>
+    public bool CutSelection()
+    {
+        if (!CopySelection() || SelectTool?.DeleteSelected(Model, fromModel: true) is not { } delete) return false;
+        Stack.Execute(delete);
+        Selection.Prune(ActiveDiagram!);
+        return true;
+    }
+
+    /// <summary>Beillesztés: minden beillesztés kicsit odébb kerül, hogy a példányok ne takarják egymást. Az új elemek kijelölődnek.</summary>
+    public bool Paste()
+    {
+        if (!CanPaste || Clipboard is null || ActiveDiagram is null) return false;
+
+        var offset = new System.Numerics.Vector2(24, 24) * ++_pasteCount;
+        var result = CoreClipboard.Paste(Model, ActiveDiagram, Clipboard, offset, CopyName);
+        Stack.Execute(result.Command);
+        Selection.SelectNodes(result.NewNodeIds, additive: false);
+        return true;
+    }
+
+    /// <summary>A másolat egyedi neve: "Név_copy", ütközésnél "Név_copy2", …</summary>
+    public string? CopyName(string? name)
+    {
+        var baseName = (name ?? "") + "_copy";
+        var candidate = baseName;
+        for (var n = 2; Model.Elements.Any(e => e.Name == candidate); n++) candidate = baseName + n;
+        return candidate;
+    }
+
+    // ---- mentés ----
+
+    /// <summary>Mentés a megnyitott fájlba (Ctrl+S). Hamis, ha még nincs fájl: ilyenkor a hívó a "Mentés másként" párbeszédet nyitja.</summary>
+    public bool SaveToCurrentFile()
+    {
+        if (FilePath is not { } path) return false;
+        Save(path);
+        return true;
+    }
 
     /// <summary>Import után igaz: a vászon az első rajzoláskor a tartalomhoz méretezi a dobozokat és kitölti vele a nézetet.</summary>
     public bool NeedsFit { get; set; }
@@ -187,11 +252,13 @@ public sealed class AppState
         FilePath = path;
         Stack = new CommandStack();
         // Visszavonás után a megnyitott diagram eltűnhet (például egy új diagram létrehozásának visszavonása).
+        Stack.ModelChanged += RefreshIssues;
         Stack.ModelChanged += () =>
         {
             if (ActiveDiagram is not null && !Model.Diagrams.Contains(ActiveDiagram)) ActivateDiagram(Model.Diagrams.FirstOrDefault());
         };
         ActivateDiagram(diagram); // az ImGui koordinátái logikai pontok, a HiDPI-t a backend kezeli (DpiScale = 1)
+        RefreshIssues();
     }
 
     private void Run(Action action)
