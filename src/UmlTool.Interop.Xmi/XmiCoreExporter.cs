@@ -1,0 +1,415 @@
+using System.Text;
+using System.Text.RegularExpressions;
+using System.Xml;
+using System.Xml.Linq;
+using UmlTool.Core.Model;
+
+namespace UmlTool.Interop.Xmi;
+
+/// <summary>
+/// A Core modell kiírása XMI-be, ugyanabban a nyelvjárásban, amelyet az importer olvas (Eclipse UML2 3.0.0, XMI 2.1,
+/// a Modelio "Objing" exportálója): így a fájl visszaolvasható a Modelióba. Az eredeti xmi:id-k megmaradnak;
+/// amiknek a Core nem tárol azonosítót (paraméterek, asszociációs végek, felsorolás-literálok), azok származtatott,
+/// de a modellből mindig ugyanúgy képzett azonosítót kapnak.
+/// Az osztálydiagram elemeit írja ki: csomag, osztály, interfész, felsorolás, asszociáció, általánosítás, függőség.
+/// </summary>
+public static class XmiCoreExporter
+{
+    private static readonly XNamespace Xmi = "http://schema.omg.org/spec/XMI/2.1";
+    private static readonly XNamespace Uml = "http://www.eclipse.org/uml2/3.0.0/UML";
+
+    private const string UmlPrimitivesLibrary = "pathmap://UML_LIBRARIES/UMLPrimitiveTypes.library.uml#";
+    private const string EcorePrimitivesLibrary = "pathmap://UML_LIBRARIES/EcorePrimitiveTypes.library.uml#";
+
+    private static readonly HashSet<string> UmlPrimitives = new(StringComparer.Ordinal)
+    {
+        "Integer", "String", "Boolean", "UnlimitedNatural", "Real",
+    };
+
+    private static readonly HashSet<string> EcorePrimitives = new(StringComparer.Ordinal)
+    {
+        "EBigDecimal", "EBigInteger", "EBoolean", "EBooleanObject", "EByte", "EByteArray", "EByteObject", "EChar",
+        "ECharacterObject", "EDate", "EDouble", "EDoubleObject", "EFloat", "EFloatObject", "EInt", "EIntegerObject",
+        "ELong", "ELongObject", "EShort", "EShortObject", "EString",
+    };
+
+    private static readonly Regex MultiplicityPattern =
+        new(@"^(?<lower>\d+|\*)(\.\.(?<upper>\d+|\*))?$", RegexOptions.Compiled | RegexOptions.CultureInvariant);
+
+    public static XDocument Export(UmlModel model)
+    {
+        ArgumentNullException.ThrowIfNull(model);
+        return new Writer(model).Build();
+    }
+
+    /// <summary>Atomi mentés: ideiglenes fájlba ír, majd átnevezi, így megszakadt írás nem csonkítja a meglévő fájlt.</summary>
+    public static void Save(UmlModel model, string path)
+    {
+        var document = Export(model);
+        var temp = path + ".tmp";
+
+        var settings = new XmlWriterSettings
+        {
+            Indent = true,
+            IndentChars = "  ",
+            Encoding = new UTF8Encoding(false),
+            OmitXmlDeclaration = false,
+        };
+        using (var writer = XmlWriter.Create(temp, settings))
+            document.Save(writer);
+
+        File.Move(temp, path, overwrite: true);
+    }
+
+    public static string ToXml(UmlModel model)
+    {
+        var builder = new StringBuilder();
+        var settings = new XmlWriterSettings { Indent = true, IndentChars = "  ", Encoding = new UTF8Encoding(false) };
+        using (var writer = XmlWriter.Create(builder, settings))
+            Export(model).Save(writer);
+        return builder.ToString();
+    }
+
+    private sealed class Writer
+    {
+        private readonly UmlModel _model;
+        private readonly HashSet<string> _usedIds = new(StringComparer.Ordinal);
+        private readonly Dictionary<ElementId, XElement> _classifierElements = new();
+        private readonly Dictionary<string, XElement> _containers = new();
+        private readonly Dictionary<string, ElementId> _localTypes = new(StringComparer.Ordinal);
+        private readonly List<XElement> _localTypeElements = new();
+
+        public Writer(UmlModel model)
+        {
+            _model = model;
+            _usedIds.Add(model.Id.Value);
+            foreach (var element in model.Elements)
+            {
+                _usedIds.Add(element.Id.Value);
+                if (element is UmlClassifier classifier)
+                {
+                    foreach (var property in classifier.Properties) _usedIds.Add(property.Id.Value);
+                    foreach (var operation in classifier.Operations) _usedIds.Add(operation.Id.Value);
+                }
+            }
+        }
+
+        public XDocument Build()
+        {
+            var root = new XElement(Uml + "Model",
+                new XAttribute(XNamespace.Xmlns + "xmi", Xmi),
+                new XAttribute(XNamespace.Xmlns + "uml", Uml),
+                new XAttribute(Xmi + "version", "2.1"),
+                new XAttribute(Xmi + "id", _model.Id.Value));
+            if (_model.Name is not null) root.SetAttributeValue("name", _model.Name);
+
+            root.Add(ExporterAnnotation());
+            _containers[""] = root;
+
+            // 1. menet: a tartalmazók és típusok (a kapcsolatok az ő elemeikre hivatkoznak).
+            var children = _model.Elements.ToLookup(e => e.OwnerId?.Value ?? "");
+            EmitContainers("", children);
+
+            // 2. menet: a kapcsolatok, a tulajdonos elem már létezik.
+            foreach (var relationship in _model.Elements.OfType<UmlRelationship>())
+                EmitRelationship(relationship);
+
+            foreach (var type in _localTypeElements) root.Add(type);
+            return new XDocument(new XDeclaration("1.0", "UTF-8", null), root);
+        }
+
+        // ---- fejléc ----
+
+        private XElement ExporterAnnotation()
+        {
+            // Az Objing exportáló jelölése; a Modelio ugyanezt a szerkezetet írja.
+            return new XElement("eAnnotations",
+                new XAttribute(Xmi + "id", Derive(_model.Id, "annotation")),
+                new XAttribute("source", "Objing"),
+                new XElement("contents",
+                    new XAttribute(Xmi + "type", "uml:Property"),
+                    new XAttribute(Xmi + "id", Derive(_model.Id, "exporter")),
+                    new XAttribute("name", "exporterVersion"),
+                    new XElement("defaultValue",
+                        new XAttribute(Xmi + "type", "uml:LiteralString"),
+                        new XAttribute(Xmi + "id", Derive(_model.Id, "exporter_value")),
+                        new XAttribute("value", "3.0.0"))));
+        }
+
+        // ---- elemek ----
+
+        private void EmitContainers(string ownerKey, ILookup<string, UmlElement> children)
+        {
+            var parent = _containers[ownerKey];
+            foreach (var element in children[ownerKey])
+            {
+                switch (element)
+                {
+                    case UmlPackage package:
+                        var packageElement = NewPackaged("uml:Package", package);
+                        parent.Add(packageElement);
+                        _containers[package.Id.Value] = packageElement;
+                        EmitContainers(package.Id.Value, children);
+                        break;
+
+                    case UmlClassifier classifier:
+                        var classifierElement = NewPackaged(classifier is UmlInterface ? "uml:Interface" : "uml:Class", classifier);
+                        if (classifier.IsAbstract) classifierElement.SetAttributeValue("isAbstract", "true");
+                        foreach (var property in classifier.Properties) classifierElement.Add(WriteProperty(property));
+                        foreach (var operation in classifier.Operations) classifierElement.Add(WriteOperation(operation));
+                        parent.Add(classifierElement);
+                        _classifierElements[classifier.Id] = classifierElement;
+                        break;
+
+                    case UmlEnumeration enumeration:
+                        var enumerationElement = NewPackaged("uml:Enumeration", enumeration);
+                        var index = 0;
+                        foreach (var literal in enumeration.Literals)
+                            enumerationElement.Add(new XElement("ownedLiteral",
+                                new XAttribute(Xmi + "id", Derive(enumeration.Id, "literal" + index++)),
+                                new XAttribute("name", literal)));
+                        parent.Add(enumerationElement);
+                        break;
+                }
+            }
+        }
+
+        private static XElement NewPackaged(string xmiType, UmlElement element)
+        {
+            var result = new XElement("packagedElement",
+                new XAttribute(Xmi + "type", xmiType),
+                new XAttribute(Xmi + "id", element.Id.Value));
+            if (element.Name is not null) result.SetAttributeValue("name", element.Name);
+            return result;
+        }
+
+        // ---- tagok ----
+
+        private XElement WriteProperty(UmlProperty property)
+        {
+            var result = new XElement("ownedAttribute", new XAttribute(Xmi + "id", property.Id.Value));
+            if (property.Name is not null) result.SetAttributeValue("name", property.Name);
+            result.SetAttributeValue("visibility", Visibility(property.Visibility));
+            if (property.IsStatic) result.SetAttributeValue("isStatic", "true");
+
+            ApplyType(result, property.Type);
+            result.SetAttributeValue("isUnique", "false");
+            AddMultiplicity(result, property.Id, property.Multiplicity);
+            if (!string.IsNullOrEmpty(property.DefaultValue))
+                result.Add(new XElement("defaultValue",
+                    new XAttribute(Xmi + "type", "uml:LiteralString"),
+                    new XAttribute(Xmi + "id", Derive(property.Id, "default")),
+                    new XAttribute("value", property.DefaultValue)));
+            return result;
+        }
+
+        private XElement WriteOperation(UmlOperation operation)
+        {
+            var result = new XElement("ownedOperation", new XAttribute(Xmi + "id", operation.Id.Value));
+            if (operation.Name is not null) result.SetAttributeValue("name", operation.Name);
+            result.SetAttributeValue("visibility", Visibility(operation.Visibility));
+            if (operation.IsStatic) result.SetAttributeValue("isStatic", "true");
+            if (operation.IsAbstract) result.SetAttributeValue("isAbstract", "true");
+
+            var index = 0;
+            foreach (var parameter in operation.Parameters)
+            {
+                var p = new XElement("ownedParameter",
+                    new XAttribute(Xmi + "id", Derive(operation.Id, "param" + index++)),
+                    new XAttribute("name", parameter.Name));
+                ApplyType(p, parameter.Type);
+                p.SetAttributeValue("isUnique", "false");
+                result.Add(p);
+            }
+
+            if (operation.ReturnType is not null)
+            {
+                var r = new XElement("ownedParameter", new XAttribute(Xmi + "id", Derive(operation.Id, "return")));
+                ApplyType(r, operation.ReturnType);
+                r.SetAttributeValue("isUnique", "false");
+                r.SetAttributeValue("direction", "return");
+                result.Add(r);
+            }
+            return result;
+        }
+
+        // ---- kapcsolatok ----
+
+        private void EmitRelationship(UmlRelationship relationship)
+        {
+            var parent = _containers.GetValueOrDefault(relationship.OwnerId?.Value ?? "", _containers[""]);
+
+            switch (relationship)
+            {
+                case UmlGeneralization generalization:
+                    // Az általánosítás a leszármazott osztály gyereke.
+                    if (_classifierElements.TryGetValue(generalization.Specific, out var specific)
+                        && _model.Find(generalization.General) is not null)
+                    {
+                        specific.AddFirst(new XElement("generalization",
+                            new XAttribute(Xmi + "id", generalization.Id.Value),
+                            new XAttribute("general", generalization.General.Value)));
+                    }
+                    break;
+
+                case UmlDependency dependency:
+                    var dependencyElement = new XElement("packagedElement",
+                        new XAttribute(Xmi + "type", "uml:Dependency"),
+                        new XAttribute(Xmi + "id", dependency.Id.Value),
+                        new XAttribute("name", dependency.Name ?? ""),
+                        new XAttribute("supplier", dependency.Supplier.Value),
+                        new XAttribute("client", dependency.Client.Value));
+                    parent.Add(dependencyElement);
+                    if (_classifierElements.TryGetValue(dependency.Client, out var client))
+                    {
+                        var existing = (string?)client.Attribute("clientDependency");
+                        client.SetAttributeValue("clientDependency", existing is null ? dependency.Id.Value : existing + " " + dependency.Id.Value);
+                    }
+                    break;
+
+                case UmlAssociation association:
+                    EmitAssociation(association, parent);
+                    break;
+            }
+        }
+
+        /// <summary>
+        /// Az asszociáció két vége az Objing módján: az End1 típusú vég attribútumként az End2 osztályban él (navigálható),
+        /// az End2 típusú vég az asszociáció saját ownedEnd-je. Az aggregáció az End2 típusú véget jelöli, mert a rombusz
+        /// az ellenkező, End1 oldalon áll.
+        /// </summary>
+        private void EmitAssociation(UmlAssociation association, XElement parent)
+        {
+            var first = Derive(association.Id, "end1");
+            var second = Derive(association.Id, "end2");
+
+            var element = new XElement("packagedElement",
+                new XAttribute(Xmi + "type", "uml:Association"),
+                new XAttribute(Xmi + "id", association.Id.Value));
+            if (association.Name is not null) element.SetAttributeValue("name", association.Name);
+            element.SetAttributeValue("memberEnd", first.Value + " " + second.Value);
+
+            var endOne = NewEnd("ownedAttribute", first, association.Role1, association.End1, association, AggregationKind.None);
+            AddMultiplicity(endOne, first, association.Multiplicity1);
+
+            var endTwo = NewEnd("ownedEnd", second, association.Role2, association.End2, association, association.Aggregation);
+            AddMultiplicity(endTwo, second, association.Multiplicity2);
+
+            if (_classifierElements.TryGetValue(association.End2, out var owner)) owner.Add(endOne);
+            else element.Add(endOne); // az End2 nem osztály: mindkét vég az asszociációé (nem navigálható)
+            element.Add(endTwo);
+            parent.Add(element);
+        }
+
+        private static XElement NewEnd(string name, ElementId id, string? role, ElementId type, UmlAssociation association,
+            AggregationKind aggregation)
+        {
+            var result = new XElement(name, new XAttribute(Xmi + "id", id.Value));
+            if (!string.IsNullOrEmpty(role)) result.SetAttributeValue("name", role);
+            result.SetAttributeValue("visibility", "public");
+            result.SetAttributeValue("type", type.Value);
+            result.SetAttributeValue("isUnique", "false");
+            if (aggregation != AggregationKind.None)
+                result.SetAttributeValue("aggregation", aggregation == AggregationKind.Composite ? "composite" : "shared");
+            result.SetAttributeValue("association", association.Id.Value);
+            return result;
+        }
+
+        // ---- típusok és multiplicitás ----
+
+        /// <summary>
+        /// A típusnév feloldása: modellbeli elem esetén azonosító-hivatkozás, ismert UML/Ecore primitívnél a könyvtári
+        /// href, minden más névhez helyi PrimitiveType jön létre (így a hivatkozás sosem lóg a levegőben).
+        /// </summary>
+        private void ApplyType(XElement target, string? typeName)
+        {
+            if (string.IsNullOrEmpty(typeName)) return;
+
+            var modelType = _model.Elements.FirstOrDefault(e =>
+                e.Name == typeName && e is UmlClassifier or UmlEnumeration);
+            if (modelType is not null)
+            {
+                target.SetAttributeValue("type", modelType.Id.Value);
+                return;
+            }
+
+            string? href = UmlPrimitives.Contains(typeName) ? UmlPrimitivesLibrary + typeName
+                         : EcorePrimitives.Contains(typeName) ? EcorePrimitivesLibrary + typeName
+                         : null;
+            if (href is not null)
+            {
+                target.Add(new XElement("type",
+                    new XAttribute(Xmi + "type", "uml:PrimitiveType"),
+                    new XAttribute("href", href)));
+                return;
+            }
+
+            target.SetAttributeValue("type", LocalType(typeName).Value);
+        }
+
+        private ElementId LocalType(string name)
+        {
+            if (_localTypes.TryGetValue(name, out var existing)) return existing;
+
+            var id = Derive(_model.Id, "type_" + Regex.Replace(name, "[^A-Za-z0-9_]", "_"));
+            _localTypes[name] = id;
+            _localTypeElements.Add(new XElement("packagedElement",
+                new XAttribute(Xmi + "type", "uml:PrimitiveType"),
+                new XAttribute(Xmi + "id", id.Value),
+                new XAttribute("name", name)));
+            return id;
+        }
+
+        /// <summary>
+        /// "0..*", "1", "2..5" vagy "*" alsó és felső határrá. Az alsó határt mindig kiírjuk (az üres lowerValue
+        /// visszaolvasáskor nem különböztethető meg a hiányzótól); a "*" jelentése 0..*.
+        /// </summary>
+        private void AddMultiplicity(XElement target, ElementId owner, string? multiplicity)
+        {
+            if (string.IsNullOrWhiteSpace(multiplicity)) return;
+            var match = MultiplicityPattern.Match(multiplicity.Trim());
+            if (!match.Success) return; // érvénytelen szöveget nem írunk ki: az import sem tudná értelmezni
+
+            string lower, upper;
+            if (match.Groups["upper"].Success)
+            {
+                lower = match.Groups["lower"].Value;
+                upper = match.Groups["upper"].Value;
+            }
+            else if (match.Groups["lower"].Value == "*")
+            {
+                lower = "0";
+                upper = "*";
+            }
+            else
+            {
+                lower = upper = match.Groups["lower"].Value;
+            }
+
+            target.Add(new XElement("upperValue",
+                new XAttribute(Xmi + "type", "uml:LiteralUnlimitedNatural"),
+                new XAttribute(Xmi + "id", Derive(owner, "upper")),
+                new XAttribute("value", upper)));
+            target.Add(new XElement("lowerValue",
+                new XAttribute(Xmi + "type", "uml:LiteralInteger"),
+                new XAttribute(Xmi + "id", Derive(owner, "lower")),
+                new XAttribute("value", lower)));
+        }
+
+        private static string Visibility(UmlTool.Core.Model.Visibility visibility) => visibility switch
+        {
+            UmlTool.Core.Model.Visibility.Private => "private",
+            UmlTool.Core.Model.Visibility.Protected => "protected",
+            UmlTool.Core.Model.Visibility.Package => "package",
+            _ => "public",
+        };
+
+        /// <summary>Származtatott azonosító: a tulajdonos azonosítójából és egy utótagból, ütközés esetén sorszámmal.</summary>
+        private ElementId Derive(ElementId owner, string suffix)
+        {
+            var candidate = owner.Value + "_" + suffix;
+            for (var n = 2; !_usedIds.Add(candidate); n++) candidate = owner.Value + "_" + suffix + n;
+            return new ElementId(candidate);
+        }
+    }
+}

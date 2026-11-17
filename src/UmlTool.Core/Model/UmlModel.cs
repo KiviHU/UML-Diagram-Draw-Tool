@@ -9,6 +9,7 @@ public abstract class UmlElement
 
     public ElementId Id { get; }
     public string? Name { get; set; }
+
     public ElementId? OwnerId { get; set; }
 }
 
@@ -18,6 +19,8 @@ public sealed class UmlModel
     private readonly Dictionary<ElementId, UmlElement> _elements = new();
 
     public string? Name { get; set; }
+    /// <summary>A modell azonosítója; XMI importnál az eredeti xmi:id, hogy az export változatlanul visszaírhassa.</summary>
+    public ElementId Id { get; set; } = ElementId.New();
     public IReadOnlyCollection<UmlElement> Elements => _elements.Values;
     public List<Diagram> Diagrams { get; } = new();
 

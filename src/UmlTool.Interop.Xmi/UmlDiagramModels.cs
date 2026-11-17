@@ -109,6 +109,7 @@ namespace EclipseUML2Integration
         public List<UmlProperty> Attributes { get; } = new List<UmlProperty>();
         public List<UmlOperation> Operations { get; } = new List<UmlOperation>();
         public List<UmlGeneralization> Generalizations { get; } = new List<UmlGeneralization>();
+        public bool IsAbstract { get; set; }
     }
 
     public sealed class UmlEnumeration : UmlElement
@@ -138,12 +139,16 @@ namespace EclipseUML2Integration
         public string? AssociationId { get; set; }
         public string? Direction { get; set; }
         public bool? IsUnique { get; set; }
+        public bool IsStatic { get; set; }
+        public string? DefaultValue { get; set; }
     }
 
     public sealed class UmlOperation : UmlElement
     {
         public string? Visibility { get; set; }
         public List<UmlProperty> Parameters { get; } = new List<UmlProperty>();
+        public bool IsStatic { get; set; }
+        public bool IsAbstract { get; set; }
     }
 
     public sealed class UmlGeneralization : UmlElement

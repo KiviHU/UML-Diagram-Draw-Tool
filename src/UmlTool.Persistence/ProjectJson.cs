@@ -10,6 +10,7 @@ internal sealed class ProjectDto
 {
     public int FormatVersion { get; set; }
     public string? Name { get; set; }
+    public string? ModelId { get; set; }
     public List<ElementDto> Elements { get; set; } = new();
     public List<DiagramDto> Diagrams { get; set; } = new();
 }
