@@ -1,0 +1,16 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "UmlTool (Debug)",
+      "type": "coreclr",
+      "request": "launch",
+      "preLaunchTask": "build",
+      "program": "${workspaceFolder}/src/UmlTool.App/bin/Debug/net10.0/UmlTool.dll",
+      "args": [],
+      "cwd": "${workspaceFolder}/src/UmlTool.App/bin/Debug/net10.0",
+      "console": "internalConsole",
+      "stopAtEntry": false
+    }
+  ]
+}
