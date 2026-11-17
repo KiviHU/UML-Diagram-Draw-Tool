@@ -307,6 +307,9 @@ public sealed class MainUi
                 case UmlEnumeration enumeration:
                     List(Loc.T("props.literals"), enumeration.Literals);
                     break;
+                case UmlAssociation association:
+                    DrawAssociation(association);
+                    break;
                 case UmlRelationship relationship:
                     var ends = relationship.Ends.Select(id => _state.Model.Find(id)?.Name ?? "?").ToList();
                     Txt.Wrapped(Loc.T("props.relation", ends[0], ends[1]));
@@ -314,6 +317,89 @@ public sealed class MainUi
             }
         }
         ImGui.End();
+    }
+
+    // ---- asszociáció tulajdonságai ----
+
+    private string? _activeField;
+    private string _fieldBuffer = "";
+    private string? _fieldError;
+
+    /// <summary>Az asszociáció két vége: szerepnév, multiplicitás, navigálhatóság, valamint az aggregáció fajtája.</summary>
+    private void DrawAssociation(UmlAssociation association)
+    {
+        var first = _state.Model.Find(association.End1)?.Name ?? "?";
+        var second = _state.Model.Find(association.End2)?.Name ?? "?";
+        Txt.Wrapped(Loc.T("props.relation", first, second));
+        ImGui.Spacing();
+
+        DrawEnd(association, firstEnd: true, first);
+        ImGui.Spacing();
+        DrawEnd(association, firstEnd: false, second);
+        ImGui.Spacing();
+
+        // A rombusz az első (End1) vég oldalán áll.
+        Txt.Disabled(Loc.T("props.aggregation"));
+        var kinds = new[] { AggregationKind.None, AggregationKind.Shared, AggregationKind.Composite };
+        var names = new[] { Loc.T("props.aggregation.none"), Loc.T("props.aggregation.shared"), Loc.T("props.aggregation.composite") };
+        var current = Array.IndexOf(kinds, association.Aggregation);
+        ImGui.SetNextItemWidth(-1);
+        if (ImGui.BeginCombo("###aggregation", names[current]))
+        {
+            for (var i = 0; i < kinds.Length; i++)
+                if (ImGui.Selectable(names[i] + "###agg_" + i, i == current) && i != current)
+                    _state.Stack.Execute(ClassDiagramCommands.SetAggregation(association, kinds[i]));
+            ImGui.EndCombo();
+        }
+
+        if (_fieldError is not null) Txt.Wrapped(_fieldError);
+    }
+
+    private void DrawEnd(UmlAssociation association, bool firstEnd, string className)
+    {
+        var suffix = firstEnd ? "1" : "2";
+        Txt.Disabled(Loc.T("props.end", className));
+
+        TextField("role" + suffix + association.Id.Value, Loc.T("props.role"),
+            firstEnd ? association.Role1 : association.Role2,
+            value => _state.Stack.Execute(ClassDiagramCommands.SetRole(association, firstEnd, value)));
+
+        TextField("mult" + suffix + association.Id.Value, Loc.T("props.multiplicity"),
+            firstEnd ? association.Multiplicity1 : association.Multiplicity2,
+            value =>
+            {
+                if (!UmlSyntax.IsValidMultiplicity(value)) { _fieldError = Loc.T("syntax.InvalidMultiplicity"); return; }
+                _fieldError = null;
+                _state.Stack.Execute(ClassDiagramCommands.SetMultiplicity(association, firstEnd, string.IsNullOrWhiteSpace(value) ? null : value.Trim()));
+            });
+
+        var navigable = firstEnd ? association.Navigable1 : association.Navigable2;
+        if (ImGui.Checkbox(Loc.T("props.navigable") + "###nav" + suffix, ref navigable))
+            _state.Stack.Execute(ClassDiagramCommands.SetNavigable(association, firstEnd, navigable));
+    }
+
+    /// <summary>Szövegmező, amely a mező elhagyásakor (vagy Enterre) egyetlen visszavonható parancsot ad.</summary>
+    private void TextField(string key, string label, string? current, Action<string> commit)
+    {
+        var id = "###field_" + key;
+        var editing = _activeField == id;
+        var buffer = editing ? _fieldBuffer : current ?? "";
+
+        ImGui.SetNextItemWidth(-1);
+        ImGui.InputTextWithHint(id, label, ref buffer, 64);
+
+        if (ImGui.IsItemActivated()) _activeField = id;
+        if (ImGui.IsItemActive()) _fieldBuffer = buffer;
+
+        if (ImGui.IsItemDeactivatedAfterEdit())
+        {
+            if (buffer != (current ?? "")) commit(buffer);
+            _activeField = null;
+        }
+        else if (ImGui.IsItemDeactivated())
+        {
+            _activeField = null;
+        }
     }
 
     /// <summary>A név szerkesztése: a módosítás a mező elhagyásakor (vagy Enterre) egyetlen visszavonható parancs.</summary>

@@ -38,6 +38,10 @@ internal sealed class ElementDto
     public string? Multiplicity1 { get; set; }
     public string? Multiplicity2 { get; set; }
     public string? Aggregation { get; set; }
+
+    /// <summary>Csak akkor szerepel, ha hamis (a hiányzó érték igaz: a régi fájlok mindkét irányban navigálhatóak).</summary>
+    public bool? Navigable1 { get; set; }
+    public bool? Navigable2 { get; set; }
 }
 
 internal sealed class PropertyDto

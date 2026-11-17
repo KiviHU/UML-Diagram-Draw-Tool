@@ -32,6 +32,23 @@ public sealed record OperationSignature(
 /// </summary>
 public static class UmlSyntax
 {
+    private static readonly System.Text.RegularExpressions.Regex MultiplicityPattern =
+        new(@"^(\d+|\*)(\.\.(\d+|\*))?$", System.Text.RegularExpressions.RegexOptions.Compiled | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+
+    /// <summary>Érvényes multiplicitás-e ("1", "0..1", "1..*", "*"); az alsó határ nem lehet nagyobb a felsőnél. Az üres szöveg érvényes (nincs megadva).</summary>
+    public static bool IsValidMultiplicity(string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return true;
+        var match = MultiplicityPattern.Match(text.Trim());
+        if (!match.Success) return false;
+
+        var parts = text.Trim().Split("..");
+        if (parts.Length == 1) return true;
+        if (parts[0] == "*") return false; // "*..3" értelmetlen
+        if (parts[1] == "*") return true;
+        return long.TryParse(parts[0], out var lower) && long.TryParse(parts[1], out var upper) && lower <= upper;
+    }
+
     public static char VisibilityChar(Visibility v) => v switch
     {
         Visibility.Public => '+',
