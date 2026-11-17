@@ -89,6 +89,27 @@ public static class StateMachineGeometry
     }
 
     /// <summary>
+    /// A pontot tartalmazó legkisebb állapot-csomópont, amelybe elemet lehet ejteni: összetett állapot, vagy egyszerű állapot,
+    /// amely az ejtéstől összetetté válik (az alállapotgép-állapot nem, mert annak a tartalma a hivatkozott gép).
+    /// </summary>
+    public static DiagramNode? DropTargetAt(UmlModel model, Diagram diagram, Vector2 point, ISet<ElementId>? excluded = null)
+    {
+        DiagramNode? best = null;
+        var bestArea = float.PositiveInfinity;
+        foreach (var node in diagram.Nodes)
+        {
+            if (excluded?.Contains(node.ElementId) == true) continue;
+            if (model.Find(node.ElementId) is not UmlState state || state is UmlSubmachineState) continue;
+            if (point.X < node.Position.X || point.X > node.Position.X + node.Size.X
+                || point.Y < node.Position.Y + 8 || point.Y > node.Position.Y + node.Size.Y) continue;
+
+            var area = node.Size.X * node.Size.Y;
+            if (area < bestArea) { best = node; bestArea = area; }
+        }
+        return best;
+    }
+
+    /// <summary>
     /// Az összetett állapot azon régiója, amelybe a pont esik: a régiók egymás alatt, egyenlő sávokban állnak
     /// a fejléc alatt. A fejlécre vagy a sávok közé eső pont a legközelebbi régióhoz tartozik.
     /// </summary>
@@ -272,38 +293,88 @@ public static class StateMachineCommands
 
     // ---- mozgatás közbeni átsorolás ----
 
+    private const float DropPadding = 16f;
+
     /// <summary>
-    /// Mozgatás után az elemek új tartalmazója: ha egy csúcspont egy másik összetett állapotba (vagy onnan ki) került,
-    /// a csomópont szülője és a modellelem tulajdonosa is vált. Null, ha nincs változás. A <paramref name="moved"/> a
-    /// kijelölt gyökérelemek (a leszármazottak velük együtt mozognak), a <paramref name="delta"/> az eltolás.
+    /// Mozgatás után az elemek új tartalmazója. Ha egy csúcspont egy összetett állapotba (vagy onnan ki) került, a
+    /// csomópont szülője és a modellelem tulajdonosa is vált. Ha egy <i>egyszerű</i> állapotra ejtettük, az az ejtéstől
+    /// összetetté válik: kap egy régiót, akkorára nő, hogy az elejtett elem elférjen benne (a fejléc alatt), és az elem
+    /// bekerül. Null, ha nincs változás. A <paramref name="moved"/> a kijelölt gyökérelemek (a leszármazottak velük együtt
+    /// mozognak), a <paramref name="delta"/> az eltolás.
     /// </summary>
-    public static ICommand? ReparentOnMove(UmlModel model, Diagram diagram, IEnumerable<DiagramNode> moved, Vector2 delta)
+    public static ICommand? ReparentOnMove(UmlModel model, Diagram diagram, IEnumerable<DiagramNode> moved, Vector2 delta,
+        string regionName = "Region")
     {
         if (StateMachines.Of(model, diagram) is null) return null;
 
         var commands = new List<ICommand>();
         var nextZ = NextZOrder(diagram);
+        var converted = new Dictionary<ElementId, UmlRegion>();   // az ejtéstől összetetté váló állapot -> új régiója
+        var requiredSize = new Dictionary<ElementId, Vector2>();   // az ilyen állapotok eddig szükséges mérete
+        var resizes = new Dictionary<ElementId, ICommand>();
+
         foreach (var root in moved)
         {
             // A határon álló be- és kilépési pont a tulajdonos állapottal marad.
             if (model.Find(root.ElementId) is not UmlVertex vertex) continue;
             if (vertex is UmlPseudostate { IsConnectionPoint: true }) continue;
 
-            var excluded = new HashSet<ElementId>(StateMachineGeometry.Descendants(diagram, root.ElementId).Select(n => n.ElementId))
-            {
-                root.ElementId,
-            };
+            var family = StateMachineGeometry.Descendants(diagram, root.ElementId).ToList();
+            var excluded = new HashSet<ElementId>(family.Select(n => n.ElementId)) { root.ElementId };
             var center = root.Position + delta + root.Size / 2f;
-            var container = StateMachineGeometry.ContainerAt(model, diagram, center, excluded);
+            var target = StateMachineGeometry.DropTargetAt(model, diagram, center, excluded);
 
-            var newParent = container?.ElementId;
-            var newOwner = (container is null ? DefaultRegion(model, diagram) : StateMachineGeometry.RegionAt(model, container, center))?.Id;
+            ElementId? newOwner;
+            var becomesComposite = false;
+            if (target is null)
+            {
+                newOwner = DefaultRegion(model, diagram)?.Id;
+            }
+            else if (converted.TryGetValue(target.ElementId, out var region))
+            {
+                newOwner = region.Id;
+                becomesComposite = true;
+            }
+            else if (StateMachineGeometry.IsComposite(model, model.Find(target.ElementId)!))
+            {
+                newOwner = StateMachineGeometry.RegionAt(model, target, center)?.Id;
+            }
+            else
+            {
+                var state = (UmlState)model.Find(target.ElementId)!;
+                region = new UmlRegion(ElementId.New()) { Name = regionName, OwnerId = state.Id };
+                converted[target.ElementId] = region;
+                commands.Add(new AddElementCommand(model, region, "Régió felvétele"));
+                newOwner = region.Id;
+                becomesComposite = true;
+            }
+
+            var newParent = target?.ElementId;
             if (newOwner is null) continue;
             if (newParent == root.ParentNodeId && newOwner == vertex.OwnerId) continue;
 
+            if (becomesComposite && target is not null)
+            {
+                // Az elem a fejléc alá kerül, az állapot pedig akkorára nő, hogy elférjen benne.
+                var header = StateMachineGeometry.HeaderHeightOf((UmlState)model.Find(target.ElementId)!);
+                var wanted = root.Position + delta;
+                var inside = Vector2.Max(wanted, target.Position + new Vector2(DropPadding, header + DropPadding));
+                var needed = inside + root.Size + new Vector2(DropPadding) - target.Position;
+                requiredSize[target.ElementId] = Vector2.Max(
+                    requiredSize.GetValueOrDefault(target.ElementId, Vector2.Max(target.Size, StateMachineGeometry.CompositeSize)),
+                    needed);
+
+                // A Move parancs a kezdőállapotból számol, ezért az eltolás és a korrekció együtt adja a végső helyet.
+                if (inside != wanted)
+                    commands.Add(new MoveNodesCommand(family.Prepend(root), delta + (inside - wanted), "Áthelyezés"));
+                resizes[target.ElementId] = new ResizeNodeCommand(target, target.Position, requiredSize[target.ElementId]);
+            }
+
             commands.Add(new ReparentCommand(diagram, root, vertex, newParent, newOwner.Value, nextZ));
-            nextZ += 1 + StateMachineGeometry.Descendants(diagram, root.ElementId).Count();
+            nextZ += 1 + family.Count;
         }
+
+        commands.AddRange(resizes.Values);
         return commands.Count == 0 ? null : new CompositeCommand("Áthelyezés", commands);
     }
 

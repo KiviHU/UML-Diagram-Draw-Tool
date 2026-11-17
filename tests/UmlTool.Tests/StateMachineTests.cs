@@ -266,6 +266,109 @@ public class StateMachineModelTests
     }
 
     [Fact]
+    public void DroppingStateOnSimpleState_MakesItCompositeAndNestsTheDroppedState()
+    {
+        var (model, diagram) = NewMachine();
+        var target = Place(model, diagram, State("target"), new Vector2(0, 0));
+        var dropped = Place(model, diagram, State("dropped"), new Vector2(400, 0));
+        var targetNode = NodeOf(diagram, target);
+        var droppedNode = NodeOf(diagram, dropped);
+        var targetSize = targetNode.Size;
+        var delta = targetNode.Position + targetNode.Size / 2f - (droppedNode.Position + droppedNode.Size / 2f);
+        var stack = new CommandStack();
+
+        var move = new MoveNodesCommand(new[] { droppedNode }, delta);
+        var extra = StateMachineCommands.ReparentOnMove(model, diagram, new[] { droppedNode }, delta)!;
+        stack.Execute(new CompositeCommand("m", new ICommand[] { move, extra }));
+
+        Assert.True(StateMachineGeometry.IsComposite(model, target));
+        var region = StateMachines.RegionsOf(model, target.Id).Single();
+        Assert.Equal(region.Id, dropped.OwnerId);
+        Assert.Equal(target.Id, droppedNode.ParentNodeId);
+        Assert.True(droppedNode.ZOrder > targetNode.ZOrder);
+
+        // Az elejtett állapot a fejléc alatt, teljesen a megnagyobbodott állapoton belül áll.
+        Assert.True(targetNode.Size.X >= StateMachineGeometry.CompositeSize.X && targetNode.Size.Y >= StateMachineGeometry.CompositeSize.Y);
+        Assert.True(droppedNode.Position.Y >= targetNode.Position.Y + StateMachineGeometry.HeaderHeight);
+        Assert.True(droppedNode.Position.X >= targetNode.Position.X);
+        Assert.True(droppedNode.Position.X + droppedNode.Size.X <= targetNode.Position.X + targetNode.Size.X);
+        Assert.True(droppedNode.Position.Y + droppedNode.Size.Y <= targetNode.Position.Y + targetNode.Size.Y);
+
+        stack.Undo();
+        Assert.False(StateMachineGeometry.IsComposite(model, target));
+        Assert.Equal(targetSize, targetNode.Size);
+        Assert.Null(droppedNode.ParentNodeId);
+        Assert.Equal(new Vector2(400, 0), droppedNode.Position);
+    }
+
+    [Fact]
+    public void DroppingTwoStatesOnOneSimpleState_CreatesOnlyOneRegion()
+    {
+        var (model, diagram) = NewMachine();
+        var target = Place(model, diagram, State("target"), new Vector2(0, 0));
+        var a = Place(model, diagram, State("a"), new Vector2(400, 0));
+        var b = Place(model, diagram, State("b"), new Vector2(400, 200));
+        var targetNode = NodeOf(diagram, target);
+        var nodeA = NodeOf(diagram, a);
+        var nodeB = NodeOf(diagram, b);
+        var center = targetNode.Position + targetNode.Size / 2f;
+
+        // Mindkettőt ugyanazzal az eltolással mozgatjuk úgy, hogy a középpontjuk a célállapotba essen.
+        var delta = center - (nodeA.Position + nodeA.Size / 2f);
+        nodeB.Position = nodeA.Position + new Vector2(0, 2); // a két elem közel áll egymáshoz
+        var command = StateMachineCommands.ReparentOnMove(model, diagram, new[] { nodeA, nodeB }, delta)!;
+        new CompositeCommand("m", new ICommand[] { new MoveNodesCommand(new[] { nodeA, nodeB }, delta), command }).Execute();
+
+        Assert.Single(StateMachines.RegionsOf(model, target.Id));
+        Assert.Equal(target.Id, nodeA.ParentNodeId);
+        Assert.Equal(target.Id, nodeB.ParentNodeId);
+    }
+
+    [Fact]
+    public void DroppingOnSubmachineState_DoesNothing()
+    {
+        var (model, diagram) = NewMachine();
+        var sub = Place(model, diagram, new UmlSubmachineState(ElementId.New()) { Name = "sub" }, Vector2.Zero);
+        var other = Place(model, diagram, State("other"), new Vector2(400, 0));
+        var subNode = NodeOf(diagram, sub);
+        var otherNode = NodeOf(diagram, other);
+        var delta = subNode.Position + subNode.Size / 2f - (otherNode.Position + otherNode.Size / 2f);
+
+        Assert.Null(StateMachineCommands.ReparentOnMove(model, diagram, new[] { otherNode }, delta));
+    }
+
+    [Fact]
+    public void DraggingStateOntoAnother_ThroughTheSelectTool_MakesItComposite()
+    {
+        var app = new AppState();
+        app.NewDiagram(DiagramKind.StateMachine);
+        var diagram = app.ActiveDiagram!;
+        var target = new UmlState(ElementId.New()) { Name = "target" };
+        var dropped = new UmlState(ElementId.New()) { Name = "dropped" };
+        app.Stack.Execute(StateMachineCommands.Place(app.Model, diagram, target, new Vector2(0, 0))!);
+        app.Stack.Execute(StateMachineCommands.Place(app.Model, diagram, dropped, new Vector2(400, 0))!);
+        var targetNode = NodeOf(diagram, target);
+        var droppedNode = NodeOf(diagram, dropped);
+
+        var tool = app.SelectTool!;
+        var grab = droppedNode.Position + droppedNode.Size / 2f;
+        var drop = targetNode.Position + targetNode.Size / 2f;
+        tool.MouseDown(grab);
+        tool.MouseMove((grab + drop) / 2);
+        tool.MouseMove(drop);
+        tool.MouseUp(drop);
+
+        Assert.True(StateMachineGeometry.IsComposite(app.Model, target));
+        Assert.Equal(target.Id, droppedNode.ParentNodeId);
+
+        // Az egész ejtés egyetlen visszavonási lépés.
+        app.Stack.Undo();
+        Assert.False(StateMachineGeometry.IsComposite(app.Model, target));
+        Assert.Null(droppedNode.ParentNodeId);
+        Assert.Equal(new Vector2(400, 0), droppedNode.Position);
+    }
+
+    [Fact]
     public void ReparentOnMove_WithoutContainerChange_ReturnsNull()
     {
         var (model, diagram) = NewMachine();

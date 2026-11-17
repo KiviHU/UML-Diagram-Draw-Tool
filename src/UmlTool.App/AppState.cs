@@ -103,7 +103,8 @@ public sealed class AppState
             Sizing = node => notation.SizingOf(node, Model),
         };
         if (diagram.Kind == DiagramKind.StateMachine)
-            SelectTool.AfterMove = (roots, delta) => StateMachineCommands.ReparentOnMove(Model, diagram, roots, delta);
+            SelectTool.AfterMove = (roots, delta) => StateMachineCommands.ReparentOnMove(Model, diagram, roots, delta,
+                Localization.Loc.T("model.stateMachineRegion"));
         EdgeTool = new EdgeTool(diagram, Model, Stack, Selection, Viewport);
     }
 
