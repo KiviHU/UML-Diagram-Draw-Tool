@@ -13,6 +13,7 @@
   "menu.edit.redo": "Újra",
   "menu.edit.redoNamed": "Újra: {0}",
   "menu.view": "Nézet",
+  "menu.view.resetLayout": "Elrendezés visszaállítása",
   "menu.view.language": "Nyelv",
   "menu.diagram": "Diagram",
   "menu.help": "Súgó",
@@ -21,6 +22,8 @@
   "panel.model": "Modellböngésző",
   "panel.properties": "Tulajdonságok",
   "panel.canvas": "Vászon",
+
+  "diagram.defaultName": "Osztálydiagram",
 
   "model.empty": "Üres modell",
   "model.untitled": "(névtelen)",

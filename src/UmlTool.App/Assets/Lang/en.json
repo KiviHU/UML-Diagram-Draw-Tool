@@ -13,6 +13,7 @@
   "menu.edit.redo": "Redo",
   "menu.edit.redoNamed": "Redo: {0}",
   "menu.view": "View",
+  "menu.view.resetLayout": "Reset layout",
   "menu.view.language": "Language",
   "menu.diagram": "Diagram",
   "menu.help": "Help",
@@ -21,6 +22,8 @@
   "panel.model": "Model browser",
   "panel.properties": "Properties",
   "panel.canvas": "Canvas",
+
+  "diagram.defaultName": "Class diagram",
 
   "model.empty": "Empty model",
   "model.untitled": "(untitled)",

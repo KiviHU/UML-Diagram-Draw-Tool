@@ -38,7 +38,7 @@ public sealed class AppState
     public void NewProject()
     {
         var model = new UmlModel();
-        var diagram = new Diagram(ElementId.New(), "Class diagram", DiagramKind.Class);
+        var diagram = new Diagram(ElementId.New(), Localization.Loc.T("diagram.defaultName"), DiagramKind.Class);
         model.Diagrams.Add(diagram);
         Replace(model, diagram, null);
     }
