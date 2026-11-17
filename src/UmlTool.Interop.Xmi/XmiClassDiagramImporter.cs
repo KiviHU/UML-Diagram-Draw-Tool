@@ -151,7 +151,9 @@ namespace EclipseUML2Integration
                 Name = name,
                 Metaclass = "Association",
                 MemberEndIds = XmiDiagramXml.GetIdList(
-                    XmiDiagramXml.GetAttribute(element, "memberEnd"))
+                    XmiDiagramXml.GetAttribute(element, "memberEnd")),
+                NavigableOwnedEndIds = XmiDiagramXml.GetIdList(
+                    XmiDiagramXml.GetAttribute(element, "navigableOwnedEnd"))
             };
 
             foreach (var end in element.Elements()

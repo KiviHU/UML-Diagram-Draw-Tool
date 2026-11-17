@@ -36,7 +36,7 @@
   "props.attributes": "Attributes",
   "props.operations": "Operations",
   "props.literals": "Literals",
-  "props.relation": "Relation: {0} → {1}",
+  "props.relation": "Relation: {0} – {1}",
 
   "element.package": "Package",
   "element.class": "Class",
@@ -99,5 +99,15 @@
   "dialog.exportXmi.title": "Export XMI",
 
   "menu.diagram.autoLayout": "Auto layout",
-  "command.autoLayout": "Auto layout"
+  "command.autoLayout": "Auto layout",
+
+  "props.end": "End: {0}",
+  "props.role": "Role name",
+  "props.multiplicity": "Multiplicity, e.g. 0..*",
+  "props.navigable": "Navigable",
+  "props.aggregation": "Aggregation (diamond at the first end)",
+  "props.aggregation.none": "None",
+  "props.aggregation.shared": "Aggregation",
+  "props.aggregation.composite": "Composition",
+  "syntax.InvalidMultiplicity": "The multiplicity is not valid (e.g. 1, 0..1, 1..*)."
 }

@@ -274,8 +274,9 @@ public static class XmiCoreExporter
         }
 
         /// <summary>
-        /// Az asszociáció két vége az Objing módján: az End1 típusú vég attribútumként az End2 osztályban él (navigálható),
-        /// az End2 típusú vég az asszociáció saját ownedEnd-je. Az aggregáció az End2 típusú véget jelöli, mert a rombusz
+        /// Az asszociáció két vége az Objing módján. Az End1 típusú vég az első memberEnd, az End2 típusú a második.
+        /// Egy vég tulajdonosa mutatja a navigálhatóságot: a navigálható vég a másik végen álló osztály attribútuma,
+        /// a nem navigálható az asszociáció saját ownedEnd-je. Az aggregáció az End2 típusú véget jelöli, mert a rombusz
         /// az ellenkező, End1 oldalon áll.
         /// </summary>
         private void EmitAssociation(UmlAssociation association, XElement parent)
@@ -289,16 +290,27 @@ public static class XmiCoreExporter
             if (association.Name is not null) element.SetAttributeValue("name", association.Name);
             element.SetAttributeValue("memberEnd", first.Value + " " + second.Value);
 
-            var endOne = NewEnd("ownedAttribute", first, association.Role1, association.End1, association, AggregationKind.None);
+            // Az End1 típusú vég az End2 osztályban él (ha navigálható), az End2 típusú az End1 osztályban.
+            var endOne = NewEnd(association.Navigable1 && _classifierElements.ContainsKey(association.End2) ? "ownedAttribute" : "ownedEnd",
+                first, association.Role1, association.End1, association, AggregationKind.None);
             AddMultiplicity(endOne, first, association.Multiplicity1);
 
-            var endTwo = NewEnd("ownedEnd", second, association.Role2, association.End2, association, association.Aggregation);
+            var endTwo = NewEnd(association.Navigable2 && _classifierElements.ContainsKey(association.End1) ? "ownedAttribute" : "ownedEnd",
+                second, association.Role2, association.End2, association, association.Aggregation);
             AddMultiplicity(endTwo, second, association.Multiplicity2);
 
-            if (_classifierElements.TryGetValue(association.End2, out var owner)) owner.Add(endOne);
-            else element.Add(endOne); // az End2 nem osztály: mindkét vég az asszociációé (nem navigálható)
-            element.Add(endTwo);
+            Place(endOne, element, association.End2);
+            Place(endTwo, element, association.End1);
             parent.Add(element);
+        }
+
+        /// <summary>Az attribútumként kiírt vég a tulajdonos osztályba kerül, az ownedEnd az asszociációba.</summary>
+        private void Place(XElement end, XElement association, ElementId owner)
+        {
+            if (end.Name.LocalName == "ownedAttribute" && _classifierElements.TryGetValue(owner, out var classifier))
+                classifier.Add(end);
+            else
+                association.Add(end);
         }
 
         private static XElement NewEnd(string name, ElementId id, string? role, ElementId type, UmlAssociation association,

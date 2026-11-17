@@ -96,6 +96,15 @@ public sealed class UmlAssociation : UmlRelationship
     /// <summary>Az aggregáció rombusza az End1 oldalán áll.</summary>
     public AggregationKind Aggregation { get; set; }
 
+    /// <summary>
+    /// Az End1 felé navigálható-e a kapcsolat (az End1 típusú vég az End2 osztály attribútuma). Az új kapcsolat mindkét
+    /// irányban navigálható; ha csak az egyik vég az, a jelölés nyílhegy a navigálható végen.
+    /// </summary>
+    public bool Navigable1 { get; set; } = true;
+
+    /// <summary>Az End2 felé navigálható-e a kapcsolat.</summary>
+    public bool Navigable2 { get; set; } = true;
+
     public override IEnumerable<ElementId> Ends => new[] { End1, End2 };
 }
 

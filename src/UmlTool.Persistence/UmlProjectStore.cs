@@ -113,6 +113,8 @@ public sealed class UmlProjectStore : IProjectStore
                 dto.Role1 = a.Role1; dto.Role2 = a.Role2;
                 dto.Multiplicity1 = a.Multiplicity1; dto.Multiplicity2 = a.Multiplicity2;
                 dto.Aggregation = a.Aggregation == AggregationKind.None ? null : a.Aggregation.ToString();
+                dto.Navigable1 = a.Navigable1 ? null : false;
+                dto.Navigable2 = a.Navigable2 ? null : false;
                 break;
             case UmlGeneralization g:
                 dto.Kind = "generalization";
@@ -204,6 +206,8 @@ public sealed class UmlProjectStore : IProjectStore
                     Role1 = dto.Role1, Role2 = dto.Role2,
                     Multiplicity1 = dto.Multiplicity1, Multiplicity2 = dto.Multiplicity2,
                     Aggregation = dto.Aggregation is null ? AggregationKind.None : ParseEnum<AggregationKind>(dto.Aggregation),
+                    Navigable1 = dto.Navigable1 ?? true,
+                    Navigable2 = dto.Navigable2 ?? true,
                 };
                 break;
             case "generalization":

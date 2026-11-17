@@ -229,6 +229,13 @@ public sealed class ClassNotation : INotationRenderer
         }
         s.Polyline(drawn.ToArray(), color, thickness);
 
+        // Egyirányú navigálhatóság: nyílhegy a navigálható végen (ahol a rombusz áll, ott nem, mert az az "egész" oldala).
+        // Ha mindkét vég navigálható, nincs jelölés; ha egyik sem, szintén nincs (a navigálhatóság nincs megadva).
+        if (a.Navigable1 && !a.Navigable2 && a.Aggregation == AggregationKind.None)
+            OpenArrow(s, route[1], route[0], color, thickness);
+        else if (a.Navigable2 && !a.Navigable1)
+            OpenArrow(s, route[^2], route[^1], color, thickness);
+
         EndLabels(s, route[0], route[1], a.Role1, a.Multiplicity1);
         EndLabels(s, route[^1], route[^2], a.Role2, a.Multiplicity2);
         if (!string.IsNullOrEmpty(a.Name)) MidLabel(s, route, a.Name!);
