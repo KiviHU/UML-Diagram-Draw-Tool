@@ -28,13 +28,13 @@ public static class HitTester
     public const float EdgeTolerancePixels = 5f;
 
     public static HitResult Hit(Diagram diagram, Vector2 world, float worldPerPixel,
-        IReadOnlyCollection<ElementId>? selectedNodes = null)
+        IReadOnlyCollection<ElementId>? selectedNodes = null, Func<DiagramNode, bool>? resizable = null)
     {
         // Fogópont csak akkor van, ha pontosan egy csomópont van kijelölve.
         if (selectedNodes is { Count: 1 })
         {
             var selected = diagram.Nodes.FirstOrDefault(n => n.ElementId == selectedNodes.First());
-            if (selected is not null)
+            if (selected is not null && (resizable?.Invoke(selected) ?? true))
             {
                 var handle = HandleAt(selected, world, HandleRadiusPixels * worldPerPixel);
                 if (handle != ResizeHandle.None) return new HitResult(HitKind.Handle, selected.ElementId, handle);

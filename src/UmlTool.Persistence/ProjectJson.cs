@@ -38,6 +38,17 @@ internal sealed class ElementDto
     public string? Multiplicity1 { get; set; }
     public string? Multiplicity2 { get; set; }
     public string? Aggregation { get; set; }
+
+    // állapotgép: state/submachineState (entry, doActivity, exit, submachineId), pseudostate (pseudoKind),
+    // transition (from/to + trigger, guard, effect)
+    public string? Entry { get; set; }
+    public string? DoActivity { get; set; }
+    public string? Exit { get; set; }
+    public string? SubmachineId { get; set; }
+    public string? PseudoKind { get; set; }
+    public string? Trigger { get; set; }
+    public string? Guard { get; set; }
+    public string? Effect { get; set; }
 }
 
 internal sealed class PropertyDto

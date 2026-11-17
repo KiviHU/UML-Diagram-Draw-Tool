@@ -190,6 +190,9 @@ public sealed class RemoveFromDiagramCommand : ICommand
     {
         _diagram = diagram;
         _nodeIds = nodeIds.ToHashSet();
+        // Az összetett állapot törlése a benne álló csomópontokat is viszi (a ParentNodeId alapján).
+        foreach (var id in _nodeIds.ToList())
+            foreach (var descendant in StateMachineGeometry.Descendants(diagram, id)) _nodeIds.Add(descendant.ElementId);
         _edgeIds = edgeIds?.ToHashSet() ?? new HashSet<ElementId>();
         Name = name;
     }
@@ -225,6 +228,17 @@ public sealed class DeleteFromModelCommand : ICommand
             throw new InvalidOperationException("Az elem nincs a modellben.");
 
         var ids = new HashSet<ElementId> { _elementId };
+
+        // Az állapotgép elemei (régiók, benne álló állapotok és pszeudoállapotok) a tulajdonosukkal együtt mennek.
+        bool grew;
+        do
+        {
+            grew = false;
+            foreach (var owned in _model.Elements)
+                if (StateMachines.IsStateMachineElement(owned) && owned.OwnerId is { } ownerId && ids.Contains(ownerId) && ids.Add(owned.Id))
+                    grew = true;
+        } while (grew);
+
         foreach (var relationship in _model.Elements.OfType<UmlRelationship>())
             if (relationship.Ends.Any(ids.Contains)) ids.Add(relationship.Id);
 
@@ -290,12 +304,17 @@ public sealed class ApplyLayoutCommand : ICommand
     private readonly Dictionary<ElementId, List<Vector2>> _newWaypoints;
     private readonly Dictionary<ElementId, Vector2> _oldPositions = new();
     private readonly Dictionary<ElementId, List<Vector2>> _oldWaypoints = new();
+    private readonly Dictionary<ElementId, Vector2>? _newSizes;
+    private readonly Dictionary<ElementId, Vector2> _oldSizes = new();
 
     public ApplyLayoutCommand(Diagram diagram, IReadOnlyDictionary<ElementId, Vector2> positions,
-        IReadOnlyDictionary<ElementId, IReadOnlyList<Vector2>> waypoints, string name = "Automatikus elrendezés")
+        IReadOnlyDictionary<ElementId, IReadOnlyList<Vector2>> waypoints, string name = "Automatikus elrendezés",
+        IReadOnlyDictionary<ElementId, Vector2>? sizes = null)
     {
         _diagram = diagram;
         Name = name;
+        _newSizes = sizes?.ToDictionary(p => p.Key, p => p.Value);
+        foreach (var node in diagram.Nodes) _oldSizes[node.ElementId] = node.Size;
         _newPositions = positions.ToDictionary(p => p.Key, p => p.Value);
         _newWaypoints = waypoints.ToDictionary(p => p.Key, p => p.Value.ToList());
 
@@ -305,14 +324,18 @@ public sealed class ApplyLayoutCommand : ICommand
 
     public string Name { get; }
 
-    public void Execute() => Set(_newPositions, _newWaypoints);
+    public void Execute() => Set(_newPositions, _newWaypoints, _newSizes);
 
-    public void Undo() => Set(_oldPositions, _oldWaypoints);
+    public void Undo() => Set(_oldPositions, _oldWaypoints, _newSizes is null ? null : _oldSizes);
 
-    private void Set(Dictionary<ElementId, Vector2> positions, Dictionary<ElementId, List<Vector2>> waypoints)
+    private void Set(Dictionary<ElementId, Vector2> positions, Dictionary<ElementId, List<Vector2>> waypoints,
+        Dictionary<ElementId, Vector2>? sizes)
     {
         foreach (var node in _diagram.Nodes)
+        {
             if (positions.TryGetValue(node.ElementId, out var position)) node.Position = position;
+            if (sizes is not null && sizes.TryGetValue(node.ElementId, out var size)) node.Size = size;
+        }
 
         foreach (var edge in _diagram.Edges)
         {

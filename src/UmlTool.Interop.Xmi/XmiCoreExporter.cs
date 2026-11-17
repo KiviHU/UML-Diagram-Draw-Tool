@@ -161,6 +161,10 @@ public static class XmiCoreExporter
                         _classifierElements[classifier.Id] = classifierElement;
                         break;
 
+                    case UmlStateMachine machine:
+                        parent.Add(WriteStateMachine(machine, children));
+                        break;
+
                     case UmlEnumeration enumeration:
                         var enumerationElement = NewPackaged("uml:Enumeration", enumeration);
                         var index = 0;
@@ -173,6 +177,133 @@ public static class XmiCoreExporter
                 }
             }
         }
+
+        // ---- állapotgép ----
+
+        private XElement WriteStateMachine(UmlStateMachine machine, ILookup<string, UmlElement> children)
+        {
+            var element = NewPackaged("uml:StateMachine", machine);
+
+            // Az átmenet abba a régióba kerül, amely mindkét végét tartalmazza (legközelebbi közös régió).
+            var transitionsByRegion = _model.Elements.OfType<UmlTransition>()
+                .Select(t => (Transition: t, Region: StateMachines.ContainingRegion(_model, t)))
+                .Where(x => x.Region is not null)
+                .ToLookup(x => x.Region!.Id.Value, x => x.Transition);
+
+            foreach (var region in children[machine.Id.Value].OfType<UmlRegion>())
+                element.Add(WriteRegion(region, children, transitionsByRegion));
+            return element;
+        }
+
+        private XElement WriteRegion(UmlRegion region, ILookup<string, UmlElement> children,
+            ILookup<string, UmlTransition> transitionsByRegion)
+        {
+            var result = new XElement("region", new XAttribute(Xmi + "id", region.Id.Value));
+            if (region.Name is not null) result.SetAttributeValue("name", region.Name);
+
+            foreach (var vertex in children[region.Id.Value].OfType<UmlVertex>())
+                result.Add(WriteVertex(vertex, children, transitionsByRegion));
+            foreach (var transition in transitionsByRegion[region.Id.Value])
+                result.Add(WriteTransition(transition));
+            return result;
+        }
+
+        private XElement WriteVertex(UmlVertex vertex, ILookup<string, UmlElement> children,
+            ILookup<string, UmlTransition> transitionsByRegion)
+        {
+            var type = vertex switch
+            {
+                UmlFinalState => "uml:FinalState",
+                UmlPseudostate => "uml:Pseudostate",
+                _ => "uml:State",
+            };
+            var result = new XElement("subvertex",
+                new XAttribute(Xmi + "type", type),
+                new XAttribute(Xmi + "id", vertex.Id.Value));
+            if (vertex.Name is not null) result.SetAttributeValue("name", vertex.Name);
+
+            switch (vertex)
+            {
+                case UmlPseudostate pseudostate:
+                    var kind = PseudostateKindName(pseudostate.Kind);
+                    if (kind is not null) result.SetAttributeValue("kind", kind);
+                    break;
+
+                case UmlState state:
+                    if (state is UmlSubmachineState { SubmachineId: { } submachine })
+                        result.SetAttributeValue("submachine", submachine.Value);
+
+                    foreach (var point in children[state.Id.Value].OfType<UmlPseudostate>().Where(p => p.IsConnectionPoint))
+                    {
+                        var connection = new XElement("connectionPoint", new XAttribute(Xmi + "id", point.Id.Value));
+                        if (point.Name is not null) connection.SetAttributeValue("name", point.Name);
+                        connection.SetAttributeValue("kind", PseudostateKindName(point.Kind));
+                        result.Add(connection);
+                    }
+                    AddBehavior(result, "entry", state.Id, state.Entry);
+                    AddBehavior(result, "doActivity", state.Id, state.DoActivity);
+                    AddBehavior(result, "exit", state.Id, state.Exit);
+                    foreach (var region in children[state.Id.Value].OfType<UmlRegion>())
+                        result.Add(WriteRegion(region, children, transitionsByRegion));
+                    break;
+            }
+            return result;
+        }
+
+        private void AddBehavior(XElement state, string feature, ElementId owner, string? body)
+        {
+            if (string.IsNullOrWhiteSpace(body)) return;
+            state.Add(new XElement(feature,
+                new XAttribute(Xmi + "type", "uml:OpaqueBehavior"),
+                new XAttribute(Xmi + "id", Derive(owner, feature)),
+                new XElement("body", body)));
+        }
+
+        private XElement WriteTransition(UmlTransition transition)
+        {
+            var result = new XElement("transition", new XAttribute(Xmi + "id", transition.Id.Value));
+            if (transition.Name is not null) result.SetAttributeValue("name", transition.Name);
+            result.SetAttributeValue("source", transition.Source.Value);
+            result.SetAttributeValue("target", transition.Target.Value);
+
+            XElement? rule = null;
+            if (!string.IsNullOrWhiteSpace(transition.Guard))
+            {
+                var ruleId = Derive(transition.Id, "guard");
+                result.SetAttributeValue("guard", ruleId.Value);
+                rule = new XElement("ownedRule",
+                    new XAttribute(Xmi + "id", ruleId.Value),
+                    new XAttribute("name", transition.Guard!),
+                    new XAttribute("constrainedElement", transition.Id.Value),
+                    new XElement("specification",
+                        new XAttribute(Xmi + "type", "uml:LiteralString"),
+                        new XAttribute(Xmi + "id", Derive(transition.Id, "guardspec")),
+                        new XAttribute("value", transition.Guard!)));
+            }
+
+            if (rule is not null) result.Add(rule);
+            if (!string.IsNullOrWhiteSpace(transition.Trigger))
+                result.Add(new XElement("trigger",
+                    new XAttribute(Xmi + "id", Derive(transition.Id, "trigger")),
+                    new XAttribute("name", transition.Trigger!)));
+            AddBehavior(result, "effect", transition.Id, transition.Effect);
+            return result;
+        }
+
+        /// <summary>Az UML kind értéke; a kezdő állapot az alapértelmezés, ezért nincs attribútuma (mint a Modelio exportban).</summary>
+        private static string? PseudostateKindName(PseudostateKind kind) => kind switch
+        {
+            PseudostateKind.Initial => null,
+            PseudostateKind.Choice => "choice",
+            PseudostateKind.Junction => "junction",
+            PseudostateKind.Fork => "fork",
+            PseudostateKind.Join => "join",
+            PseudostateKind.Terminate => "terminate",
+            PseudostateKind.ShallowHistory => "shallowHistory",
+            PseudostateKind.DeepHistory => "deepHistory",
+            PseudostateKind.EntryPoint => "entryPoint",
+            _ => "exitPoint",
+        };
 
         private static XElement NewPackaged(string xmiType, UmlElement element)
         {

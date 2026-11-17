@@ -13,7 +13,7 @@ public static class NodeFitter
     public static void FitSizes(Diagram diagram, UmlModel model, INotationRenderer renderer, IDrawSurface surface)
     {
         foreach (var node in diagram.Nodes)
-            node.Size = Vector2.Max(renderer.Measure(node, model, surface), SelectTool.MinNodeSize);
+            node.Size = Vector2.Max(renderer.Measure(node, model, surface), renderer.SizingOf(node, model).Min);
     }
 
     /// <summary>Méretezés és egyszerű rács (tartalék, ha nincs automatikus elrendezés).</summary>

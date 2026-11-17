@@ -122,6 +122,33 @@ public sealed class UmlProjectStore : IProjectStore
                 dto.Kind = "dependency";
                 dto.From = dep.Client.Value; dto.To = dep.Supplier.Value;
                 break;
+            case UmlStateMachine:
+                dto.Kind = "stateMachine";
+                break;
+            case UmlRegion:
+                dto.Kind = "region";
+                break;
+            case UmlSubmachineState submachine:
+                dto.Kind = "submachineState";
+                dto.Entry = submachine.Entry; dto.DoActivity = submachine.DoActivity; dto.Exit = submachine.Exit;
+                dto.SubmachineId = submachine.SubmachineId?.Value;
+                break;
+            case UmlState state:
+                dto.Kind = "state";
+                dto.Entry = state.Entry; dto.DoActivity = state.DoActivity; dto.Exit = state.Exit;
+                break;
+            case UmlFinalState:
+                dto.Kind = "finalState";
+                break;
+            case UmlPseudostate pseudostate:
+                dto.Kind = "pseudostate";
+                dto.PseudoKind = pseudostate.Kind.ToString();
+                break;
+            case UmlTransition transition:
+                dto.Kind = "transition";
+                dto.From = transition.Source.Value; dto.To = transition.Target.Value;
+                dto.Trigger = transition.Trigger; dto.Guard = transition.Guard; dto.Effect = transition.Effect;
+                break;
             default:
                 throw new NotSupportedException($"A(z) {element.GetType().Name} mentése még nem támogatott.");
         }
@@ -211,6 +238,34 @@ public sealed class UmlProjectStore : IProjectStore
                 break;
             case "dependency":
                 element = new UmlDependency(id, End(dto.From), End(dto.To));
+                break;
+            case "stateMachine":
+                element = new UmlStateMachine(id);
+                break;
+            case "region":
+                element = new UmlRegion(id);
+                break;
+            case "state":
+                element = new UmlState(id) { Entry = dto.Entry, DoActivity = dto.DoActivity, Exit = dto.Exit };
+                break;
+            case "submachineState":
+                element = new UmlSubmachineState(id)
+                {
+                    Entry = dto.Entry, DoActivity = dto.DoActivity, Exit = dto.Exit,
+                    SubmachineId = dto.SubmachineId is null ? null : new ElementId(dto.SubmachineId),
+                };
+                break;
+            case "finalState":
+                element = new UmlFinalState(id);
+                break;
+            case "pseudostate":
+                element = new UmlPseudostate(id, ParseEnum<PseudostateKind>(dto.PseudoKind ?? ""));
+                break;
+            case "transition":
+                element = new UmlTransition(id, End(dto.From), End(dto.To))
+                {
+                    Trigger = dto.Trigger, Guard = dto.Guard, Effect = dto.Effect,
+                };
                 break;
             default:
                 throw new InvalidDataException($"Ismeretlen elemtípus: {dto.Kind}.");

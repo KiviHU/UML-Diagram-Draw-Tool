@@ -178,6 +178,10 @@ public sealed class MainUi
 
         if (ImGui.BeginMenu(Loc.Id("menu.diagram", "menu_diagram")))
         {
+            if (ImGui.MenuItem(Loc.Id("menu.diagram.newClass", "diagram_new_class"))) _state.NewDiagram(DiagramKind.Class);
+            if (ImGui.MenuItem(Loc.Id("menu.diagram.newStateMachine", "diagram_new_statemachine")))
+                _state.NewDiagram(DiagramKind.StateMachine);
+            ImGui.Separator();
             var hasNodes = _state.ActiveDiagram is { Nodes.Count: > 0 };
             if (ImGui.MenuItem(Loc.Id("menu.diagram.autoLayout", "diagram_autolayout"), "Ctrl+L", false, hasNodes))
                 _state.AutoLayout();
@@ -221,6 +225,7 @@ public sealed class MainUi
                     var flags = ImGuiTreeNodeFlags.Leaf | ImGuiTreeNodeFlags.NoTreePushOnOpen;
                     if (diagram == _state.ActiveDiagram) flags |= ImGuiTreeNodeFlags.Selected;
                     ImGui.TreeNodeEx(diagram.Name + "###diagram_" + diagram.Id.Value, flags);
+                    if (ImGui.IsItemClicked() && diagram != _state.ActiveDiagram) _state.ActivateDiagram(diagram);
                 }
                 ImGui.TreePop();
             }
@@ -258,6 +263,13 @@ public sealed class MainUi
 
     private string Label(UmlElement element)
     {
+        if (element is UmlTransition transition)
+        {
+            var text = StateSyntax.FormatTransition(transition.Trigger, transition.Guard, transition.Effect);
+            var ends = $"{_state.Model.Find(transition.Source)?.Name ?? "?"} → {_state.Model.Find(transition.Target)?.Name ?? "?"}";
+            return $"{(text.Length > 0 ? text + "  " : "")}({ends})  [{TypeName(element)}]";
+        }
+
         var name = string.IsNullOrEmpty(element.Name) ? Loc.T("model.untitled") : element.Name;
         return $"{name}  [{TypeName(element)}]";
     }
@@ -307,6 +319,12 @@ public sealed class MainUi
                 case UmlEnumeration enumeration:
                     List(Loc.T("props.literals"), enumeration.Literals);
                     break;
+                case UmlState state:
+                    DrawStateProperties(state);
+                    break;
+                case UmlTransition transition:
+                    DrawTransitionProperties(transition);
+                    break;
                 case UmlRelationship relationship:
                     var ends = relationship.Ends.Select(id => _state.Model.Find(id)?.Name ?? "?").ToList();
                     Txt.Wrapped(Loc.T("props.relation", ends[0], ends[1]));
@@ -314,6 +332,84 @@ public sealed class MainUi
             }
         }
         ImGui.End();
+    }
+
+    // ---- állapotgép tulajdonságai ----
+
+    private readonly Dictionary<string, string> _fieldBuffers = new();
+
+    /// <summary>Állapot: belépési, tevékenység- és kilépési viselkedés, régiók és (alállapotgép-állapotnál) az alállapotgép.</summary>
+    private void DrawStateProperties(UmlState state)
+    {
+        TextField("entry", Loc.T("props.entry"), state, state.Entry, text => StateMachineCommands.SetEntry(state, text));
+        TextField("do", Loc.T("props.doActivity"), state, state.DoActivity, text => StateMachineCommands.SetDoActivity(state, text));
+        TextField("exit", Loc.T("props.exit"), state, state.Exit, text => StateMachineCommands.SetExit(state, text));
+        ImGui.Separator();
+
+        var regions = StateMachines.RegionsOf(_state.Model, state.Id).Count();
+        Txt.Text(Loc.T("props.regions", regions));
+        if (_state.ActiveDiagram is { } diagram
+            && ImGui.Button(Loc.Id("props.addRegion", "add_region")))
+            _state.Stack.Execute(StateMachineCommands.AddRegion(_state.Model, diagram, state, Loc.T("model.stateMachineRegion")));
+
+        if (state is UmlSubmachineState submachineState)
+        {
+            ImGui.Separator();
+            Txt.Disabled(Loc.T("props.submachine"));
+            var current = submachineState.SubmachineId is { } id ? _state.Model.Find(id)?.Name : null;
+            ImGui.SetNextItemWidth(-1);
+            if (ImGui.BeginCombo("###submachine", current ?? Loc.T("props.noSubmachine")))
+            {
+                if (ImGui.Selectable(Loc.Id("props.noSubmachine", "sub_none"), submachineState.SubmachineId is null))
+                    _state.Stack.Execute(StateMachineCommands.SetSubmachine(submachineState, null));
+                foreach (var machine in _state.Model.Elements.OfType<UmlStateMachine>())
+                    if (ImGui.Selectable((machine.Name ?? "?") + "###sub_" + machine.Id.Value, submachineState.SubmachineId == machine.Id))
+                        _state.Stack.Execute(StateMachineCommands.SetSubmachine(submachineState, machine.Id));
+                ImGui.EndCombo();
+            }
+        }
+    }
+
+    /// <summary>Átmenet: a "trigger [guard] / effect" címke egyetlen szövegmezőben.</summary>
+    private void DrawTransitionProperties(UmlTransition transition)
+    {
+        Txt.Wrapped(Loc.T("props.relation",
+            _state.Model.Find(transition.Source)?.Name ?? "?", _state.Model.Find(transition.Target)?.Name ?? "?"));
+
+        var current = StateSyntax.FormatTransition(transition.Trigger, transition.Guard, transition.Effect);
+        TextField("label", Loc.T("props.transitionLabel"), transition, current, text =>
+        {
+            if (StateSyntax.TryParseTransition(text, out _) != TransitionLabelError.None)
+            {
+                _memberError = Loc.T("syntax.UnclosedGuard");
+                return null;
+            }
+            _memberError = null;
+            return StateMachineCommands.SetTransitionLabel(transition, text);
+        }, Loc.T("props.transitionHint"));
+        if (_memberError is not null) Txt.Wrapped(_memberError);
+    }
+
+    /// <summary>
+    /// Címkézett szövegmező: a módosítás a mező elhagyásakor (vagy Enterre) egyetlen visszavonható parancs.
+    /// Amíg a mező nem aktív, mindig a modell aktuális értékét mutatja, így a visszavonás is látszik.
+    /// </summary>
+    private void TextField(string key, string label, UmlElement owner, string? current, Func<string, ICommand?> make, string? hint = null)
+    {
+        Txt.Disabled(label);
+        var bufferKey = key + owner.Id.Value;
+        var buffer = _fieldBuffers.TryGetValue(bufferKey, out var typed) ? typed : current ?? "";
+
+        ImGui.SetNextItemWidth(-1);
+        ImGui.InputTextWithHint("###f_" + bufferKey, hint ?? "", ref buffer, 512);
+
+        if (ImGui.IsItemDeactivatedAfterEdit())
+        {
+            _fieldBuffers.Remove(bufferKey);
+            if (buffer != (current ?? "") && make(buffer) is { } command) _state.Stack.Execute(command);
+        }
+        else if (ImGui.IsItemActive()) _fieldBuffers[bufferKey] = buffer;
+        else _fieldBuffers.Remove(bufferKey);
     }
 
     /// <summary>A név szerkesztése: a módosítás a mező elhagyásakor (vagy Enterre) egyetlen visszavonható parancs.</summary>
@@ -460,6 +556,13 @@ public sealed class MainUi
         UmlDependency => "element.dependency",
         UmlProperty => "element.property",
         UmlOperation => "element.operation",
+        UmlStateMachine => "element.stateMachine",
+        UmlRegion => "element.region",
+        UmlSubmachineState => "element.submachineState",
+        UmlState => "element.state",
+        UmlFinalState => "element.finalState",
+        UmlPseudostate p => "pseudo." + char.ToLowerInvariant(p.Kind.ToString()[0]) + p.Kind.ToString()[1..],
+        UmlTransition => "element.transition",
         _ => "model.untitled",
     });
 }

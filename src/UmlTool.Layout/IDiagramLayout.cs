@@ -37,12 +37,20 @@ public sealed class LayoutOptions
 public sealed class LayoutResult
 {
     public LayoutResult(IReadOnlyDictionary<ElementId, Vector2> positions,
-        IReadOnlyDictionary<ElementId, IReadOnlyList<Vector2>> waypoints, LayoutDirection direction)
+        IReadOnlyDictionary<ElementId, IReadOnlyList<Vector2>> waypoints, LayoutDirection direction,
+        IReadOnlyDictionary<ElementId, Vector2>? sizes = null)
     {
         Positions = positions;
         Waypoints = waypoints;
         Direction = direction;
+        Sizes = sizes;
     }
+
+    /// <summary>
+    /// Csomópont → új méret, csak azoknál, amelyeknek a mérete változik (például az összetett állapot a benne álló
+    /// elemekhez igazodik). Null, ha az elrendezés a méreteket nem érinti.
+    /// </summary>
+    public IReadOnlyDictionary<ElementId, Vector2>? Sizes { get; }
 
     /// <summary>Csomópont (elemazonosító) → új bal felső sarok.</summary>
     public IReadOnlyDictionary<ElementId, Vector2> Positions { get; }
@@ -57,7 +65,10 @@ public sealed class LayoutResult
     public void ApplyTo(Diagram diagram)
     {
         foreach (var node in diagram.Nodes)
+        {
             if (Positions.TryGetValue(node.ElementId, out var position)) node.Position = position;
+            if (Sizes is not null && Sizes.TryGetValue(node.ElementId, out var size)) node.Size = size;
+        }
 
         foreach (var edge in diagram.Edges)
         {

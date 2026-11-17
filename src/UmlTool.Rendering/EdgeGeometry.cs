@@ -16,6 +16,9 @@ public static class EdgeGeometry
         var target = diagram.Nodes.FirstOrDefault(n => n.ElementId == edge.TargetNodeId);
         if (source is null || target is null) return new List<Vector2>();
 
+        // Önmagára mutató él (például állapot önátmenete): hurok a doboz jobb felső sarkánál.
+        if (ReferenceEquals(source, target) && edge.Waypoints.Count == 0) return SelfLoop(source);
+
         var sourceCenter = Center(source);
         var targetCenter = Center(target);
         var towardTarget = edge.Waypoints.Count > 0 ? edge.Waypoints[0] : targetCenter;
@@ -25,6 +28,24 @@ public static class EdgeGeometry
         points.AddRange(edge.Waypoints);
         points.Add(BoxExit(target, towardSource));
         return points;
+    }
+
+    /// <summary>Derékszögű hurok a doboz tetejéről a jobb oldalára; a méret a doboz méretéhez igazodik.</summary>
+    public static List<Vector2> SelfLoop(DiagramNode node)
+    {
+        var min = node.Position;
+        var max = node.Position + node.Size;
+        var reach = 26f;
+        var run = Math.Min(24f, node.Size.X / 3f);
+        var drop = Math.Min(24f, node.Size.Y / 2f);
+        return new List<Vector2>
+        {
+            new(max.X - run, min.Y),
+            new(max.X - run, min.Y - reach),
+            new(max.X + reach, min.Y - reach),
+            new(max.X + reach, min.Y + drop),
+            new(max.X, min.Y + drop),
+        };
     }
 
     public static Vector2 Center(DiagramNode node) => node.Position + node.Size / 2f;

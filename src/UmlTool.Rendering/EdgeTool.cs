@@ -10,17 +10,28 @@ public enum CanvasToolKind
     Select,
     AddClass, AddInterface, AddEnumeration, AddPackage,
     Association, Aggregation, Composition, Generalization, Dependency,
+
+    // állapotgép-diagram
+    AddState, AddCompositeState, AddSubmachineState,
+    AddInitial, AddFinal, AddChoice, AddJunction, AddFork, AddJoin, AddTerminate,
+    AddShallowHistory, AddDeepHistory, AddEntryPoint, AddExitPoint,
+    Transition,
 }
 
 public static class CanvasTools
 {
     public static bool IsPlacement(this CanvasToolKind kind) =>
         kind is CanvasToolKind.AddClass or CanvasToolKind.AddInterface
-             or CanvasToolKind.AddEnumeration or CanvasToolKind.AddPackage;
+             or CanvasToolKind.AddEnumeration or CanvasToolKind.AddPackage
+             || kind.IsStateElement();
+
+    /// <summary>Az állapotgép-diagram csúcspontjait létrehozó eszközök.</summary>
+    public static bool IsStateElement(this CanvasToolKind kind) =>
+        kind is >= CanvasToolKind.AddState and <= CanvasToolKind.AddExitPoint;
 
     public static bool IsRelationship(this CanvasToolKind kind) =>
         kind is CanvasToolKind.Association or CanvasToolKind.Aggregation or CanvasToolKind.Composition
-             or CanvasToolKind.Generalization or CanvasToolKind.Dependency;
+             or CanvasToolKind.Generalization or CanvasToolKind.Dependency or CanvasToolKind.Transition;
 
     /// <summary>Az új modellelem az eszköz fajtája szerint. Az elnevezés a hívó dolga (a Core nem tartalmaz szöveget).</summary>
     public static UmlElement CreateElement(CanvasToolKind kind, string name)
@@ -32,6 +43,19 @@ public static class CanvasTools
             CanvasToolKind.AddInterface => new UmlInterface(id) { Name = name },
             CanvasToolKind.AddEnumeration => new UmlEnumeration(id) { Name = name },
             CanvasToolKind.AddPackage => new UmlPackage(id) { Name = name },
+            CanvasToolKind.AddState or CanvasToolKind.AddCompositeState => new UmlState(id) { Name = name },
+            CanvasToolKind.AddSubmachineState => new UmlSubmachineState(id) { Name = name },
+            CanvasToolKind.AddFinal => new UmlFinalState(id) { Name = name },
+            CanvasToolKind.AddInitial => new UmlPseudostate(id, PseudostateKind.Initial) { Name = name },
+            CanvasToolKind.AddChoice => new UmlPseudostate(id, PseudostateKind.Choice) { Name = name },
+            CanvasToolKind.AddJunction => new UmlPseudostate(id, PseudostateKind.Junction) { Name = name },
+            CanvasToolKind.AddFork => new UmlPseudostate(id, PseudostateKind.Fork) { Name = name },
+            CanvasToolKind.AddJoin => new UmlPseudostate(id, PseudostateKind.Join) { Name = name },
+            CanvasToolKind.AddTerminate => new UmlPseudostate(id, PseudostateKind.Terminate) { Name = name },
+            CanvasToolKind.AddShallowHistory => new UmlPseudostate(id, PseudostateKind.ShallowHistory) { Name = name },
+            CanvasToolKind.AddDeepHistory => new UmlPseudostate(id, PseudostateKind.DeepHistory) { Name = name },
+            CanvasToolKind.AddEntryPoint => new UmlPseudostate(id, PseudostateKind.EntryPoint) { Name = name },
+            CanvasToolKind.AddExitPoint => new UmlPseudostate(id, PseudostateKind.ExitPoint) { Name = name },
             _ => throw new ArgumentOutOfRangeException(nameof(kind)),
         };
     }
@@ -50,6 +74,7 @@ public static class CanvasTools
             CanvasToolKind.Composition => new UmlAssociation(id, source, target) { Aggregation = AggregationKind.Composite },
             CanvasToolKind.Generalization => new UmlGeneralization(id, source, target),
             CanvasToolKind.Dependency => new UmlDependency(id, source, target),
+            CanvasToolKind.Transition => new UmlTransition(id, source, target),
             _ => throw new ArgumentOutOfRangeException(nameof(kind)),
         };
     }
@@ -80,6 +105,9 @@ public sealed class EdgeTool
 
     public CanvasToolKind Kind { get; set; } = CanvasToolKind.Association;
     public bool IsDragging => _source is not null;
+
+    /// <summary>Az utolsó elutasított átmenet oka (a vászon üzenetet adhat róla); None, ha az utolsó sikerült.</summary>
+    public TransitionIssue LastIssue { get; private set; }
 
     /// <summary>Az előnézeti vonal: a forrás doboz határától az egérig. Null, ha nincs húzás.</summary>
     public (Vector2 From, Vector2 To)? PreviewLine
@@ -120,11 +148,20 @@ public sealed class EdgeTool
         var target = Target;
         Cancel();
 
-        // Az asszociáció visszahurkolhat az osztályra, a többi kapcsolat önmagára nem értelmes.
-        if (target is null || (target == source && Kind != CanvasToolKind.Association)) return false;
+        // Az asszociáció és az átmenet visszahurkolhat az elemre, a többi kapcsolat önmagára nem értelmes.
+        if (target is null || (target == source && Kind is not (CanvasToolKind.Association or CanvasToolKind.Transition))) return false;
 
         var relationship = CanvasTools.CreateRelationship(Kind, source, target.Value);
-        _stack.Execute(ClassDiagramCommands.Connect(_model, _diagram, relationship));
+        if (relationship is UmlTransition transition)
+        {
+            LastIssue = StateMachineCommands.CheckTransition(_model, source, target.Value);
+            if (LastIssue != TransitionIssue.None) return false;
+            _stack.Execute(StateMachineCommands.Connect(_model, _diagram, transition));
+        }
+        else
+        {
+            _stack.Execute(ClassDiagramCommands.Connect(_model, _diagram, relationship));
+        }
         _selection.SelectEdge(relationship.Id);
         return true;
     }

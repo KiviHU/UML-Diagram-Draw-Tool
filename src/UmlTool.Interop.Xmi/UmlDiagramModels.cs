@@ -171,6 +171,9 @@ namespace EclipseUML2Integration
     {
         public string? Id { get; set; }
         public string? Name { get; set; }
+        /// <summary>A uml:Model azonosítója és neve: az export ugyanezekkel írja vissza a gyökeret.</summary>
+        public string? ModelId { get; set; }
+        public string? ModelName { get; set; }
         public List<UmlStateRegion> Regions { get; } = new List<UmlStateRegion>();
     }
 
@@ -188,6 +191,8 @@ namespace EclipseUML2Integration
         public string? Name { get; set; }
         public string Metaclass { get; set; } = string.Empty;
         public string? Kind { get; set; }
+        /// <summary>Alállapotgépet hivatkozó állapotnál a submachine attribútum (az állapotgép azonosítója).</summary>
+        public string? SubmachineId { get; set; }
         public List<UmlStateRegion> Regions { get; } = new List<UmlStateRegion>();
         public List<UmlStateConnectionPoint> ConnectionPoints { get; } = new List<UmlStateConnectionPoint>();
         public List<UmlStateBehavior> Behaviors { get; } = new List<UmlStateBehavior>();
@@ -217,7 +222,9 @@ namespace EclipseUML2Integration
         public string? GuardId { get; set; }
         public string? GuardName { get; set; }
         public string? GuardExpression { get; set; }
+        public string? Effect { get; set; }
         public List<string> TriggerIds { get; } = new List<string>();
+        public List<string> TriggerNames { get; } = new List<string>();
     }
 
     public sealed class UmlActivityDiagram

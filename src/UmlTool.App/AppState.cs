@@ -59,6 +59,51 @@ public sealed class AppState
         return baseName + n;
     }
 
+    /// <summary>Új, üres diagram a modellben (visszavonható); állapotgép-diagramhoz az állapotgép és az első régiója is létrejön.</summary>
+    public void NewDiagram(DiagramKind kind)
+    {
+        var key = kind == DiagramKind.StateMachine ? "diagram.defaultName.stateMachine" : "diagram.defaultName.class";
+        var baseName = Localization.Loc.T(key);
+        var n = 1;
+        while (Model.Diagrams.Any(d => d.Name == baseName + " " + n)) n++;
+
+        var diagram = new Diagram(ElementId.New(), baseName + " " + n, kind);
+        var commands = new List<ICommand> { new AddDiagramCommand(Model, diagram, Localization.Loc.T("command.newDiagram")) };
+        if (kind == DiagramKind.StateMachine)
+            commands.Insert(0, StateMachineCommands.CreateMachine(Model, diagram, diagram.Name, Localization.Loc.T("model.stateMachineRegion")).Command);
+
+        Stack.Execute(new CompositeCommand(Localization.Loc.T("command.newDiagram"), commands));
+        ActivateDiagram(diagram);
+    }
+
+    /// <summary>Másik diagram megnyitása a vásznon (a modellböngészőből); az eszközök és a nézet újak.</summary>
+    public void ActivateDiagram(Diagram? diagram)
+    {
+        ActiveDiagram = diagram;
+        Selection = new Selection();
+        FocusedElement = null;
+        Viewport = new Viewport { DpiScale = 1f };
+        ActiveTool = CanvasToolKind.Select;
+        NeedsFit = false;
+        FitViewRequested = diagram is { Nodes.Count: > 0 };
+
+        if (diagram is null)
+        {
+            SelectTool = null;
+            EdgeTool = null;
+            return;
+        }
+
+        var notation = Notations.For(diagram.Kind);
+        SelectTool = new SelectTool(diagram, Stack, Selection, Viewport)
+        {
+            Sizing = node => notation.SizingOf(node, Model),
+        };
+        if (diagram.Kind == DiagramKind.StateMachine)
+            SelectTool.AfterMove = (roots, delta) => StateMachineCommands.ReparentOnMove(Model, diagram, roots, delta);
+        EdgeTool = new EdgeTool(diagram, Model, Stack, Selection, Viewport);
+    }
+
     public void NewProject()
     {
         var model = new UmlModel();
@@ -71,8 +116,9 @@ public sealed class AppState
     {
         Run(() =>
         {
-            var source = new EclipseUML2Integration.XmiClassDiagramImporter().Import(path);
-            var result = XmiToCoreMapper.Map(source);
+            var result = XmiFileKind.Detect(path) == XmiDiagramKind.StateMachine
+                ? XmiStateMachineMapper.Map(new EclipseUML2Integration.XmiStateMachineDiagramImporter().Import(path))
+                : XmiToCoreMapper.Map(new EclipseUML2Integration.XmiClassDiagramImporter().Import(path));
             Replace(result.Model, result.Diagram, null);
             NeedsFit = true;
         });
@@ -115,8 +161,8 @@ public sealed class AppState
     {
         if (ActiveDiagram is not { Nodes.Count: > 0 } diagram) return;
 
-        var result = new LayeredLayout().Compute(diagram, Model);
-        Stack.Execute(new ApplyLayoutCommand(diagram, result.Positions, result.Waypoints, Localization.Loc.T("command.autoLayout")));
+        var result = DiagramLayouts.For(diagram.Kind).Compute(diagram, Model);
+        Stack.Execute(new ApplyLayoutCommand(diagram, result.Positions, result.Waypoints, Localization.Loc.T("command.autoLayout"), result.Sizes));
         FitViewRequested = true;
     }
 
@@ -134,17 +180,14 @@ public sealed class AppState
     private void Replace(UmlModel model, Diagram? diagram, string? path)
     {
         Model = model;
-        ActiveDiagram = diagram;
         FilePath = path;
         Stack = new CommandStack();
-        Selection = new Selection();
-        FocusedElement = null;
-
-        Viewport = new Viewport { DpiScale = 1f }; // az ImGui koordinátái logikai pontok, a HiDPI-t a backend kezeli
-        ActiveTool = CanvasToolKind.Select;
-        NeedsFit = false;
-        SelectTool = diagram is null ? null : new SelectTool(diagram, Stack, Selection, Viewport);
-        EdgeTool = diagram is null ? null : new EdgeTool(diagram, Model, Stack, Selection, Viewport);
+        // Visszavonás után a megnyitott diagram eltűnhet (például egy új diagram létrehozásának visszavonása).
+        Stack.ModelChanged += () =>
+        {
+            if (ActiveDiagram is not null && !Model.Diagrams.Contains(ActiveDiagram)) ActivateDiagram(Model.Diagrams.FirstOrDefault());
+        };
+        ActivateDiagram(diagram); // az ImGui koordinátái logikai pontok, a HiDPI-t a backend kezeli (DpiScale = 1)
     }
 
     private void Run(Action action)
