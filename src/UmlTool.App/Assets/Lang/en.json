@@ -93,5 +93,8 @@
   "syntax.InvalidName": "The name is not valid.",
   "syntax.MissingClosingParenthesis": "The parameter list needs ( and ).",
   "syntax.InvalidParameter": "A parameter name is not valid.",
-  "syntax.UnexpectedText": "Unexpected text at the end."
+  "syntax.UnexpectedText": "Unexpected text at the end.",
+
+  "menu.file.exportXmi": "Export XMI…",
+  "dialog.exportXmi.title": "Export XMI"
 }

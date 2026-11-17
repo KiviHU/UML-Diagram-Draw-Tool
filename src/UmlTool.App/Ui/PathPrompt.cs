@@ -3,7 +3,7 @@ using UmlTool.App.Localization;
 
 namespace UmlTool.App.Ui;
 
-public enum PromptKind { Open, Save, ImportXmi }
+public enum PromptKind { Open, Save, ImportXmi, ExportXmi }
 
 public readonly record struct PromptResult(PromptKind Kind, string Path);
 

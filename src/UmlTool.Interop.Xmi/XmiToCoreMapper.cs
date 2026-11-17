@@ -50,6 +50,7 @@ public static class XmiToCoreMapper
         public XmiMappingResult Run(Dto.UmlClassDiagram source)
         {
             _model.Name = source.Name;
+            if (!string.IsNullOrEmpty(source.Id)) _model.Id = new ElementId(source.Id);
             Index(source.PackagedElements);
 
             var diagram = new Diagram(NewId(source.Id), source.Name ?? "Osztálydiagram", DiagramKind.Class);
@@ -133,6 +134,10 @@ public static class XmiToCoreMapper
                         relationships.Add((element, owner));
                         break;
 
+                    // A típusok (PrimitiveType, DataType) csak névként kellenek, a Core-ban nem külön elemek.
+                    case { Metaclass: "PrimitiveType" or "DataType" }:
+                        break;
+
                     default:
                         _skipped.Add(element.Metaclass);
                         break;
@@ -142,7 +147,12 @@ public static class XmiToCoreMapper
 
         private void MapClass(Dto.UmlClass source, ElementId? owner)
         {
-            var umlClass = new UmlClass(NewId(source.Id)) { Name = source.Name, OwnerId = owner };
+            UmlClassifier umlClass = source.Metaclass == "Interface"
+                ? new UmlInterface(NewId(source.Id))
+                : new UmlClass(NewId(source.Id));
+            umlClass.Name = source.Name;
+            umlClass.OwnerId = owner;
+            umlClass.IsAbstract = source.IsAbstract;
 
             // Az asszociációhoz tartozó végek (association attribútum) nem tulajdonságok, hanem a kapcsolat végei.
             foreach (var attribute in source.Attributes.Where(a => a.AssociationId is null))
@@ -154,6 +164,8 @@ public static class XmiToCoreMapper
                     Visibility = ParseVisibility(attribute.Visibility),
                     Type = TypeName(attribute.Type),
                     Multiplicity = Multiplicity(attribute.LowerBound, attribute.UpperBound),
+                    DefaultValue = attribute.DefaultValue,
+                    IsStatic = attribute.IsStatic,
                 });
             }
 
@@ -164,6 +176,8 @@ public static class XmiToCoreMapper
                     Name = op.Name,
                     OwnerId = umlClass.Id,
                     Visibility = ParseVisibility(op.Visibility),
+                    IsStatic = op.IsStatic,
+                    IsAbstract = op.IsAbstract,
                 };
                 foreach (var parameter in op.Parameters)
                 {

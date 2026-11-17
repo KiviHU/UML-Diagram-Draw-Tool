@@ -138,6 +138,8 @@ public sealed class MainUi
             ImGui.Separator();
             if (ImGui.MenuItem(Loc.Id("menu.file.importXmi", "file_import")))
                 _prompt.Open(PromptKind.ImportXmi, "dialog.import.title", "samples/lab02_3.xmi");
+            if (ImGui.MenuItem(Loc.Id("menu.file.exportXmi", "file_export")))
+                _prompt.Open(PromptKind.ExportXmi, "dialog.exportXmi.title", DefaultExportPath());
             ImGui.Separator();
             if (ImGui.MenuItem(Loc.Id("menu.file.exit", "file_exit"))) QuitRequested = true;
             ImGui.EndMenu();
@@ -410,6 +412,7 @@ public sealed class MainUi
                 case PromptKind.Open: _state.Open(result.Path); break;
                 case PromptKind.Save: _state.Save(result.Path); break;
                 case PromptKind.ImportXmi: _state.ImportXmi(result.Path); break;
+                case PromptKind.ExportXmi: _state.ExportXmi(result.Path); break;
             }
         }
 
@@ -427,6 +430,14 @@ public sealed class MainUi
             if (ImGui.Button(Loc.Id("dialog.ok", "error_ok"))) ImGui.CloseCurrentPopup();
             ImGui.EndPopup();
         }
+    }
+
+    /// <summary>Az export alapértelmezett útvonala: a projektfájl vagy a modell neve, .xmi kiterjesztéssel.</summary>
+    private string DefaultExportPath()
+    {
+        if (_state.FilePath is { } path) return Path.ChangeExtension(path, ".xmi");
+        var name = string.IsNullOrWhiteSpace(_state.Model.Name) ? "model" : _state.Model.Name;
+        return name + ".xmi";
     }
 
     private static string TypeName(UmlElement element) => Loc.T(element switch

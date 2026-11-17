@@ -34,7 +34,8 @@ namespace EclipseUML2Integration
                 switch (metaclass)
                 {
                     case "Class":
-                        elements.Add(ReadClass(element, id, name));
+                    case "Interface":
+                        elements.Add(ReadClass(element, id, name, metaclass));
                         break;
                     case "Enumeration":
                         elements.Add(ReadEnumeration(element, id, name));
@@ -69,9 +70,16 @@ namespace EclipseUML2Integration
         private static UmlClass ReadClass(
             XElement element,
             string? id,
-            string? name)
+            string? name,
+            string metaclass)
         {
-            var umlClass = new UmlClass { Id = id, Name = name, Metaclass = "Class" };
+            var umlClass = new UmlClass
+            {
+                Id = id,
+                Name = name,
+                Metaclass = metaclass,
+                IsAbstract = ReadBool(element, "isAbstract")
+            };
 
             foreach (var attribute in element.Elements()
                          .Where(child => child.Name.LocalName == "ownedAttribute"))
@@ -87,7 +95,9 @@ namespace EclipseUML2Integration
                     Id = XmiDiagramXml.GetId(operation),
                     Name = XmiDiagramXml.GetAttribute(operation, "name"),
                     Metaclass = "Operation",
-                    Visibility = XmiDiagramXml.GetAttribute(operation, "visibility")
+                    Visibility = XmiDiagramXml.GetAttribute(operation, "visibility"),
+                    IsStatic = ReadBool(operation, "isStatic"),
+                    IsAbstract = ReadBool(operation, "isAbstract")
                 };
 
                 foreach (var parameter in operation.Elements()
@@ -171,8 +181,24 @@ namespace EclipseUML2Integration
                 Aggregation = XmiDiagramXml.GetAttribute(element, "aggregation"),
                 AssociationId = XmiDiagramXml.GetAttribute(element, "association"),
                 Direction = XmiDiagramXml.GetAttribute(element, "direction"),
-                IsUnique = isUnique
+                IsUnique = isUnique,
+                IsStatic = ReadBool(element, "isStatic"),
+                DefaultValue = ReadDefaultValue(element)
             };
+        }
+
+        private static bool ReadBool(XElement element, string attribute)
+        {
+            return bool.TryParse(XmiDiagramXml.GetAttribute(element, attribute), out var value) && value;
+        }
+
+        /// <summary>Az alapértelmezett érték literáljának szövege; az üres érték (az exportáló mindig kiírja) nem számít.</summary>
+        private static string? ReadDefaultValue(XElement element)
+        {
+            var literal = element.Elements()
+                .FirstOrDefault(child => child.Name.LocalName == "defaultValue");
+            var value = literal == null ? null : XmiDiagramXml.GetAttribute(literal, "value");
+            return string.IsNullOrEmpty(value) ? null : value;
         }
 
         private static UmlTypeReference? ReadTypeReference(XElement element)

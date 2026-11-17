@@ -91,6 +91,9 @@ public sealed class AppState
         });
     }
 
+    /// <summary>XMI export (Eclipse UML2 / Modelio nyelvjárás); a modell nem változik, a hiba a LastError-ban jelenik meg.</summary>
+    public void ExportXmi(string path) => Run(() => XmiCoreExporter.Save(Model, path));
+
     public void Save(string path)
     {
         Run(() =>

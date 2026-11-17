@@ -53,6 +53,7 @@ public sealed class UmlProjectStore : IProjectStore
         {
             FormatVersion = UmlProject.CurrentFormatVersion,
             Name = project.Model.Name,
+            ModelId = project.Model.Id.Value,
         };
 
         foreach (var element in project.Model.Elements)
@@ -133,6 +134,7 @@ public sealed class UmlProjectStore : IProjectStore
     {
         var project = new UmlProject();
         project.Model.Name = dto.Name;
+        if (!string.IsNullOrEmpty(dto.ModelId)) project.Model.Id = new ElementId(dto.ModelId);
 
         foreach (var e in dto.Elements) project.Model.Add(FromDto(e));
 

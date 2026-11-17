@@ -93,5 +93,8 @@
   "syntax.InvalidName": "A név nem érvényes.",
   "syntax.MissingClosingParenthesis": "A paraméterlistához ( és ) kell.",
   "syntax.InvalidParameter": "Egy paraméter neve nem érvényes.",
-  "syntax.UnexpectedText": "Váratlan szöveg a végén."
+  "syntax.UnexpectedText": "Váratlan szöveg a végén.",
+
+  "menu.file.exportXmi": "XMI export…",
+  "dialog.exportXmi.title": "XMI export"
 }
