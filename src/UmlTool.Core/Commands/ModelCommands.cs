@@ -345,3 +345,31 @@ public sealed class ApplyLayoutCommand : ICommand
         }
     }
 }
+
+/// <summary>Egy él töréspontjainak cseréje (hozzáadás, mozgatás, törlés): egy visszavonási lépés. A régi pontokat létrehozáskor rögzíti.</summary>
+public sealed class SetWaypointsCommand : ICommand
+{
+    private readonly DiagramEdge _edge;
+    private readonly List<Vector2> _old;
+    private readonly List<Vector2> _new;
+
+    public SetWaypointsCommand(DiagramEdge edge, IEnumerable<Vector2> newPoints, string name = "Töréspont")
+    {
+        _edge = edge;
+        _old = edge.Waypoints.ToList();
+        _new = newPoints.ToList();
+        Name = name;
+    }
+
+    public string Name { get; }
+
+    public void Execute() => Set(_new);
+
+    public void Undo() => Set(_old);
+
+    private void Set(List<Vector2> points)
+    {
+        _edge.Waypoints.Clear();
+        _edge.Waypoints.AddRange(points);
+    }
+}

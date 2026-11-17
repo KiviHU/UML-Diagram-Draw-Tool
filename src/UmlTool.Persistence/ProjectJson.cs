@@ -50,6 +50,14 @@ internal sealed class ElementDto
     public string? Guard { get; set; }
     public string? Effect { get; set; }
 
+    // aktivitás: activityNode (activityKind, text, calledId, partitionId), activityEdge (from/to + guard, weight, objectFlow)
+    public string? ActivityKind { get; set; }
+    public string? Text { get; set; }
+    public string? CalledId { get; set; }
+    public string? PartitionId { get; set; }
+    public string? Weight { get; set; }
+    public bool? ObjectFlow { get; set; }
+
     /// <summary>Csak akkor szerepel, ha hamis (a hiányzó érték igaz: a régi fájlok mindkét irányban navigálhatóak).</summary>
     public bool? Navigable1 { get; set; }
     public bool? Navigable2 { get; set; }

@@ -146,6 +146,25 @@ public sealed class UmlProjectStore : IProjectStore
                 dto.Kind = "pseudostate";
                 dto.PseudoKind = pseudostate.Kind.ToString();
                 break;
+            case UmlActivity:
+                dto.Kind = "activity";
+                break;
+            case UmlPartition:
+                dto.Kind = "partition";
+                break;
+            case UmlActivityNode activityNode:
+                dto.Kind = "activityNode";
+                dto.ActivityKind = activityNode.Kind.ToString();
+                dto.Text = activityNode.Text;
+                dto.CalledId = activityNode.CalledActivityId?.Value;
+                dto.PartitionId = activityNode.PartitionId?.Value;
+                break;
+            case UmlActivityEdge activityEdge:
+                dto.Kind = "activityEdge";
+                dto.From = activityEdge.Source.Value; dto.To = activityEdge.Target.Value;
+                dto.Guard = activityEdge.Guard; dto.Weight = activityEdge.Weight;
+                dto.ObjectFlow = activityEdge.IsObjectFlow ? true : null;
+                break;
             case UmlTransition transition:
                 dto.Kind = "transition";
                 dto.From = transition.Source.Value; dto.To = transition.Target.Value;
@@ -264,6 +283,26 @@ public sealed class UmlProjectStore : IProjectStore
                 break;
             case "pseudostate":
                 element = new UmlPseudostate(id, ParseEnum<PseudostateKind>(dto.PseudoKind ?? ""));
+                break;
+            case "activity":
+                element = new UmlActivity(id);
+                break;
+            case "partition":
+                element = new UmlPartition(id);
+                break;
+            case "activityNode":
+                element = new UmlActivityNode(id, ParseEnum<ActivityNodeKind>(dto.ActivityKind ?? ""))
+                {
+                    Text = dto.Text,
+                    CalledActivityId = dto.CalledId is null ? null : new ElementId(dto.CalledId),
+                    PartitionId = dto.PartitionId is null ? null : new ElementId(dto.PartitionId),
+                };
+                break;
+            case "activityEdge":
+                element = new UmlActivityEdge(id, End(dto.From), End(dto.To))
+                {
+                    Guard = dto.Guard, Weight = dto.Weight, IsObjectFlow = dto.ObjectFlow ?? false,
+                };
                 break;
             case "transition":
                 element = new UmlTransition(id, End(dto.From), End(dto.To))

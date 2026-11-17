@@ -20,6 +20,8 @@ public sealed class MainUi
     private readonly AppState _state;
     private readonly UserSettings _settings;
     private readonly FileDialogCoordinator _files;
+    private bool _focusAttribute;
+    private bool _focusOperation;
     private readonly CanvasView _canvas;
     private string _nameBuffer = "";
     private ElementId? _nameBufferFor;
@@ -57,6 +59,8 @@ public sealed class MainUi
         DrawModelBrowser();
         DrawCanvas();
         DrawProperties();
+        DrawValidation();
+        _focusAttribute = _focusOperation = false; // a gyorsbillentyű csak abban a képkockában él, amelyben lenyomták
         DrawStatusBar(area + new Vector2(0, size.Y), new Vector2(size.X, StatusBarHeight));
 
         DrawDialogs();
@@ -111,20 +115,49 @@ public sealed class MainUi
         ImGuiP.DockBuilderDockWindow("###panel_model", left);
         ImGuiP.DockBuilderDockWindow("###panel_canvas", center);
         ImGuiP.DockBuilderDockWindow("###panel_properties", bottom);
+        ImGuiP.DockBuilderDockWindow("###panel_validation", bottom);
         ImGuiP.DockBuilderFinish(id);
     }
 
     // ---- menü és gyorsbillentyűk ----
 
+    /// <summary>
+    /// Globális gyorsbillentyűk. Szövegmező szerkesztése közben nem lépnek életbe (a Ctrl+C/X/V és a Ctrl+A a vászoné,
+    /// mert csak ott van értelmük).
+    /// </summary>
     private void HandleShortcuts()
     {
         var io = ImGui.GetIO();
         if (io.WantTextInput || !io.KeyCtrl) return;
 
-        if (ImGui.IsKeyPressed(ImGuiKey.Z) && _state.Stack.CanUndo) _state.Stack.Undo();
+        if (ImGui.IsKeyPressed(ImGuiKey.Z))
+        {
+            if (io.KeyShift) { if (_state.Stack.CanRedo) _state.Stack.Redo(); }
+            else if (_state.Stack.CanUndo) _state.Stack.Undo();
+        }
         if (ImGui.IsKeyPressed(ImGuiKey.Y) && _state.Stack.CanRedo) _state.Stack.Redo();
+
+        if (io.KeyShift)
+        {
+            if (ImGui.IsKeyPressed(ImGuiKey.S)) SaveAs();
+            if (ImGui.IsKeyPressed(ImGuiKey.A)) _focusAttribute = true; // a kijelölt osztály attribútum-mezőjére ugrik
+            if (ImGui.IsKeyPressed(ImGuiKey.O)) _focusOperation = true; // ... és a művelet-mezőre
+            return;
+        }
+
+        if (ImGui.IsKeyPressed(ImGuiKey.N)) _state.NewProject();
+        if (ImGui.IsKeyPressed(ImGuiKey.O)) _files.Request(PromptKind.Open, "dialog.open.title");
+        if (ImGui.IsKeyPressed(ImGuiKey.S)) Save();
         if (ImGui.IsKeyPressed(ImGuiKey.L)) _state.AutoLayout();
     }
+
+    /// <summary>Mentés a megnyitott fájlba; ha még nincs fájl, a "Mentés másként" párbeszédet nyitja.</summary>
+    private void Save()
+    {
+        if (!_state.SaveToCurrentFile()) SaveAs();
+    }
+
+    private void SaveAs() => _files.Request(PromptKind.Save, "dialog.save.title");
 
     private void DrawMenu()
     {
@@ -132,11 +165,11 @@ public sealed class MainUi
 
         if (ImGui.BeginMenu(Loc.Id("menu.file", "menu_file")))
         {
-            if (ImGui.MenuItem(Loc.Id("menu.file.new", "file_new"))) _state.NewProject();
-            if (ImGui.MenuItem(Loc.Id("menu.file.open", "file_open")))
+            if (ImGui.MenuItem(Loc.Id("menu.file.new", "file_new"), "Ctrl+N")) _state.NewProject();
+            if (ImGui.MenuItem(Loc.Id("menu.file.open", "file_open"), "Ctrl+O"))
                 _files.Request(PromptKind.Open, "dialog.open.title");
-            if (ImGui.MenuItem(Loc.Id("menu.file.save", "file_save")))
-                _files.Request(PromptKind.Save, "dialog.save.title");
+            if (ImGui.MenuItem(Loc.Id("menu.file.save", "file_save"), "Ctrl+S")) Save();
+            if (ImGui.MenuItem(Loc.Id("menu.file.saveAs", "file_save_as"), "Ctrl+Shift+S")) SaveAs();
             ImGui.Separator();
             if (ImGui.MenuItem(Loc.Id("menu.file.importXmi", "file_import")))
                 _files.Request(PromptKind.ImportXmi, "dialog.import.title");
@@ -153,6 +186,11 @@ public sealed class MainUi
             var redoLabel = _state.Stack.NextRedoName is { } redo ? Loc.T("menu.edit.redoNamed", redo) : Loc.T("menu.edit.redo");
             if (ImGui.MenuItem(undoLabel + "###edit_undo", "Ctrl+Z", false, _state.Stack.CanUndo)) _state.Stack.Undo();
             if (ImGui.MenuItem(redoLabel + "###edit_redo", "Ctrl+Y", false, _state.Stack.CanRedo)) _state.Stack.Redo();
+            ImGui.Separator();
+            var hasSelection = _state.Selection.Nodes.Count > 0;
+            if (ImGui.MenuItem(Loc.Id("menu.edit.cut", "edit_cut"), "Ctrl+X", false, hasSelection)) _state.CutSelection();
+            if (ImGui.MenuItem(Loc.Id("menu.edit.copy", "edit_copy"), "Ctrl+C", false, hasSelection)) _state.CopySelection();
+            if (ImGui.MenuItem(Loc.Id("menu.edit.paste", "edit_paste"), "Ctrl+V", false, _state.CanPaste)) _state.Paste();
             ImGui.EndMenu();
         }
 
@@ -519,6 +557,7 @@ public sealed class MainUi
             ImGui.SameLine();
             Txt.Text(UmlSyntax.Format(property));
         }
+        if (_focusAttribute) ImGui.SetKeyboardFocusHere();
         if (MemberInput("###add_attribute", "props.addAttribute", ref _attributeInput) is { } attribute)
             AddMember(UmlSyntax.ParseProperty(attribute).Error, () => ClassDiagramCommands.AddProperty(classifier, attribute), ref _attributeInput);
 
@@ -531,6 +570,7 @@ public sealed class MainUi
             ImGui.SameLine();
             Txt.Text(UmlSyntax.Format(operation));
         }
+        if (_focusOperation) ImGui.SetKeyboardFocusHere();
         if (MemberInput("###add_operation", "props.addOperation", ref _operationInput) is { } operationText)
             AddMember(UmlSyntax.ParseOperation(operationText).Error, () => ClassDiagramCommands.AddOperation(classifier, operationText), ref _operationInput);
 
@@ -568,6 +608,47 @@ public sealed class MainUi
 
     // ---- állapotsor ----
 
+    // ---- validáció ----
+
+    /// <summary>A validációs hibák listája; egy sorra kattintva a hibás elem kijelölődik (ha a diagramon áll).</summary>
+    private void DrawValidation()
+    {
+        ImGui.Begin(Loc.Id("panel.validation", "panel_validation"));
+
+        var issues = _state.Issues;
+        if (issues.Count == 0)
+        {
+            Txt.Disabled(Loc.T("validation.none"));
+            ImGui.End();
+            return;
+        }
+
+        for (var i = 0; i < issues.Count; i++)
+        {
+            var issue = issues[i];
+            var name = issue.ElementId is { } id ? _state.Model.Find(id)?.Name : null;
+            var text = Loc.T("validation." + issue.Code, string.IsNullOrEmpty(name) ? Loc.T("model.untitled") : name, issue.Detail ?? "");
+
+            var error = issue.Severity == UmlTool.Core.Validation.ValidationSeverity.Error;
+            ImGui.PushStyleColor(ImGuiCol.Text, error ? new Vector4(0.80f, 0.12f, 0.12f, 1f) : new Vector4(0.60f, 0.38f, 0.00f, 1f));
+            var clicked = ImGui.Selectable(text + "###issue_" + i);
+            ImGui.PopStyleColor();
+
+            if (clicked && issue.ElementId is { } target) SelectIssueTarget(target);
+        }
+        ImGui.End();
+    }
+
+    private void SelectIssueTarget(ElementId id)
+    {
+        var diagram = _state.ActiveDiagram;
+        if (diagram is not null && diagram.Nodes.Any(n => n.ElementId == id)) _state.Selection.SelectNode(id);
+        else if (diagram is not null && diagram.Edges.Any(e => e.ElementId == id)) _state.Selection.SelectEdge(id);
+        else _state.Selection.Clear();
+
+        _state.FocusedElement = id; // a kijelölés változása nullázza, ezért utána állítjuk
+    }
+
     private void DrawStatusBar(Vector2 position, Vector2 size)
     {
         ImGui.SetNextWindowPos(position);
@@ -581,7 +662,7 @@ public sealed class MainUi
         ImGui.SameLine(0, 24);
         Txt.Text(Loc.T("status.selection", selected));
         ImGui.SameLine(0, 24);
-        Txt.Text(Loc.T("status.warnings", 0));
+        Txt.Text(Loc.T("status.warnings", _state.Issues.Count));
         ImGui.End();
     }
 

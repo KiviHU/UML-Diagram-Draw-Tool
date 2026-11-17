@@ -54,6 +54,15 @@ public sealed class CanvasView
     private CanvasToolKind _leftTool;
     private Vector2 _contextWorld;
 
+    // helyben szerkesztés
+    private ElementId? _editing;
+    private LabelEdit? _edit;
+    private string _editBuffer = "";
+    private bool _editFocus;
+    private Vector2 _editAnchor;
+    private float _editWidth;
+    private (Vector2 Min, Vector2 Max) _editorScreenRect;
+
     public CanvasView(AppState state) => _state = state;
 
     public void Draw()
@@ -70,6 +79,7 @@ public sealed class CanvasView
             return;
         }
 
+        ImGui.SetNextItemAllowOverlap(); // a helyben szerkesztő mező a vászon fölött áll, és kapjon egeret
         ImGui.InvisibleButton("##canvas", size,
             ImGuiButtonFlags.MouseButtonLeft | ImGuiButtonFlags.MouseButtonRight | ImGuiButtonFlags.MouseButtonMiddle);
         var hovered = ImGui.IsItemHovered();
@@ -115,6 +125,7 @@ public sealed class CanvasView
                 Loc.T(diagram.Kind == DiagramKind.StateMachine ? "canvas.hint.state" : "canvas.hint"));
         list.PopClipRect();
 
+        DrawInPlaceEditor(origin);
         DrawContextMenu(diagram, size);
         ImGui.End();
     }
@@ -196,8 +207,27 @@ public sealed class CanvasView
             return;
         }
 
+        // Dupla kattintás: töréspont törlése, vagy az elem címkéjének helyben szerkesztése.
+        var overEditor = _edit is not null && Inside(io.MousePos, _editorScreenRect);
+        var handledDouble = false;
+        if (hovered && !overEditor && ImGui.IsMouseDoubleClicked(ImGuiMouseButton.Left) && !_leftActive
+            && _state.ActiveTool == CanvasToolKind.Select)
+        {
+            if (select.RemoveWaypointAt(world) is { } removeWaypoint)
+            {
+                _state.Stack.Execute(removeWaypoint);
+                handledDouble = true;
+            }
+            else
+            {
+                var hit = HitTester.Hit(diagram, world, 1f / viewport.Scale, _state.Selection.Nodes, null, _state.Selection.Edges);
+                if (hit.Kind is HitKind.Node or HitKind.Edge && _state.Model.Find(hit.Id!.Value) is { } target)
+                    handledDouble = BeginEdit(diagram, target);
+            }
+        }
+
         // Bal gomb: az aktív eszköz.
-        if (hovered && ImGui.IsMouseClicked(ImGuiMouseButton.Left))
+        if (hovered && !overEditor && !handledDouble && ImGui.IsMouseClicked(ImGuiMouseButton.Left))
         {
             _leftTool = _state.ActiveTool;
             if (_leftTool.IsPlacement())
@@ -264,8 +294,92 @@ public sealed class CanvasView
         if (ImGui.IsKeyPressed(ImGuiKey.Delete)) DeleteSelection(diagram, fromModel: io.KeyShift);
 
         if (io.KeyCtrl && ImGui.IsKeyPressed(ImGuiKey.Key0)) FitView(diagram, size);
-        if (io.KeyCtrl && ImGui.IsKeyPressed(ImGuiKey.A))
+        if (io.KeyCtrl && !io.KeyShift && ImGui.IsKeyPressed(ImGuiKey.A))
             _state.Selection.SelectNodes(diagram.Nodes.Select(n => n.ElementId), additive: false);
+
+        if (io.KeyCtrl && ImGui.IsKeyPressed(ImGuiKey.C)) _state.CopySelection();
+        if (io.KeyCtrl && ImGui.IsKeyPressed(ImGuiKey.X)) _state.CutSelection();
+        if (io.KeyCtrl && ImGui.IsKeyPressed(ImGuiKey.V)) _state.Paste();
+
+        if (ImGui.IsKeyPressed(ImGuiKey.F2) && _state.CurrentElement() is { } current) BeginEdit(diagram, current);
+    }
+
+    // ---- helyben szerkesztés ----
+
+    private static bool Inside(Vector2 point, (Vector2 Min, Vector2 Max) rect) =>
+        point.X >= rect.Min.X && point.X <= rect.Max.X && point.Y >= rect.Min.Y && point.Y <= rect.Max.Y;
+
+    /// <summary>Megkezdi a címke helyben szerkesztését. Hamis, ha az elemnek nincs szerkeszthető címkéje.</summary>
+    private bool BeginEdit(Diagram diagram, UmlElement element)
+    {
+        if (LabelEditor.For(element) is not { } edit) return false;
+
+        // A mező a csomópont tetején áll, az élnél a vonal közepén.
+        var node = diagram.Nodes.FirstOrDefault(n => n.ElementId == element.Id);
+        if (node is not null)
+        {
+            _editAnchor = node.Position + new Vector2(2, 2);
+            _editWidth = Math.Max(node.Size.X - 4, 140f / Math.Max(_state.Viewport.Zoom, 0.1f));
+        }
+        else if (diagram.Edges.FirstOrDefault(e => e.ElementId == element.Id) is { } edge
+                 && EdgeGeometry.Route(edge, diagram) is { Count: >= 2 } route)
+        {
+            _editAnchor = (route[0] + route[^1]) / 2f - new Vector2(60, 10);
+            _editWidth = 160f / Math.Max(_state.Viewport.Zoom, 0.1f);
+        }
+        else
+        {
+            return false;
+        }
+
+        _editing = element.Id;
+        _edit = edit;
+        _editBuffer = edit.Text;
+        _editFocus = true;
+        return true;
+    }
+
+    private void EndEdit()
+    {
+        _editing = null;
+        _edit = null;
+    }
+
+    /// <summary>
+    /// A szerkesztőmező a vászon fölött: Enter vagy a mező elhagyása megerősít (egyetlen visszavonható parancs),
+    /// az Esc eldob. Érvénytelen szövegnél (például záratlan őrfeltétel) nem változik semmi.
+    /// </summary>
+    private void DrawInPlaceEditor(Vector2 origin)
+    {
+        if (_edit is null) return;
+
+        var viewport = _state.Viewport;
+        var topLeft = origin + viewport.WorldToScreen(_editAnchor);
+        var width = Math.Max(_editWidth * viewport.Zoom, 120f);
+        var height = ImGui.GetFrameHeight();
+        _editorScreenRect = (topLeft, topLeft + new Vector2(width, height));
+
+        ImGui.SetCursorScreenPos(topLeft);
+        ImGui.SetNextItemWidth(width);
+        if (_editFocus)
+        {
+            ImGui.SetKeyboardFocusHere();
+            _editFocus = false;
+        }
+
+        var entered = ImGui.InputText("###inplace_edit", ref _editBuffer, 512,
+            ImGuiInputTextFlags.EnterReturnsTrue | ImGuiInputTextFlags.AutoSelectAll);
+        var deactivated = ImGui.IsItemDeactivated();
+
+        if (ImGui.IsKeyPressed(ImGuiKey.Escape))
+        {
+            EndEdit();
+        }
+        else if (entered || deactivated)
+        {
+            if (_edit.Commit(_editBuffer) is { } command) _state.Stack.Execute(command);
+            EndEdit();
+        }
     }
 
     private void DeleteSelection(Diagram diagram, bool fromModel)
@@ -396,6 +510,10 @@ public sealed class CanvasView
 
         ImGui.Separator();
         var hasSelection = !_state.Selection.IsEmpty;
+        if (ImGui.MenuItem(Loc.Id("menu.edit.cut", "ctx_cut"), "Ctrl+X", false, hasSelection)) _state.CutSelection();
+        if (ImGui.MenuItem(Loc.Id("menu.edit.copy", "ctx_copy"), "Ctrl+C", false, hasSelection)) _state.CopySelection();
+        if (ImGui.MenuItem(Loc.Id("menu.edit.paste", "ctx_paste"), "Ctrl+V", false, _state.CanPaste)) _state.Paste();
+        ImGui.Separator();
         if (ImGui.MenuItem(Loc.Id("canvas.delete.diagram", "ctx_del_diagram"), "Del", false, hasSelection))
             DeleteSelection(diagram, fromModel: false);
         if (ImGui.MenuItem(Loc.Id("canvas.delete.model", "ctx_del_model"), "Shift+Del", false, hasSelection))
@@ -426,14 +544,25 @@ public sealed class CanvasView
                 ZOrder = node.ZOrder, ParentNodeId = node.ParentNodeId,
             });
         }
-        preview.Edges.AddRange(diagram.Edges);
+        // Töréspont húzása közben a modell nem változik: az él előnézeti töréspontokkal rajzolódik.
+        foreach (var edge in diagram.Edges)
+        {
+            if (select.PreviewWaypoints(edge) is not { } previewPoints)
+            {
+                preview.Edges.Add(edge);
+                continue;
+            }
+            var copy = new DiagramEdge(edge.ElementId, edge.SourceNodeId, edge.TargetNodeId);
+            copy.Waypoints.AddRange(previewPoints);
+            preview.Edges.Add(copy);
+        }
 
         // Az osztálydiagramon az élek a dobozok alatt futnak. Az állapotgépen az összetett állapot kitöltése
         // eltakarná a belsejében futó átmeneteket, ezért ott az élek a csomópontok fölé kerülnek.
         var edgesOnTop = diagram.Kind == DiagramKind.StateMachine;
         void DrawEdges()
         {
-            foreach (var edge in diagram.Edges)
+            foreach (var edge in preview.Edges)
                 notation.DrawEdge(edge, preview, model, surface, selection.IsEdgeSelected(edge.ElementId));
         }
 
@@ -449,6 +578,13 @@ public sealed class CanvasView
             if (selected is not null && notation.SizingOf(selected, model).Resizable) DrawHandles(list, origin, viewport, selected);
         }
 
+        // Töréspont-fogópontok: csak pontosan egy kijelölt élnél (négyzet a töréspontnál, kis kör a szakasz felezőjén).
+        if (selection.Edges.Count == 1 && selection.Nodes.Count == 0 && select.State is SelectState.Idle or SelectState.Pressed or SelectState.DragWaypoint)
+        {
+            var selectedEdge = preview.Edges.FirstOrDefault(e => selection.IsEdgeSelected(e.ElementId));
+            if (selectedEdge is not null) DrawWaypointHandles(list, origin, viewport, selectedEdge, preview);
+        }
+
         // Kapcsolatrajzolás előnézete és a célelem kiemelése.
         if (edges.PreviewLine is { } line)
         {
@@ -460,6 +596,24 @@ public sealed class CanvasView
         // Keretes kijelölés.
         if (select.RubberBand is { } band)
             surface.Rect(band.Min, band.Max, NotationStyle.Accent, NotationStyle.AccentFill, 1f);
+    }
+
+    private static void DrawWaypointHandles(ImDrawListPtr list, Vector2 origin, Viewport viewport, DiagramEdge edge, Diagram diagram)
+    {
+        var route = EdgeGeometry.Route(edge, diagram);
+        var half = new Vector2(HandleSize / 2f);
+
+        for (var segment = 0; segment + 1 < route.Count; segment++)
+        {
+            var middle = origin + viewport.WorldToScreen((route[segment] + route[segment + 1]) / 2f);
+            list.AddCircleFilled(middle, HandleSize / 2f, Pack(NotationStyle.HandleFill));
+            list.AddCircle(middle, HandleSize / 2f, Pack(NotationStyle.Accent), 12, 1.2f);
+        }
+        foreach (var point in edge.Waypoints)
+        {
+            var center = origin + viewport.WorldToScreen(point);
+            list.AddRectFilled(center - half, center + half, Pack(NotationStyle.Accent));
+        }
     }
 
     private static void DrawHandles(ImDrawListPtr list, Vector2 origin, Viewport viewport, DiagramNode node)

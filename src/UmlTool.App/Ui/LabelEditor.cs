@@ -1,0 +1,36 @@
+using UmlTool.Core.Commands;
+using UmlTool.Core.Model;
+using UmlTool.Core.Syntax;
+
+namespace UmlTool.App.Ui;
+
+/// <summary>A helyben szerkesztés tartalma: a kiinduló szöveg és a parancs, amelyet a megerősített szövegből kell készíteni.</summary>
+/// <param name="Commit">A szövegből parancsot készít; null, ha a szöveg érvénytelen (ilyenkor nem változik semmi).</param>
+public sealed record LabelEdit(string Text, Func<string, ICommand?> Commit);
+
+/// <summary>
+/// Eldönti, mi szerkeszthető helyben (dupla kattintás vagy F2) egy elemen: a nevek, az átmenet címkéje
+/// ("trigger [guard] / effect"), az aktivitásél őrfeltétele. A pszeudoállapotoknak és az általánosításnak nincs címkéjük.
+/// </summary>
+public static class LabelEditor
+{
+    public static LabelEdit? For(UmlElement? element) => element switch
+    {
+        UmlTransition transition => new LabelEdit(
+            StateSyntax.FormatTransition(transition.Trigger, transition.Guard, transition.Effect),
+            text => StateSyntax.TryParseTransition(text, out _) != TransitionLabelError.None
+                ? null
+                : StateMachineCommands.SetTransitionLabel(transition, text)),
+
+        UmlActivityEdge edge => new LabelEdit(edge.Guard ?? "", text => ActivityCommands.SetGuard(edge, text)),
+
+        UmlAssociation or UmlDependency or UmlClassifier or UmlEnumeration or UmlPackage
+            or UmlState or UmlStateMachine or UmlRegion or UmlActivityNode or UmlPartition
+            => Renaming(element),
+
+        _ => null,
+    };
+
+    private static LabelEdit Renaming(UmlElement element) =>
+        new(element.Name ?? "", text => text == (element.Name ?? "") ? null : ClassDiagramCommands.Rename(element, text));
+}

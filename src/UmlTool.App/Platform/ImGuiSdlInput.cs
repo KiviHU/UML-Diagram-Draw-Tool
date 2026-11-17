@@ -25,6 +25,7 @@ public sealed class ImGuiSdlInput
         [SDL.SDL_Keycode.SDLK_F2] = ImGuiKey.F2,
         [SDL.SDL_Keycode.SDLK_0] = ImGuiKey.Key0,
         [SDL.SDL_Keycode.SDLK_a] = ImGuiKey.A,
+        [SDL.SDL_Keycode.SDLK_n] = ImGuiKey.N,
         [SDL.SDL_Keycode.SDLK_l] = ImGuiKey.L,
         [SDL.SDL_Keycode.SDLK_c] = ImGuiKey.C,
         [SDL.SDL_Keycode.SDLK_o] = ImGuiKey.O,
