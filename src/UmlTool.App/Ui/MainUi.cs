@@ -222,6 +222,8 @@ public sealed class MainUi
                 _state.NewDiagram(DiagramKind.StateMachine);
             if (ImGui.MenuItem(Loc.Id("menu.diagram.newActivity", "diagram_new_activity"))) _state.NewDiagram(DiagramKind.Activity);
             ImGui.Separator();
+            if (ImGui.MenuItem(Loc.Id("menu.diagram.closeTab", "diagram_close_tab"), "Ctrl+W", false, _state.ActiveDiagram is not null))
+                _state.CloseDiagram(_state.ActiveDiagram!);
             var hasNodes = _state.ActiveDiagram is { Nodes.Count: > 0 };
             if (ImGui.MenuItem(Loc.Id("menu.diagram.autoLayout", "diagram_autolayout"), "Ctrl+L", false, hasNodes))
                 _state.AutoLayout();

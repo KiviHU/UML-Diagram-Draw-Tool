@@ -138,6 +138,7 @@
   "new.sendsignal": "signal",
   "new.accepttime": "5 min",
   "new.partition": "Partition",
+  "menu.diagram.closeTab": "Close tab",
   "menu.diagram.newActivity": "New activity diagram",
   "diagram.defaultName.activity": "Activity",
   "canvas.hint.activity": "Pick a tool above (Action, Initial, Decision, …) or right-click to add elements.",
