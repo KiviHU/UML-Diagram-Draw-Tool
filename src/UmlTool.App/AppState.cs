@@ -14,12 +14,29 @@ public sealed class AppState
 {
     private readonly UmlProjectStore _store = new();
     private Selection _selection = new();
+    private Viewport _viewport = new();
 
     public AppState() => NewProject();
 
     public UmlModel Model { get; private set; } = new();
     public CommandStack Stack { get; private set; } = new();
     public Diagram? ActiveDiagram { get; private set; }
+
+    /// <summary>Egy megnyitott diagram (fül) állapota: saját nézet, kijelölés és eszközök, így a váltás nem veszít el semmit.</summary>
+    private sealed class Tab
+    {
+        public required Diagram Diagram { get; init; }
+        public required Viewport Viewport { get; init; }
+        public required Selection Selection { get; init; }
+        public required SelectTool SelectTool { get; init; }
+        public required EdgeTool EdgeTool { get; init; }
+        public CanvasToolKind ActiveTool { get; set; } = CanvasToolKind.Select;
+    }
+
+    private readonly List<Tab> _tabs = new();
+
+    /// <summary>A fülekben megnyitott diagramok, megnyitási sorrendben.</summary>
+    public IReadOnlyList<Diagram> OpenDiagrams => _tabs.Select(t => t.Diagram).ToList();
     public string? FilePath { get; private set; }
 
     /// <summary>A modellböngészőből éppen a vászonra húzott állapotgép (az ImGui húzás-hasznosadata csak jelzés).</summary>
@@ -28,21 +45,13 @@ public sealed class AppState
     /// <summary>A modellböngészőben rákattintott elem, ha az nincs a diagramon (pl. csomag).</summary>
     public ElementId? FocusedElement { get; set; }
 
-    public Selection Selection
-    {
-        get => _selection;
-        private set
-        {
-            _selection = value;
-            _selection.Changed += () => FocusedElement = null;
-        }
-    }
+    public Selection Selection => _selection;
 
     /// <summary>Az utolsó sikertelen fájlművelet szövege; a UI megjeleníti, majd törli.</summary>
     public string? LastError { get; set; }
 
     /// <summary>A vászon nézetablaka (nagyítás, eltolás); projektenként új.</summary>
-    public Viewport Viewport { get; private set; } = new();
+    public Viewport Viewport => _viewport;
 
     /// <summary>Az aktív diagram eszközei; null, ha nincs diagram. Minden projektváltáskor újak készülnek.</summary>
     public SelectTool? SelectTool { get; private set; }
@@ -153,39 +162,87 @@ public sealed class AppState
         ActivateDiagram(diagram);
     }
 
-    /// <summary>Másik diagram megnyitása a vásznon (a modellböngészőből); az eszközök és a nézet újak.</summary>
+    /// <summary>
+    /// Diagram megnyitása vagy a már nyitott fülére váltás. Minden fülnek saját nézete, kijelölése és eszköze van, ezek váltáskor
+    /// megmaradnak; új fül nézete a tartalomhoz illeszkedik. Null: nincs aktív diagram.
+    /// </summary>
     public void ActivateDiagram(Diagram? diagram)
     {
+        // A kilépő fül eszközválasztását megőrizzük.
+        if (ActiveDiagram is not null && _tabs.FirstOrDefault(t => t.Diagram == ActiveDiagram) is { } leaving)
+            leaving.ActiveTool = ActiveTool;
+
         ActiveDiagram = diagram;
-        Selection = new Selection();
         FocusedElement = null;
-        Viewport = new Viewport { DpiScale = 1f };
-        ActiveTool = CanvasToolKind.Select;
         NeedsFit = false;
-        FitViewRequested = diagram is { Nodes.Count: > 0 };
 
         if (diagram is null)
         {
+            _selection = new Selection();
+            _viewport = new Viewport { DpiScale = 1f };
             SelectTool = null;
             EdgeTool = null;
+            ActiveTool = CanvasToolKind.Select;
+            FitViewRequested = false;
             return;
         }
 
+        var tab = _tabs.FirstOrDefault(t => t.Diagram == diagram);
+        var isNew = tab is null;
+        if (tab is null)
+        {
+            tab = CreateTab(diagram);
+            _tabs.Add(tab);
+        }
+
+        _selection = tab.Selection;
+        _viewport = tab.Viewport;
+        SelectTool = tab.SelectTool;
+        EdgeTool = tab.EdgeTool;
+        ActiveTool = tab.ActiveTool;
+        FitViewRequested = isNew && diagram.Nodes.Count > 0;
+    }
+
+    private Tab CreateTab(Diagram diagram)
+    {
+        var selection = new Selection();
+        selection.Changed += () => { if (ReferenceEquals(_selection, selection)) FocusedElement = null; };
+        var viewport = new Viewport { DpiScale = 1f }; // az ImGui koordinátái logikai pontok, a HiDPI-t a backend kezeli
+
         var notation = Notations.For(diagram.Kind);
-        SelectTool = new SelectTool(diagram, Stack, Selection, Viewport)
+        var select = new SelectTool(diagram, Stack, selection, viewport)
         {
             Sizing = node => notation.SizingOf(node, Model),
             HitArea = (node, point) => notation.HitsNode(node, Model, point),
         };
         if (diagram.Kind == DiagramKind.StateMachine)
-            SelectTool.AfterMove = (roots, delta) => StateMachineCommands.ReparentOnMove(Model, diagram, roots, delta,
+            select.AfterMove = (roots, delta) => StateMachineCommands.ReparentOnMove(Model, diagram, roots, delta,
                 Localization.Loc.T("model.stateMachineRegion"));
         else if (diagram.Kind == DiagramKind.Activity)
-            SelectTool.AfterMove = (roots, delta) => ActivityCommands.ReassignPartitions(Model, diagram, roots, delta);
-        EdgeTool = new EdgeTool(diagram, Model, Stack, Selection, Viewport)
+            select.AfterMove = (roots, delta) => ActivityCommands.ReassignPartitions(Model, diagram, roots, delta);
+
+        var edges = new EdgeTool(diagram, Model, Stack, selection, viewport)
         {
             HitArea = (node, point) => notation.HitsNode(node, Model, point),
         };
+        return new Tab { Diagram = diagram, Viewport = viewport, Selection = selection, SelectTool = select, EdgeTool = edges };
+    }
+
+    /// <summary>
+    /// A diagram fülének bezárása (a diagram a modellben marad). Ha az aktív fület zárjuk, a szomszédos fül lép be,
+    /// és ha ez volt az utolsó, nincs aktív diagram.
+    /// </summary>
+    public void CloseDiagram(Diagram diagram)
+    {
+        var index = _tabs.FindIndex(t => t.Diagram == diagram);
+        if (index < 0) return;
+
+        var wasActive = diagram == ActiveDiagram;
+        _tabs.RemoveAt(index);
+        if (!wasActive) return;
+
+        ActiveDiagram = null; // a kilépő fül már nincs a listában
+        ActivateDiagram(_tabs.Count == 0 ? null : _tabs[Math.Min(index, _tabs.Count - 1)].Diagram);
     }
 
     public void NewProject()
@@ -271,12 +328,23 @@ public sealed class AppState
         Stack = new CommandStack();
         // Visszavonás után a megnyitott diagram eltűnhet (például egy új diagram létrehozásának visszavonása).
         Stack.ModelChanged += RefreshIssues;
-        Stack.ModelChanged += () =>
-        {
-            if (ActiveDiagram is not null && !Model.Diagrams.Contains(ActiveDiagram)) ActivateDiagram(Model.Diagrams.FirstOrDefault());
-        };
-        ActivateDiagram(diagram); // az ImGui koordinátái logikai pontok, a HiDPI-t a backend kezeli (DpiScale = 1)
+        Stack.ModelChanged += PruneTabs;
+        _tabs.Clear();
+        ActiveDiagram = null;
+        ActivateDiagram(diagram);
         RefreshIssues();
+    }
+
+    /// <summary>Visszavonás után eltűnt diagramok füleinek bezárása; ha az aktív tűnt el, a következő nyitott (vagy a modell első) diagram lép be.</summary>
+    private void PruneTabs()
+    {
+        var removedActive = ActiveDiagram is not null && !Model.Diagrams.Contains(ActiveDiagram);
+        var index = removedActive ? _tabs.FindIndex(t => t.Diagram == ActiveDiagram) : -1;
+        _tabs.RemoveAll(t => !Model.Diagrams.Contains(t.Diagram));
+        if (!removedActive) return;
+
+        ActiveDiagram = null;
+        ActivateDiagram(_tabs.Count > 0 ? _tabs[Math.Clamp(index, 0, _tabs.Count - 1)].Diagram : Model.Diagrams.FirstOrDefault());
     }
 
     private void Run(Action action)

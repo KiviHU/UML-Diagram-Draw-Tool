@@ -93,9 +93,19 @@ public sealed class CanvasView
     public void Draw()
     {
         ImGui.Begin(Loc.Id("panel.canvas", "panel_canvas"), ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoScrollWithMouse);
+        DrawTabs();
         DrawToolbar();
 
         var diagram = _state.ActiveDiagram;
+        if (!ReferenceEquals(diagram, _drawnDiagram))
+        {
+            // Fülváltáskor a félbehagyott szerkesztés és húzás megszűnik (a kijelölés és a nézet fülenként megmarad).
+            _drawnDiagram = diagram;
+            EndEdit();
+            _leftActive = false;
+            _panning = false;
+            _arranged = false;
+        }
         var origin = ImGui.GetCursorScreenPos();
         var size = ImGui.GetContentRegionAvail();
         if (diagram is null || size.X < 20 || size.Y < 20)
@@ -158,6 +168,57 @@ public sealed class CanvasView
         DrawInPlaceEditor(origin);
         DrawContextMenu(diagram, size);
         ImGui.End();
+    }
+
+    // ---- fülek ----
+
+    private Diagram? _lastActive;
+    private Diagram? _drawnDiagram;
+    private bool _closeActiveRequested;
+
+    /// <summary>
+    /// A megnyitott diagramok fülsora. A fülre kattintás vált, az X bezár (a diagram a modellben marad). Ha az aktív diagram
+    /// kívülről változik (modellböngésző, új diagram), a fület programból választjuk ki: ilyenkor az adott képkockán a
+    /// fülek eredményét nem vesszük figyelembe, különben a korábbi fül visszakapcsolna.
+    /// </summary>
+    private void DrawTabs()
+    {
+        if (_closeActiveRequested)
+        {
+            _closeActiveRequested = false;
+            if (_state.ActiveDiagram is { } active) _state.CloseDiagram(active);
+        }
+
+        var open = _state.OpenDiagrams;
+        if (open.Count == 0)
+        {
+            _lastActive = _state.ActiveDiagram;
+            return;
+        }
+
+        var requested = !ReferenceEquals(_state.ActiveDiagram, _lastActive) ? _state.ActiveDiagram : null;
+        Diagram? toActivate = null;
+        Diagram? toClose = null;
+
+        if (ImGui.BeginTabBar("##diagram_tabs", ImGuiTabBarFlags.FittingPolicyScroll))
+        {
+            foreach (var diagram in open)
+            {
+                var isOpen = true;
+                var flags = ReferenceEquals(diagram, requested) ? ImGuiTabItemFlags.SetSelected : ImGuiTabItemFlags.None;
+                if (ImGui.BeginTabItem(diagram.Name + "###tab_" + diagram.Id.Value, ref isOpen, flags))
+                {
+                    if (requested is null && !ReferenceEquals(diagram, _state.ActiveDiagram)) toActivate = diagram;
+                    ImGui.EndTabItem();
+                }
+                if (!isOpen) toClose = diagram;
+            }
+            ImGui.EndTabBar();
+        }
+
+        if (toClose is not null) _state.CloseDiagram(toClose);
+        else if (toActivate is not null) _state.ActivateDiagram(toActivate);
+        _lastActive = _state.ActiveDiagram;
     }
 
     // ---- eszköztár ----
@@ -324,6 +385,7 @@ public sealed class CanvasView
         if (ImGui.IsKeyPressed(ImGuiKey.Delete)) DeleteSelection(diagram, fromModel: io.KeyShift);
 
         if (io.KeyCtrl && ImGui.IsKeyPressed(ImGuiKey.Key0)) FitView(diagram, size);
+        if (io.KeyCtrl && ImGui.IsKeyPressed(ImGuiKey.W)) _closeActiveRequested = true; // a következő képkockán záródik
         if (io.KeyCtrl && !io.KeyShift && ImGui.IsKeyPressed(ImGuiKey.A))
             _state.Selection.SelectNodes(diagram.Nodes.Select(n => n.ElementId), additive: false);
 

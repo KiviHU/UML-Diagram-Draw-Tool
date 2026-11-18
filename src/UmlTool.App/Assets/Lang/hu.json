@@ -138,6 +138,7 @@
   "new.sendsignal": "jelzés",
   "new.accepttime": "5 perc",
   "new.partition": "Partíció",
+  "menu.diagram.closeTab": "Fül bezárása",
   "menu.diagram.newActivity": "Új aktivitásdiagram",
   "diagram.defaultName.activity": "Aktivitás",
   "canvas.hint.activity": "Válassz eszközt fent (Akció, Kezdő, Döntés, …), vagy jobb gombbal vegyél fel elemet.",
