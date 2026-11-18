@@ -165,6 +165,30 @@ public sealed class UmlProjectStore : IProjectStore
                 dto.Guard = activityEdge.Guard; dto.Weight = activityEdge.Weight;
                 dto.ObjectFlow = activityEdge.IsObjectFlow ? true : null;
                 break;
+            case UmlInteraction:
+                dto.Kind = "interaction";
+                break;
+            case UmlLifeline lifeline:
+                dto.Kind = "lifeline";
+                dto.TypeName = lifeline.TypeName;
+                dto.RepresentsId = lifeline.RepresentsId?.Value;
+                dto.IsActor = lifeline.IsActor ? true : null;
+                break;
+            case UmlMessage message:
+                dto.Kind = "message";
+                dto.From = message.Source.Value; dto.To = message.Target.Value;
+                dto.MessageKind = message.Kind.ToString();
+                dto.Order = message.Order;
+                break;
+            case UmlCombinedFragment fragment:
+                dto.Kind = "combinedFragment";
+                dto.InteractionOperator = fragment.Operator.ToString();
+                break;
+            case UmlOperand operand:
+                dto.Kind = "operand";
+                dto.Guard = operand.Guard;
+                dto.Position = operand.Position;
+                break;
             case UmlTransition transition:
                 dto.Kind = "transition";
                 dto.From = transition.Source.Value; dto.To = transition.Target.Value;
@@ -303,6 +327,29 @@ public sealed class UmlProjectStore : IProjectStore
                 {
                     Guard = dto.Guard, Weight = dto.Weight, IsObjectFlow = dto.ObjectFlow ?? false,
                 };
+                break;
+            case "interaction":
+                element = new UmlInteraction(id);
+                break;
+            case "lifeline":
+                element = new UmlLifeline(id)
+                {
+                    TypeName = dto.TypeName,
+                    RepresentsId = dto.RepresentsId is null ? null : new ElementId(dto.RepresentsId),
+                    IsActor = dto.IsActor ?? false,
+                };
+                break;
+            case "message":
+                element = new UmlMessage(id, End(dto.From), End(dto.To), ParseEnum<MessageKind>(dto.MessageKind ?? ""))
+                {
+                    Order = dto.Order ?? 0,
+                };
+                break;
+            case "combinedFragment":
+                element = new UmlCombinedFragment(id, ParseEnum<InteractionOperator>(dto.InteractionOperator ?? ""));
+                break;
+            case "operand":
+                element = new UmlOperand(id) { Guard = dto.Guard, Position = dto.Position ?? 0 };
                 break;
             case "transition":
                 element = new UmlTransition(id, End(dto.From), End(dto.To))

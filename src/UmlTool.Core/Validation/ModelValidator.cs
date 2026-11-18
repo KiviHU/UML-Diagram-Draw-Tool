@@ -34,6 +34,18 @@ public enum ValidationCode
     UnreachableNode,
     DanglingPartition,
     DanglingCall,
+
+    // szekvenciadiagram
+    MessageBeforeCreate,
+    MessageAfterDestroy,
+    DuplicateCreate,
+    CreateToSelf,
+    ReplyWithoutCall,
+    EmptyMessageName,
+    FragmentWithoutOperand,
+    EmptyOperand,
+    AltSingleOperand,
+    FragmentInterleaved,
 }
 
 /// <param name="ElementId">A hibás elem (a panelből erre lehet ugrani); lehet null.</param>
@@ -56,6 +68,7 @@ public static class ModelValidator
         CheckRelationships(model, issues);
         CheckInheritanceCycles(model, issues);
         CheckActivities(model, issues);
+        CheckSequences(model, issues);
         foreach (var diagram in model.Diagrams) CheckDiagram(model, diagram, issues);
         return issues;
     }
@@ -229,6 +242,85 @@ public static class ModelValidator
 
         foreach (var node in nodes.Where(n => !reached.Contains(n.Id)))
             issues.Add(new ValidationIssue(ValidationCode.UnreachableNode, ValidationSeverity.Warning, node.Id));
+    }
+
+    // ---- szekvenciák ----
+
+    private static void CheckSequences(UmlModel model, List<ValidationIssue> issues)
+    {
+        foreach (var interaction in model.Elements.OfType<UmlInteraction>())
+        {
+            var messages = Sequences.Messages(model, interaction.Id);
+            var fragments = model.Elements.OfType<UmlCombinedFragment>()
+                .Where(f => Sequences.OwningInteraction(model, f)?.Id == interaction.Id).ToList();
+            if (messages.Count == 0 && fragments.Count == 0) continue;
+
+            // Életvonalak: legfeljebb egy létrehozás.
+            foreach (var group in messages.Where(m => m.Kind == MessageKind.Create).GroupBy(m => m.Target).Where(g => g.Count() > 1))
+                issues.Add(new ValidationIssue(ValidationCode.DuplicateCreate, ValidationSeverity.Error, group.Key, model.Find(group.Key)?.Name));
+
+            var paired = Sequences.Activations(model, interaction.Id)
+                .Where(a => a.EndMessage is not null).Select(a => a.EndMessage!.Value).ToHashSet();
+            var spans = new Dictionary<ElementId, LifelineSpan>();
+
+            foreach (var message in messages)
+            {
+                if (message.Kind == MessageKind.Create && message.Source == message.Target)
+                    issues.Add(new ValidationIssue(ValidationCode.CreateToSelf, ValidationSeverity.Error, message.Id, message.Name));
+                if (message.Kind is MessageKind.Sync or MessageKind.Async && string.IsNullOrWhiteSpace(message.Name))
+                    issues.Add(new ValidationIssue(ValidationCode.EmptyMessageName, ValidationSeverity.Warning, message.Id));
+                if (message.Kind == MessageKind.Reply && !paired.Contains(message.Id))
+                    issues.Add(new ValidationIssue(ValidationCode.ReplyWithoutCall, ValidationSeverity.Warning, message.Id, message.Name));
+
+                foreach (var end in new[] { message.Source, message.Target }.Distinct())
+                {
+                    if (model.Find(end) is not UmlLifeline) continue; // a lógó véget a DanglingRelationship jelzi
+                    if (!spans.TryGetValue(end, out var span)) spans[end] = span = Sequences.SpanOf(model, interaction.Id, end);
+
+                    if (span.CreatedAt is { } created && message.Order < created)
+                        issues.Add(new ValidationIssue(ValidationCode.MessageBeforeCreate, ValidationSeverity.Error, message.Id, model.Find(end)?.Name));
+                    else if (span.DestroyedAt is { } destroyed && message.Order > destroyed)
+                        issues.Add(new ValidationIssue(ValidationCode.MessageAfterDestroy, ValidationSeverity.Error, message.Id, model.Find(end)?.Name));
+                }
+            }
+
+            foreach (var fragment in fragments) CheckFragment(model, fragment, messages, issues);
+        }
+    }
+
+    private static void CheckFragment(UmlModel model, UmlCombinedFragment fragment, List<UmlMessage> messages, List<ValidationIssue> issues)
+    {
+        var operands = Sequences.Operands(model, fragment.Id);
+        var op = fragment.Operator.ToString().ToLowerInvariant();
+        if (operands.Count == 0)
+        {
+            issues.Add(new ValidationIssue(ValidationCode.FragmentWithoutOperand, ValidationSeverity.Error, fragment.Id, op));
+            return;
+        }
+        if (fragment.Operator == InteractionOperator.Alt && operands.Count == 1)
+            issues.Add(new ValidationIssue(ValidationCode.AltSingleOperand, ValidationSeverity.Warning, fragment.Id));
+
+        // Az operandusok egymás után állnak, és a fragmens területére nem esik idegen üzenet.
+        var interleaved = false;
+        (double First, double Last)? previous = null;
+        foreach (var operand in operands)
+        {
+            if (Sequences.Extent(model, operand) is not { } extent)
+            {
+                issues.Add(new ValidationIssue(ValidationCode.EmptyOperand, ValidationSeverity.Warning, operand.Id, operand.Guard));
+                continue;
+            }
+            if (previous is { } p && p.Last >= extent.First) interleaved = true;
+            previous = extent;
+        }
+
+        if (Sequences.Extent(model, fragment) is { } whole)
+        {
+            var own = Sequences.MessagesWithin(model, fragment).Select(m => m.Id).ToHashSet();
+            if (messages.Any(m => !own.Contains(m.Id) && m.Order > whole.First && m.Order < whole.Last)) interleaved = true;
+        }
+        if (interleaved)
+            issues.Add(new ValidationIssue(ValidationCode.FragmentInterleaved, ValidationSeverity.Error, fragment.Id, op));
     }
 
     // ---- diagramok ----
