@@ -150,6 +150,26 @@ public static class Sequences
     public static IEnumerable<UmlElement> ChildrenOf(UmlModel model, ElementId container) =>
         model.Elements.Where(e => e.OwnerId == container && e is UmlMessage or UmlCombinedFragment);
 
+    /// <summary>
+    /// A tároló gyermekei időrendben: az üzenetek a sorszámukkal, a fragmensek a bennük álló legkorábbi üzenet sorszámával
+    /// rendeződnek (az üres fragmens a végére kerül). Az XMI-export és a rajzolás is ebben a sorrendben járja be a szerkezetet.
+    /// </summary>
+    public static List<UmlElement> OrderedChildren(UmlModel model, ElementId container)
+    {
+        var keyed = new List<(double Key, UmlElement Element)>();
+        foreach (var child in ChildrenOf(model, container))
+        {
+            if (child is UmlMessage message)
+            {
+                keyed.Add((message.Order, message));
+                continue;
+            }
+            var orders = MessagesWithin(model, child).Select(m => m.Order).ToList();
+            keyed.Add((orders.Count == 0 ? double.MaxValue : orders.Min(), child));
+        }
+        return keyed.OrderBy(k => k.Key).Select(k => k.Element).ToList();
+    }
+
     /// <summary>Az elem és minden leszármazottja (operandusok, fragmensek, üzenetek) a tulajdonosláncon át.</summary>
     public static IEnumerable<UmlMessage> MessagesWithin(UmlModel model, UmlElement root)
     {

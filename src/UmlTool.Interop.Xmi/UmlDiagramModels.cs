@@ -305,6 +305,13 @@ namespace EclipseUML2Integration
         public string? Id { get; set; }
         public string? Name { get; set; }
         public string? RepresentsId { get; set; }
+
+        /// <summary>A képviselt résztvevő (tulajdonság) típusának neve; null, ha nincs típus.</summary>
+        public string? TypeName { get; set; }
+
+        /// <summary>A típus metaosztálya (például Actor, Class); null, ha nincs típus.</summary>
+        public string? TypeMetaclass { get; set; }
+
         public List<string> CoveredElementIds { get; } = new List<string>();
     }
 

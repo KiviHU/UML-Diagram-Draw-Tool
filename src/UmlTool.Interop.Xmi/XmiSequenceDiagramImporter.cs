@@ -27,6 +27,7 @@ namespace EclipseUML2Integration
 					Name = XmiDiagramXml.GetAttribute(lifeline, "name"),
 					RepresentsId = XmiDiagramXml.GetAttribute(lifeline, "represents")
 				};
+				ReadParticipantType(model, umlLifeline);
 				umlLifeline.CoveredElementIds.AddRange(XmiDiagramXml.GetIdList(
 					XmiDiagramXml.GetAttribute(lifeline, "coveredBy")));
 				diagram.Lifelines.Add(umlLifeline);
@@ -66,6 +67,31 @@ namespace EclipseUML2Integration
 				}));
 
 			return diagram;
+		}
+
+		/// <summary>
+		/// Az életvonal által képviselt tulajdonság (represents) típusa: a type hivatkozás feloldva az elem nevére és
+		/// metaosztályára, vagy a könyvtári href utolsó tagja.
+		/// </summary>
+		private static void ReadParticipantType(XElement model, UmlLifeline lifeline)
+		{
+			if (lifeline.RepresentsId is not { } representsId) return;
+			var property = model.Descendants().FirstOrDefault(element => XmiDiagramXml.GetId(element) == representsId);
+			if (property is null) return;
+
+			var typeId = XmiDiagramXml.GetAttribute(property, "type");
+			if (typeId is not null)
+			{
+				var type = model.Descendants().FirstOrDefault(element => XmiDiagramXml.GetId(element) == typeId);
+				lifeline.TypeName = type is null ? null : XmiDiagramXml.GetAttribute(type, "name");
+				lifeline.TypeMetaclass = type is null ? null : XmiDiagramXml.GetMetaclass(type);
+				return;
+			}
+
+			var href = property.Elements().FirstOrDefault(child => child.Name.LocalName == "type") is { } typeElement
+				? XmiDiagramXml.GetAttribute(typeElement, "href")
+				: null;
+			if (href is not null) lifeline.TypeName = href.Substring(href.LastIndexOf('#') + 1);
 		}
 
 		private static UmlInteractionFragment ReadFragment(XElement element)
