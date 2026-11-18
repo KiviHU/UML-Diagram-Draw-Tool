@@ -58,6 +58,16 @@ internal sealed class ElementDto
     public string? Weight { get; set; }
     public bool? ObjectFlow { get; set; }
 
+    // szekvencia: lifeline (typeName, representsId, isActor), message (from/to + messageKind, order),
+    // combinedFragment (interactionOperator), operand (guard + position)
+    public string? TypeName { get; set; }
+    public string? RepresentsId { get; set; }
+    public bool? IsActor { get; set; }
+    public string? MessageKind { get; set; }
+    public double? Order { get; set; }
+    public string? InteractionOperator { get; set; }
+    public int? Position { get; set; }
+
     /// <summary>Csak akkor szerepel, ha hamis (a hiányzó érték igaz: a régi fájlok mindkét irányban navigálhatóak).</summary>
     public bool? Navigable1 { get; set; }
     public bool? Navigable2 { get; set; }

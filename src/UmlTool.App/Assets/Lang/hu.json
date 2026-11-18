@@ -238,5 +238,15 @@
   "validation.JoinTooFewIncoming": "Az egyesítésnek legalább két bejövő éle kell.",
   "validation.UnreachableNode": "{0}: a kezdő csomópontból nem érhető el.",
   "validation.DanglingPartition": "{0}: a partíció hiányzik.",
-  "validation.DanglingCall": "{0}: a hívott aktivitás hiányzik."
+  "validation.DanglingCall": "{0}: a hívott aktivitás hiányzik.",
+  "validation.MessageBeforeCreate": "{0}: az életvonal létrehozása előtti üzenet.",
+  "validation.MessageAfterDestroy": "{0}: az életvonal megszüntetése utáni üzenet.",
+  "validation.DuplicateCreate": "{0}: az életvonalat többször hozzák létre.",
+  "validation.CreateToSelf": "Az életvonal nem hozhatja létre önmagát.",
+  "validation.ReplyWithoutCall": "A válaszüzenethez nincs szinkron hívás.",
+  "validation.EmptyMessageName": "Az üzenetnek nincs neve.",
+  "validation.FragmentWithoutOperand": "A(z) {1} fragmensnek nincs operandusa.",
+  "validation.EmptyOperand": "Üres operandus ({1}).",
+  "validation.AltSingleOperand": "Az alt fragmensnek legalább két ág (operandus) kell.",
+  "validation.FragmentInterleaved": "A(z) {1} fragmens operandusai nem egymás után állnak, vagy idegen üzenet esik közéjük."
 }

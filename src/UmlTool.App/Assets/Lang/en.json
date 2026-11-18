@@ -238,5 +238,15 @@
   "validation.JoinTooFewIncoming": "A join needs at least two incoming edges.",
   "validation.UnreachableNode": "{0}: not reachable from the initial node.",
   "validation.DanglingPartition": "{0}: the partition is missing.",
-  "validation.DanglingCall": "{0}: the called activity is missing."
+  "validation.DanglingCall": "{0}: the called activity is missing.",
+  "validation.MessageBeforeCreate": "{0}: message before the lifeline is created.",
+  "validation.MessageAfterDestroy": "{0}: message after the lifeline is destroyed.",
+  "validation.DuplicateCreate": "{0}: the lifeline is created more than once.",
+  "validation.CreateToSelf": "A lifeline cannot create itself.",
+  "validation.ReplyWithoutCall": "The reply message has no matching synchronous call.",
+  "validation.EmptyMessageName": "The message has no name.",
+  "validation.FragmentWithoutOperand": "The {1} fragment has no operands.",
+  "validation.EmptyOperand": "Empty operand ({1}).",
+  "validation.AltSingleOperand": "An alt fragment needs at least two branches (operands).",
+  "validation.FragmentInterleaved": "The operands of the {1} fragment are not consecutive, or a foreign message falls between them."
 }

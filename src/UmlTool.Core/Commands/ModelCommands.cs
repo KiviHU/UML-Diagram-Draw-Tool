@@ -229,13 +229,14 @@ public sealed class DeleteFromModelCommand : ICommand
 
         var ids = new HashSet<ElementId> { _elementId };
 
-        // Az állapotgép elemei (régiók, benne álló állapotok és pszeudoállapotok) a tulajdonosukkal együtt mennek.
+        // Az állapotgép elemei (régiók, benne álló állapotok és pszeudoállapotok) és a szekvencia elemei (életvonalak, üzenetek,
+        // fragmensek, operandusok) a tulajdonosukkal együtt mennek.
         bool grew;
         do
         {
             grew = false;
             foreach (var owned in _model.Elements)
-                if (StateMachines.IsStateMachineElement(owned) && owned.OwnerId is { } ownerId && ids.Contains(ownerId) && ids.Add(owned.Id))
+                if ((StateMachines.IsStateMachineElement(owned) || Sequences.IsSequenceElement(owned)) && owned.OwnerId is { } ownerId && ids.Contains(ownerId) && ids.Add(owned.Id))
                     grew = true;
         } while (grew);
 
