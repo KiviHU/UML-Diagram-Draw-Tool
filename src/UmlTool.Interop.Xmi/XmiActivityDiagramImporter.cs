@@ -1,5 +1,6 @@
 using System.IO;
 using System.Linq;
+using System.Xml.Linq;
 
 namespace EclipseUML2Integration
 {
@@ -27,7 +28,19 @@ namespace EclipseUML2Integration
 					Body = node.Elements()
 						.FirstOrDefault(child => child.Name.LocalName == "body")?.Value
 				};
-				activityNode.IncomingIds.AddRange(XmiDiagramXml.GetIdList(
+				activityNode.BehaviorId = XmiDiagramXml.GetAttribute(node, "behavior");
+					activityNode.TypeName = ResolveTypeName(model, node);
+					if (node.Elements().FirstOrDefault(child => child.Name.LocalName == "trigger") is { } trigger)
+					{
+						activityNode.TriggerName = XmiDiagramXml.GetAttribute(trigger, "name");
+						if (XmiDiagramXml.GetAttribute(trigger, "event") is { } eventId)
+						{
+							activityNode.EventMetaclass = model.Descendants()
+								.Where(element => XmiDiagramXml.GetId(element) == eventId)
+								.Select(XmiDiagramXml.GetMetaclass).FirstOrDefault();
+						}
+					}
+					activityNode.IncomingIds.AddRange(XmiDiagramXml.GetIdList(
 					XmiDiagramXml.GetAttribute(node, "incoming")));
 				activityNode.OutgoingIds.AddRange(XmiDiagramXml.GetIdList(
 					XmiDiagramXml.GetAttribute(node, "outgoing")));
@@ -82,6 +95,22 @@ namespace EclipseUML2Integration
 			}
 
 			return diagram;
+		}
+
+		/// <summary>A csomópont típusának neve: a type hivatkozás feloldva az elemre, vagy a könyvtári href utolsó tagja.</summary>
+		private static string? ResolveTypeName(XElement model, XElement node)
+		{
+			var type = XmiDiagramXml.GetAttribute(node, "type");
+			if (type is not null)
+			{
+				return model.Descendants().Where(element => XmiDiagramXml.GetId(element) == type)
+					.Select(element => XmiDiagramXml.GetAttribute(element, "name")).FirstOrDefault();
+			}
+
+			var href = node.Elements().FirstOrDefault(child => child.Name.LocalName == "type") is { } typeElement
+				? XmiDiagramXml.GetAttribute(typeElement, "href")
+				: null;
+			return href is null ? null : href.Substring(href.LastIndexOf('#') + 1);
 		}
 	}
 }

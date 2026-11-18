@@ -165,6 +165,10 @@ public static class XmiCoreExporter
                         parent.Add(WriteStateMachine(machine, children));
                         break;
 
+                    case UmlActivity activity:
+                        parent.Add(WriteActivity(activity, children, parent));
+                        break;
+
                     case UmlEnumeration enumeration:
                         var enumerationElement = NewPackaged("uml:Enumeration", enumeration);
                         var index = 0;
@@ -176,6 +180,126 @@ public static class XmiCoreExporter
                         break;
                 }
             }
+        }
+
+        // ---- aktivitás ----
+
+        /// <summary>
+        /// Az aktivitás csomópontjai (node), élei (edge) és partíciói (group) az UML2 szerkezetében. A csomópontok
+        /// incoming/outgoing listáját az élekből számoljuk. Az eseményeknek és a jelzésnek a felirat a nevük (a trigger
+        /// neve is), az időeseményhez TimeEvent elem tartozik a tartalmazó csomagban.
+        /// </summary>
+        private XElement WriteActivity(UmlActivity activity, ILookup<string, UmlElement> children, XElement container)
+        {
+            var element = NewPackaged("uml:Activity", activity);
+            var nodes = children[activity.Id.Value].OfType<UmlActivityNode>().ToList();
+            var nodeIds = nodes.Select(n => n.Id).ToHashSet();
+            var edges = _model.Elements.OfType<UmlActivityEdge>()
+                .Where(e => nodeIds.Contains(e.Source) && nodeIds.Contains(e.Target)).ToList();
+
+            foreach (var node in nodes)
+            {
+                var result = WriteActivityNode(node, container);
+                var incoming = edges.Where(e => e.Target == node.Id).Select(e => e.Id.Value).ToList();
+                var outgoing = edges.Where(e => e.Source == node.Id).Select(e => e.Id.Value).ToList();
+                if (incoming.Count > 0) result.SetAttributeValue("incoming", string.Join(" ", incoming));
+                if (outgoing.Count > 0) result.SetAttributeValue("outgoing", string.Join(" ", outgoing));
+                if (node.PartitionId is { } partition && _model.Find(partition) is UmlPartition)
+                    result.SetAttributeValue("inPartition", partition.Value);
+                element.Add(result);
+            }
+
+            foreach (var edge in edges) element.Add(WriteActivityEdge(edge));
+
+            foreach (var partition in children[activity.Id.Value].OfType<UmlPartition>())
+            {
+                var group = new XElement("group",
+                    new XAttribute(Xmi + "type", "uml:ActivityPartition"),
+                    new XAttribute(Xmi + "id", partition.Id.Value));
+                if (partition.Name is not null) group.SetAttributeValue("name", partition.Name);
+                var members = nodes.Where(n => n.PartitionId == partition.Id).Select(n => n.Id.Value).ToList();
+                if (members.Count > 0) group.SetAttributeValue("node", string.Join(" ", members));
+                element.Add(group);
+            }
+            return element;
+        }
+
+        private XElement WriteActivityNode(UmlActivityNode node, XElement container)
+        {
+            var type = node.Kind switch
+            {
+                ActivityNodeKind.Action => "uml:OpaqueAction",
+                ActivityNodeKind.CallActivity => "uml:CallBehaviorAction",
+                ActivityNodeKind.Initial => "uml:InitialNode",
+                ActivityNodeKind.ActivityFinal => "uml:ActivityFinalNode",
+                ActivityNodeKind.FlowFinal => "uml:FlowFinalNode",
+                ActivityNodeKind.Decision => "uml:DecisionNode",
+                ActivityNodeKind.Merge => "uml:MergeNode",
+                ActivityNodeKind.Fork => "uml:ForkNode",
+                ActivityNodeKind.Join => "uml:JoinNode",
+                ActivityNodeKind.Object => "uml:CentralBufferNode",
+                ActivityNodeKind.SendSignal => "uml:SendSignalAction",
+                _ => "uml:AcceptEventAction",
+            };
+            var result = new XElement("node", new XAttribute(Xmi + "type", type), new XAttribute(Xmi + "id", node.Id.Value));
+
+            var eventKind = node.Kind is ActivityNodeKind.AcceptEvent or ActivityNodeKind.AcceptTimeEvent or ActivityNodeKind.SendSignal;
+            var label = eventKind ? node.Text ?? node.Name : node.Name;
+            if (!string.IsNullOrEmpty(label)) result.SetAttributeValue("name", label);
+
+            switch (node.Kind)
+            {
+                case ActivityNodeKind.CallActivity when node.CalledActivityId is { } called && _model.Find(called) is UmlActivity:
+                    result.SetAttributeValue("behavior", called.Value);
+                    break;
+
+                case ActivityNodeKind.Object:
+                    ApplyType(result, node.Text);
+                    break;
+
+                case ActivityNodeKind.AcceptEvent or ActivityNodeKind.AcceptTimeEvent:
+                    var trigger = new XElement("trigger", new XAttribute(Xmi + "id", Derive(node.Id, "trigger").Value));
+                    if (!string.IsNullOrEmpty(node.Text)) trigger.SetAttributeValue("name", node.Text);
+                    if (node.Kind == ActivityNodeKind.AcceptTimeEvent)
+                    {
+                        var eventId = Derive(node.Id, "event");
+                        trigger.SetAttributeValue("event", eventId.Value);
+                        var timeEvent = new XElement("packagedElement",
+                            new XAttribute(Xmi + "type", "uml:TimeEvent"),
+                            new XAttribute(Xmi + "id", eventId.Value));
+                        if (!string.IsNullOrEmpty(node.Text)) timeEvent.SetAttributeValue("name", node.Text);
+                        container.Add(timeEvent);
+                    }
+                    result.Add(trigger);
+                    break;
+            }
+            return result;
+        }
+
+        private XElement WriteActivityEdge(UmlActivityEdge edge)
+        {
+            var result = new XElement("edge",
+                new XAttribute(Xmi + "type", edge.IsObjectFlow ? "uml:ObjectFlow" : "uml:ControlFlow"),
+                new XAttribute(Xmi + "id", edge.Id.Value));
+            if (edge.Name is not null) result.SetAttributeValue("name", edge.Name);
+            result.SetAttributeValue("source", edge.Source.Value);
+            result.SetAttributeValue("target", edge.Target.Value);
+
+            if (!string.IsNullOrWhiteSpace(edge.Guard))
+                result.Add(new XElement("guard",
+                    new XAttribute(Xmi + "type", "uml:LiteralString"),
+                    new XAttribute(Xmi + "id", Derive(edge.Id, "guard").Value),
+                    new XAttribute("value", edge.Guard!.Trim())));
+            if (!string.IsNullOrWhiteSpace(edge.Weight))
+            {
+                var weight = edge.Weight!.Trim();
+                var integer = int.TryParse(weight, out _);
+                result.Add(new XElement("weight",
+                    new XAttribute(Xmi + "type", integer ? "uml:LiteralInteger" : "uml:LiteralString"),
+                    new XAttribute(Xmi + "id", Derive(edge.Id, "weight").Value),
+                    new XAttribute("value", weight)));
+            }
+            return result;
         }
 
         // ---- állapotgép ----

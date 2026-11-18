@@ -2,7 +2,7 @@ using System.Xml;
 
 namespace UmlTool.Interop.Xmi;
 
-public enum XmiDiagramKind { Class, StateMachine }
+public enum XmiDiagramKind { Class, StateMachine, Activity }
 
 /// <summary>Az XMI fájl tartalma alapján eldönti, melyik importer olvassa: osztály-, vagy ha nincs osztály, állapotgép-diagram.</summary>
 public static class XmiFileKind
@@ -12,6 +12,7 @@ public static class XmiFileKind
     public static XmiDiagramKind Detect(string path)
     {
         var hasStateMachine = false;
+        var hasActivity = false;
         using var reader = XmlReader.Create(path, new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null });
         while (reader.Read())
         {
@@ -24,8 +25,12 @@ public static class XmiFileKind
                 case "uml:StateMachine":
                     hasStateMachine = true;
                     break;
+                case "uml:Activity":
+                    hasActivity = true;
+                    break;
             }
         }
-        return hasStateMachine ? XmiDiagramKind.StateMachine : XmiDiagramKind.Class;
+        if (hasStateMachine) return XmiDiagramKind.StateMachine;
+        return hasActivity ? XmiDiagramKind.Activity : XmiDiagramKind.Class;
     }
 }
