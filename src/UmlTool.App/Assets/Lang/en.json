@@ -271,5 +271,11 @@
   "validation.FragmentWithoutOperand": "The {1} fragment has no operands.",
   "validation.EmptyOperand": "Empty operand ({1}).",
   "validation.AltSingleOperand": "An alt fragment needs at least two branches (operands).",
-  "validation.FragmentInterleaved": "The operands of the {1} fragment are not consecutive, or a foreign message falls between them."
+  "validation.FragmentInterleaved": "The operands of the {1} fragment are not consecutive, or a foreign message falls between them.",
+  "validation.IsolatedActor": "The actor {1} is not connected to any use case.",
+  "validation.IsolatedUseCase": "The use case {1} has no relationships.",
+  "validation.IncludeCycle": "The use case {1} includes itself (indirectly).",
+  "validation.MixedGeneralization": "There is no generalization between an actor and a use case.",
+  "validation.UnknownExtensionPoint": "The base use case has no extension point \"{1}\".",
+  "validation.DanglingSubject": "{0}: the system boundary is missing."
 }

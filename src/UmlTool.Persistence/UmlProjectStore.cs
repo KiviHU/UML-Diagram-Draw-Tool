@@ -189,6 +189,27 @@ public sealed class UmlProjectStore : IProjectStore
                 dto.Guard = operand.Guard;
                 dto.Position = operand.Position;
                 break;
+            case UmlActor actor:
+                dto.Kind = "actor";
+                dto.ActorRole = actor.Role == ActorRole.None ? null : actor.Role.ToString();
+                break;
+            case UmlUseCase useCase:
+                dto.Kind = "useCase";
+                dto.SubjectId = useCase.SubjectId?.Value;
+                dto.ExtensionPoints = useCase.ExtensionPoints.Count == 0 ? null : useCase.ExtensionPoints.ToList();
+                break;
+            case UmlSubject:
+                dto.Kind = "subject";
+                break;
+            case UmlInclude include:
+                dto.Kind = "include";
+                dto.From = include.Including.Value; dto.To = include.Included.Value;
+                break;
+            case UmlExtend extend:
+                dto.Kind = "extend";
+                dto.From = extend.Extension.Value; dto.To = extend.Base.Value;
+                dto.ExtensionPoint = extend.ExtensionPoint; dto.Condition = extend.Condition;
+                break;
             case UmlTransition transition:
                 dto.Kind = "transition";
                 dto.From = transition.Source.Value; dto.To = transition.Target.Value;
@@ -350,6 +371,23 @@ public sealed class UmlProjectStore : IProjectStore
                 break;
             case "operand":
                 element = new UmlOperand(id) { Guard = dto.Guard, Position = dto.Position ?? 0 };
+                break;
+            case "actor":
+                element = new UmlActor(id) { Role = dto.ActorRole is null ? ActorRole.None : ParseEnum<ActorRole>(dto.ActorRole) };
+                break;
+            case "useCase":
+                var useCase = new UmlUseCase(id) { SubjectId = dto.SubjectId is null ? null : new ElementId(dto.SubjectId) };
+                useCase.ExtensionPoints.AddRange(dto.ExtensionPoints ?? new());
+                element = useCase;
+                break;
+            case "subject":
+                element = new UmlSubject(id);
+                break;
+            case "include":
+                element = new UmlInclude(id, End(dto.From), End(dto.To));
+                break;
+            case "extend":
+                element = new UmlExtend(id, End(dto.From), End(dto.To)) { ExtensionPoint = dto.ExtensionPoint, Condition = dto.Condition };
                 break;
             case "transition":
                 element = new UmlTransition(id, End(dto.From), End(dto.To))

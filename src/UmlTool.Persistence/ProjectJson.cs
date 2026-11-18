@@ -68,6 +68,14 @@ internal sealed class ElementDto
     public string? InteractionOperator { get; set; }
     public int? Position { get; set; }
 
+    // használati eset: actor (actorRole), useCase (subjectId, extensionPoints), include (from = tartalmazó, to = tartalmazott),
+    // extend (from = kiterjesztés, to = alap, extensionPoint, condition)
+    public string? ActorRole { get; set; }
+    public string? SubjectId { get; set; }
+    public List<string>? ExtensionPoints { get; set; }
+    public string? ExtensionPoint { get; set; }
+    public string? Condition { get; set; }
+
     /// <summary>Csak akkor szerepel, ha hamis (a hiányzó érték igaz: a régi fájlok mindkét irányban navigálhatóak).</summary>
     public bool? Navigable1 { get; set; }
     public bool? Navigable2 { get; set; }

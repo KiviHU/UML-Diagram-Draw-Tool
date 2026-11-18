@@ -46,6 +46,14 @@ public enum ValidationCode
     EmptyOperand,
     AltSingleOperand,
     FragmentInterleaved,
+
+    // használati eset diagram
+    IsolatedActor,
+    IsolatedUseCase,
+    IncludeCycle,
+    MixedGeneralization,
+    UnknownExtensionPoint,
+    DanglingSubject,
 }
 
 /// <param name="ElementId">A hibás elem (a panelből erre lehet ugrani); lehet null.</param>
@@ -69,6 +77,7 @@ public static class ModelValidator
         CheckInheritanceCycles(model, issues);
         CheckActivities(model, issues);
         CheckSequences(model, issues);
+        CheckUseCases(model, issues);
         foreach (var diagram in model.Diagrams) CheckDiagram(model, diagram, issues);
         return issues;
     }
@@ -242,6 +251,47 @@ public static class ModelValidator
 
         foreach (var node in nodes.Where(n => !reached.Contains(n.Id)))
             issues.Add(new ValidationIssue(ValidationCode.UnreachableNode, ValidationSeverity.Warning, node.Id));
+    }
+
+    // ---- használati esetek ----
+
+    private static void CheckUseCases(UmlModel model, List<ValidationIssue> issues)
+    {
+        foreach (var element in model.Elements.Where(e => e is UmlActor or UmlUseCase or UmlSubject))
+            if (string.IsNullOrWhiteSpace(element.Name))
+                issues.Add(new ValidationIssue(ValidationCode.EmptyName, ValidationSeverity.Warning, element.Id));
+
+        foreach (var actor in model.Elements.OfType<UmlActor>())
+            if (!UseCases.RelationshipsOf(model, actor.Id).Any())
+                issues.Add(new ValidationIssue(ValidationCode.IsolatedActor, ValidationSeverity.Warning, actor.Id, actor.Name));
+
+        foreach (var useCase in model.Elements.OfType<UmlUseCase>())
+        {
+            if (!UseCases.RelationshipsOf(model, useCase.Id).Any())
+                issues.Add(new ValidationIssue(ValidationCode.IsolatedUseCase, ValidationSeverity.Warning, useCase.Id, useCase.Name));
+
+            if (useCase.SubjectId is { } subjectId && model.Find(subjectId) is not UmlSubject)
+                issues.Add(new ValidationIssue(ValidationCode.DanglingSubject, ValidationSeverity.Error, useCase.Id, useCase.Name));
+
+            // A körkörös tartalmazás értelmetlen: a használati eset (közvetve) önmagát tartalmazná.
+            if (UseCases.IncludedBy(model, useCase.Id).Contains(useCase.Id))
+                issues.Add(new ValidationIssue(ValidationCode.IncludeCycle, ValidationSeverity.Error, useCase.Id, useCase.Name));
+        }
+
+        foreach (var generalization in model.Elements.OfType<UmlGeneralization>())
+        {
+            var specific = model.Find(generalization.Specific);
+            var general = model.Find(generalization.General);
+            if (specific is UmlActor && general is UmlUseCase || specific is UmlUseCase && general is UmlActor)
+                issues.Add(new ValidationIssue(ValidationCode.MixedGeneralization, ValidationSeverity.Error, generalization.Id));
+        }
+
+        foreach (var extend in model.Elements.OfType<UmlExtend>())
+        {
+            if (string.IsNullOrWhiteSpace(extend.ExtensionPoint) || model.Find(extend.Base) is not UmlUseCase baseCase) continue;
+            if (!baseCase.ExtensionPoints.Contains(extend.ExtensionPoint!.Trim()))
+                issues.Add(new ValidationIssue(ValidationCode.UnknownExtensionPoint, ValidationSeverity.Warning, extend.Id, extend.ExtensionPoint));
+        }
     }
 
     // ---- szekvenciák ----
