@@ -78,6 +78,8 @@ public static class XmiCoreExporter
         private readonly Dictionary<string, XElement> _containers = new();
         private readonly Dictionary<string, ElementId> _localTypes = new(StringComparer.Ordinal);
         private readonly List<XElement> _localTypeElements = new();
+        private Dictionary<ElementId, ElementId> _sendIds = new();
+        private Dictionary<ElementId, ElementId> _receiveIds = new();
 
         public Writer(UmlModel model)
         {
@@ -169,6 +171,10 @@ public static class XmiCoreExporter
                         parent.Add(WriteActivity(activity, children, parent));
                         break;
 
+                    case UmlInteraction interaction:
+                        parent.Add(WriteInteraction(interaction, parent));
+                        break;
+
                     case UmlEnumeration enumeration:
                         var enumerationElement = NewPackaged("uml:Enumeration", enumeration);
                         var index = 0;
@@ -181,6 +187,176 @@ public static class XmiCoreExporter
                 }
             }
         }
+
+        // ---- szekvencia ----
+
+        /// <summary>
+        /// Az interakció az UML2 szerkezetében: életvonalak (a képviselt résztvevő tulajdonsága a típusával; az aktor típusa
+        /// uml:Actor), a fragmensek időrendben (üzenet-előfordulások, kombinált fragmensek operandusokkal és őrfeltétellel,
+        /// futási specifikációk) és az üzenetek. Az aktor típusa a tartalmazó csomagba kerül.
+        /// </summary>
+        private XElement WriteInteraction(UmlInteraction interaction, XElement container)
+        {
+            var element = NewPackaged("uml:Interaction", interaction);
+            var lifelines = Sequences.Lifelines(_model, interaction.Id).ToList();
+            var messages = Sequences.Messages(_model, interaction.Id);
+
+            // Az előfordulások azonosítói előre, hogy a futási specifikációk és az üzenetek hivatkozhassanak rájuk.
+            var sendOccurrence = _sendIds = messages.ToDictionary(m => m.Id, m => Derive(m.Id, "send"));
+            var receiveOccurrence = _receiveIds = messages.ToDictionary(m => m.Id, m => Derive(m.Id, "recv"));
+
+            var coveredBy = lifelines.ToDictionary(l => l.Id, _ => new List<string>());
+            var actors = new Dictionary<string, ElementId>(StringComparer.Ordinal);
+
+            foreach (var lifeline in lifelines)
+            {
+                var lifelineElement = new XElement("lifeline", new XAttribute(Xmi + "id", lifeline.Id.Value));
+                if (!string.IsNullOrEmpty(lifeline.Name)) lifelineElement.SetAttributeValue("name", lifeline.Name);
+
+                if (!string.IsNullOrEmpty(lifeline.TypeName))
+                {
+                    var partId = Derive(lifeline.Id, "part");
+                    var part = new XElement("ownedAttribute", new XAttribute(Xmi + "id", partId.Value));
+                    if (!string.IsNullOrEmpty(lifeline.Name)) part.SetAttributeValue("name", lifeline.Name);
+
+                    if (lifeline.IsActor)
+                    {
+                        if (!actors.TryGetValue(lifeline.TypeName!, out var actorId))
+                        {
+                            actorId = Derive(_model.Id, "actor_" + Regex.Replace(lifeline.TypeName!, "[^A-Za-z0-9_]", "_"));
+                            actors[lifeline.TypeName!] = actorId;
+                            container.Add(new XElement("packagedElement",
+                                new XAttribute(Xmi + "type", "uml:Actor"),
+                                new XAttribute(Xmi + "id", actorId.Value),
+                                new XAttribute("name", lifeline.TypeName!)));
+                        }
+                        part.SetAttributeValue("type", actorId.Value);
+                    }
+                    else
+                    {
+                        ApplyType(part, lifeline.TypeName);
+                    }
+
+                    element.Add(part);
+                    lifelineElement.SetAttributeValue("represents", partId.Value);
+                }
+                element.Add(lifelineElement);
+            }
+
+            var fragments = new List<XElement>();
+            EmitInteractionContents(fragments, interaction.Id, coveredBy);
+
+            // Futási specifikációk: a hívás fogadó előfordulásától a válasz küldő előfordulásáig.
+            foreach (var activation in Sequences.Activations(_model, interaction.Id).Where(a => a.EndMessage is not null))
+            {
+                var execution = new XElement("fragment",
+                    new XAttribute(Xmi + "type", "uml:BehaviorExecutionSpecification"),
+                    new XAttribute(Xmi + "id", Derive(activation.StartMessage, "exec").Value),
+                    new XAttribute("covered", activation.Lifeline.Value),
+                    new XAttribute("start", receiveOccurrence[activation.StartMessage].Value),
+                    new XAttribute("finish", sendOccurrence[activation.EndMessage!.Value].Value));
+                fragments.Add(execution);
+                if (coveredBy.TryGetValue(activation.Lifeline, out var list)) list.Add(execution.Attribute(Xmi + "id")!.Value);
+            }
+
+            foreach (var fragment in fragments) element.Add(fragment);
+
+            foreach (var message in messages)
+            {
+                var result = new XElement("message", new XAttribute(Xmi + "id", message.Id.Value));
+                if (!string.IsNullOrEmpty(message.Name)) result.SetAttributeValue("name", message.Name);
+                result.SetAttributeValue("messageSort", MessageSort(message.Kind));
+                result.SetAttributeValue("sendEvent", sendOccurrence[message.Id].Value);
+                result.SetAttributeValue("receiveEvent", receiveOccurrence[message.Id].Value);
+                element.Add(result);
+            }
+
+            // Az életvonalak coveredBy listája a rájuk eső előfordulásokból és fragmensekből.
+            foreach (var lifelineElement in element.Elements("lifeline"))
+            {
+                var id = new ElementId((string)lifelineElement.Attribute(Xmi + "id")!);
+                if (coveredBy.TryGetValue(id, out var list) && list.Count > 0)
+                    lifelineElement.SetAttributeValue("coveredBy", string.Join(" ", list));
+            }
+            return element;
+        }
+
+        /// <summary>A tároló tartalma időrendben: az üzenetek két előfordulása, a kombinált fragmensek operandusaikkal (rekurzívan).</summary>
+        private void EmitInteractionContents(List<XElement> host, ElementId container, Dictionary<ElementId, List<string>> coveredBy)
+        {
+            foreach (var child in Sequences.OrderedChildren(_model, container))
+            {
+                switch (child)
+                {
+                    case UmlMessage message:
+                        host.Add(Occurrence(message, isSend: true, message.Source, coveredBy));
+                        host.Add(Occurrence(message, isSend: false, message.Target, coveredBy));
+                        break;
+
+                    case UmlCombinedFragment fragment:
+                        host.Add(WriteCombinedFragment(fragment, coveredBy));
+                        break;
+                }
+            }
+        }
+
+        private XElement Occurrence(UmlMessage message, bool isSend, ElementId lifeline, Dictionary<ElementId, List<string>> coveredBy)
+        {
+            // A megszüntetés fogadó vége az életvonal vége (DestructionOccurrenceSpecification).
+            var type = !isSend && message.Kind == MessageKind.Destroy
+                ? "uml:DestructionOccurrenceSpecification"
+                : "uml:MessageOccurrenceSpecification";
+            var id = (isSend ? _sendIds : _receiveIds)[message.Id];
+            var result = new XElement("fragment",
+                new XAttribute(Xmi + "type", type),
+                new XAttribute(Xmi + "id", id.Value),
+                new XAttribute("covered", lifeline.Value),
+                new XAttribute("message", message.Id.Value));
+            if (coveredBy.TryGetValue(lifeline, out var list)) list.Add(id.Value);
+            return result;
+        }
+
+        private XElement WriteCombinedFragment(UmlCombinedFragment fragment, Dictionary<ElementId, List<string>> coveredBy)
+        {
+            var covered = Sequences.MessagesWithin(_model, fragment)
+                .SelectMany(m => new[] { m.Source, m.Target }).Distinct().Where(coveredBy.ContainsKey).ToList();
+            var result = new XElement("fragment",
+                new XAttribute(Xmi + "type", "uml:CombinedFragment"),
+                new XAttribute(Xmi + "id", fragment.Id.Value),
+                new XAttribute("interactionOperator", fragment.Operator.ToString().ToLowerInvariant()));
+            if (covered.Count > 0) result.SetAttributeValue("covered", string.Join(" ", covered.Select(c => c.Value)));
+            foreach (var lifeline in covered) coveredBy[lifeline].Add(fragment.Id.Value);
+
+            foreach (var operand in Sequences.Operands(_model, fragment.Id))
+            {
+                var operandElement = new XElement("operand", new XAttribute(Xmi + "id", operand.Id.Value));
+                if (!string.IsNullOrWhiteSpace(operand.Guard))
+                {
+                    operandElement.Add(new XElement("guard",
+                        new XAttribute(Xmi + "type", "uml:InteractionConstraint"),
+                        new XAttribute(Xmi + "id", Derive(operand.Id, "guard").Value),
+                        new XElement("specification",
+                            new XAttribute(Xmi + "type", "uml:LiteralString"),
+                            new XAttribute(Xmi + "id", Derive(operand.Id, "guardspec").Value),
+                            new XAttribute("value", operand.Guard!.Trim()))));
+                }
+
+                var nested = new List<XElement>();
+                EmitInteractionContents(nested, operand.Id, coveredBy);
+                foreach (var item in nested) operandElement.Add(item);
+                result.Add(operandElement);
+            }
+            return result;
+        }
+
+        private static string MessageSort(MessageKind kind) => kind switch
+        {
+            MessageKind.Async => "asynchCall",
+            MessageKind.Reply => "reply",
+            MessageKind.Create => "createMessage",
+            MessageKind.Destroy => "deleteMessage",
+            _ => "synchCall",
+        };
 
         // ---- aktivitás ----
 
