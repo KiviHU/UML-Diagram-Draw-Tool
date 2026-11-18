@@ -9,9 +9,10 @@ namespace UmlTool.Core.Commands;
 /// </summary>
 public sealed class ClipboardSnapshot
 {
-    internal ClipboardSnapshot(List<UmlElement> elements, List<(ElementId Id, Vector2 Position, Vector2 Size)> nodes,
+    internal ClipboardSnapshot(DiagramKind kind, List<UmlElement> elements, List<(ElementId Id, Vector2 Position, Vector2 Size)> nodes,
         List<(UmlRelationship Relationship, List<Vector2> Waypoints)> relationships)
     {
+        Kind = kind;
         Elements = elements;
         Nodes = nodes;
         Relationships = relationships;
@@ -21,6 +22,9 @@ public sealed class ClipboardSnapshot
     internal List<(ElementId Id, Vector2 Position, Vector2 Size)> Nodes { get; }
     internal List<(UmlRelationship Relationship, List<Vector2> Waypoints)> Relationships { get; }
 
+    /// <summary>A diagram fajtája, amelyről a másolat származik: csak ugyanolyan fajtájú diagramba illeszthető be.</summary>
+    public DiagramKind Kind { get; }
+
     public int NodeCount => Nodes.Count;
     public int RelationshipCount => Relationships.Count;
 }
@@ -29,14 +33,15 @@ public sealed class ClipboardSnapshot
 public sealed record PasteResult(ICommand Command, IReadOnlyList<ElementId> NewNodeIds);
 
 /// <summary>
-/// Másolás és beillesztés az osztálydiagramon: osztály, interfész, felsorolás és csomag (a tagjaikkal), valamint az
-/// asszociáció, általánosítás és függőség, ha mindkét végük a másolt elemek között van. Az új elemek új azonosítót kapnak.
-/// Más elemfajták (például állapotgép-elemek) kimaradnak, mert azok a szerkezetükkel együtt másolhatók csak értelmesen.
+/// Másolás és beillesztés az osztály- és az aktivitásdiagramon. Osztálydiagram: osztály, interfész, felsorolás és csomag
+/// (a tagjaikkal), valamint az asszociáció, általánosítás és függőség. Aktivitásdiagram: csomópontok, partíciók és a
+/// folyamok. A kapcsolatok csak akkor másolódnak, ha mindkét végük a másolt elemek között van. Az új elemek új azonosítót
+/// kapnak. Más elemfajták (például állapotgép-elemek) kimaradnak, mert azok a szerkezetükkel együtt másolhatók csak értelmesen.
 /// </summary>
 public static class Clipboard
 {
     public static bool CanCopy(UmlElement? element) =>
-        element is UmlClassifier or UmlEnumeration or UmlPackage;
+        element is UmlClassifier or UmlEnumeration or UmlPackage or UmlActivityNode or UmlPartition;
 
     /// <summary>Másolat a kijelölt csomópontokról; null, ha egyik sem másolható.</summary>
     public static ClipboardSnapshot? Copy(UmlModel model, Diagram diagram, IEnumerable<ElementId> nodeIds)
@@ -61,7 +66,7 @@ public static class Clipboard
             if (!relationship.Ends.All(copied.Contains)) continue;
             relationships.Add((CloneRelationship(relationship, relationship.Id, new Dictionary<ElementId, ElementId>()), edge.Waypoints.ToList()));
         }
-        return new ClipboardSnapshot(elements, nodes, relationships);
+        return new ClipboardSnapshot(diagram.Kind, elements, nodes, relationships);
     }
 
     /// <summary>
@@ -74,20 +79,43 @@ public static class Clipboard
         var map = new Dictionary<ElementId, ElementId>();
         var commands = new List<ICommand>();
         var newNodes = new List<ElementId>();
+        var activity = diagram.Kind == DiagramKind.Activity ? Activities.Of(model, diagram) : null;
+        foreach (var element in snapshot.Elements) map[element.Id] = ElementId.New();
 
         foreach (var element in snapshot.Elements)
         {
-            var id = ElementId.New();
-            map[element.Id] = id;
+            var id = map[element.Id];
             var copy = Clone(element, id);
-            copy.Name = rename?.Invoke(element.Name) ?? element.Name;
-            // a csomagba tartozás nem másolódik: az új elem a gyökérbe kerül
-            copy.OwnerId = null;
-            foreach (var member in OwnedMembers(copy)) member.OwnerId = id;
-
             var (_, position, size) = snapshot.Nodes.First(n => n.Id == element.Id);
+            var placed = Snap(position + offset);
+            var zOrder = 0;
+
+            if (copy is UmlActivityNode or UmlPartition)
+            {
+                // Az aktivitás-elemek neve megmarad (az UML-ben ugyanolyan nevű akciók megengedettek); a tulajdonos az
+                // aktivitás, a csomópont a sávjába kerül: a vele együtt másolt sávba, vagy a helye alatti sávba.
+                copy.OwnerId = activity?.Id;
+                if (copy is UmlActivityNode activityNode)
+                {
+                    activityNode.PartitionId = activityNode.PartitionId is { } original && map.TryGetValue(original, out var copiedLane)
+                        ? copiedLane
+                        : ActivityCommands.PartitionAt(model, diagram, placed + size / 2f);
+                }
+                else
+                {
+                    zOrder = ActivityCommands.PartitionZOrder;
+                }
+            }
+            else
+            {
+                copy.Name = rename?.Invoke(element.Name) ?? element.Name;
+                // a csomagba tartozás nem másolódik: az új elem a gyökérbe kerül
+                copy.OwnerId = null;
+                foreach (var member in OwnedMembers(copy)) member.OwnerId = id;
+            }
+
             commands.Add(new AddElementCommand(model, copy));
-            commands.Add(new AddNodeCommand(diagram, new DiagramNode(id, Snap(position + offset), size)));
+            commands.Add(new AddNodeCommand(diagram, new DiagramNode(id, placed, size) { ZOrder = zOrder }));
             newNodes.Add(id);
         }
 
@@ -95,6 +123,7 @@ public static class Clipboard
         {
             var id = ElementId.New();
             var copy = CloneRelationship(relationship, id, map);
+            if (copy is UmlActivityEdge) copy.OwnerId = activity?.Id;
             var ends = copy.Ends.ToList();
             var edge = new DiagramEdge(id, ends[0], ends[1]);
             edge.Waypoints.AddRange(waypoints.Select(w => Snap(w + offset)));
@@ -152,6 +181,15 @@ public static class Clipboard
             }
             case UmlPackage package:
                 return new UmlPackage(id) { Name = package.Name, OwnerId = package.OwnerId };
+            case UmlActivityNode node:
+                // A sávhoz tartozást (PartitionId) a beillesztés dönti el, a hívott aktivitás hivatkozása megmarad.
+                return new UmlActivityNode(id, node.Kind)
+                {
+                    Name = node.Name, Text = node.Text, CalledActivityId = node.CalledActivityId,
+                    OwnerId = node.OwnerId, PartitionId = node.PartitionId,
+                };
+            case UmlPartition partition:
+                return new UmlPartition(id) { Name = partition.Name, OwnerId = partition.OwnerId };
             default:
                 throw new NotSupportedException(source.GetType().Name);
         }
@@ -170,6 +208,10 @@ public static class Clipboard
             },
             UmlGeneralization g => new UmlGeneralization(id, Map(g.Specific), Map(g.General)),
             UmlDependency d => new UmlDependency(id, Map(d.Client), Map(d.Supplier)),
+            UmlActivityEdge e => new UmlActivityEdge(id, Map(e.Source), Map(e.Target))
+            {
+                Guard = e.Guard, Weight = e.Weight, IsObjectFlow = e.IsObjectFlow, OwnerId = e.OwnerId,
+            },
             _ => throw new NotSupportedException(source.GetType().Name),
         };
         copy.Name = source.Name;

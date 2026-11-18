@@ -31,7 +31,7 @@ public static class HitTester
 
     public static HitResult Hit(Diagram diagram, Vector2 world, float worldPerPixel,
         IReadOnlyCollection<ElementId>? selectedNodes = null, Func<DiagramNode, bool>? resizable = null,
-        IReadOnlyCollection<ElementId>? selectedEdges = null)
+        IReadOnlyCollection<ElementId>? selectedEdges = null, Func<DiagramNode, Vector2, bool>? hitArea = null)
     {
         // Fogópont csak akkor van, ha pontosan egy csomópont van kijelölve.
         if (selectedNodes is { Count: 1 })
@@ -65,7 +65,7 @@ public static class HitTester
         if (bestEdge is not null) return new HitResult(HitKind.Edge, bestEdge.ElementId);
 
         foreach (var node in TopToBottom(diagram))
-            if (Contains(node, world)) return new HitResult(HitKind.Node, node.ElementId);
+            if (hitArea?.Invoke(node, world) ?? Contains(node, world)) return new HitResult(HitKind.Node, node.ElementId);
 
         return HitResult.Nothing;
     }

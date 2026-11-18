@@ -250,7 +250,7 @@ public sealed class CanvasView
             }
             else
             {
-                var hit = HitTester.Hit(diagram, world, 1f / viewport.Scale, _state.Selection.Nodes, null, _state.Selection.Edges);
+                var hit = HitTester.Hit(diagram, world, 1f / viewport.Scale, _state.Selection.Nodes, null, _state.Selection.Edges, select.HitArea);
                 if (hit.Kind is HitKind.Node or HitKind.Edge && _state.Model.Find(hit.Id!.Value) is { } target)
                     handledDouble = BeginEdit(diagram, target);
             }
@@ -299,7 +299,7 @@ public sealed class CanvasView
         if (hovered && !_leftActive && ImGui.IsMouseClicked(ImGuiMouseButton.Right))
         {
             _contextWorld = world;
-            var hit = HitTester.Hit(diagram, world, 1f / viewport.Scale, _state.Selection.Nodes);
+            var hit = HitTester.Hit(diagram, world, 1f / viewport.Scale, _state.Selection.Nodes, hitArea: select.HitArea);
             if (hit.Kind == HitKind.Node && !_state.Selection.IsNodeSelected(hit.Id!.Value)) _state.Selection.SelectNode(hit.Id.Value);
             else if (hit.Kind == HitKind.Edge && !_state.Selection.IsEdgeSelected(hit.Id!.Value)) _state.Selection.SelectEdge(hit.Id.Value);
             else if (hit.Kind == HitKind.None) _state.Selection.Clear();
