@@ -245,6 +245,19 @@ namespace EclipseUML2Integration
         public string? Name { get; set; }
         public string Metaclass { get; set; } = string.Empty;
         public string? Body { get; set; }
+
+        /// <summary>A hívott viselkedés (CallBehaviorAction) xmi:id-ja.</summary>
+        public string? BehaviorId { get; set; }
+
+        /// <summary>Az objektumcsomópont típusának neve (a type hivatkozás vagy könyvtári href feloldva).</summary>
+        public string? TypeName { get; set; }
+
+        /// <summary>Az esemény fogadása akció első triggerének neve.</summary>
+        public string? TriggerName { get; set; }
+
+        /// <summary>A trigger eseményének metaosztálya (például TimeEvent); null, ha nincs esemény.</summary>
+        public string? EventMetaclass { get; set; }
+
         public List<string> IncomingIds { get; } = new List<string>();
         public List<string> OutgoingIds { get; } = new List<string>();
         public List<string> PartitionIds { get; } = new List<string>();

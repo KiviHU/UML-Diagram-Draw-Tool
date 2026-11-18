@@ -231,7 +231,10 @@ public sealed class StateMachineLayout : IDiagramLayout
 /// <summary>A diagramtípushoz tartozó automatikus elrendezés.</summary>
 public static class DiagramLayouts
 {
-    public static IDiagramLayout For(DiagramKind kind) => kind == DiagramKind.StateMachine
-        ? new StateMachineLayout()
-        : new LayeredLayout();
+    public static IDiagramLayout For(DiagramKind kind) => kind switch
+    {
+        DiagramKind.StateMachine => new StateMachineLayout(),
+        DiagramKind.Activity => new ActivityLayout(),
+        _ => new LayeredLayout(),
+    };
 }

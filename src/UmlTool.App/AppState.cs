@@ -194,9 +194,12 @@ public sealed class AppState
     {
         Run(() =>
         {
-            var result = XmiFileKind.Detect(path) == XmiDiagramKind.StateMachine
-                ? XmiStateMachineMapper.Map(new EclipseUML2Integration.XmiStateMachineDiagramImporter().Import(path))
-                : XmiToCoreMapper.Map(new EclipseUML2Integration.XmiClassDiagramImporter().Import(path));
+            var result = XmiFileKind.Detect(path) switch
+            {
+                XmiDiagramKind.StateMachine => XmiStateMachineMapper.Map(new EclipseUML2Integration.XmiStateMachineDiagramImporter().Import(path)),
+                XmiDiagramKind.Activity => XmiActivityMapper.Map(new EclipseUML2Integration.XmiActivityDiagramImporter().Import(path)),
+                _ => XmiToCoreMapper.Map(new EclipseUML2Integration.XmiClassDiagramImporter().Import(path)),
+            };
             Replace(result.Model, result.Diagram, null);
             NeedsFit = true;
         });
