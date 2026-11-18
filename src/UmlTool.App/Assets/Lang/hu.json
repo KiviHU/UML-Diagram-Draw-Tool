@@ -271,5 +271,11 @@
   "validation.FragmentWithoutOperand": "A(z) {1} fragmensnek nincs operandusa.",
   "validation.EmptyOperand": "Üres operandus ({1}).",
   "validation.AltSingleOperand": "Az alt fragmensnek legalább két ág (operandus) kell.",
-  "validation.FragmentInterleaved": "A(z) {1} fragmens operandusai nem egymás után állnak, vagy idegen üzenet esik közéjük."
+  "validation.FragmentInterleaved": "A(z) {1} fragmens operandusai nem egymás után állnak, vagy idegen üzenet esik közéjük.",
+  "validation.IsolatedActor": "A(z) {1} szereplő nem kapcsolódik egyetlen használati esethez sem.",
+  "validation.IsolatedUseCase": "A(z) {1} használati esetnek nincs kapcsolata.",
+  "validation.IncludeCycle": "A(z) {1} használati eset (közvetve) önmagát tartalmazza.",
+  "validation.MixedGeneralization": "Szereplő és használati eset között nincs általánosítás.",
+  "validation.UnknownExtensionPoint": "Az alap használati esetnek nincs \"{1}\" kiterjesztési pontja.",
+  "validation.DanglingSubject": "{0}: a rendszerhatár hiányzik."
 }

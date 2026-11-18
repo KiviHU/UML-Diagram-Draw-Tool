@@ -1,6 +1,6 @@
 namespace UmlTool.Core.Model;
 
-public enum DiagramKind { Class, StateMachine, Activity, Sequence }
+public enum DiagramKind { Class, StateMachine, Activity, Sequence, UseCase }
 
 /// <summary>Szemantikus elem. A C szál bővíti az osztálydiagram-, állapotgép-, aktivitás- és szekvenciaelemekkel.</summary>
 public abstract class UmlElement

@@ -212,6 +212,7 @@ public sealed class DeleteFromModelCommand : ICommand
     private readonly ElementId _elementId;
     private List<UmlElement> _removedElements = new();
     private List<DiagramRemoval> _removedFromDiagrams = new();
+    private List<UmlUseCase> _releasedUseCases = new();
 
     public DeleteFromModelCommand(UmlModel model, ElementId elementId, string name = "Törlés a modellből")
     {
@@ -243,6 +244,11 @@ public sealed class DeleteFromModelCommand : ICommand
         foreach (var relationship in _model.Elements.OfType<UmlRelationship>())
             if (relationship.Ends.Any(ids.Contains)) ids.Add(relationship.Id);
 
+        // A törölt rendszerhatár használati esetei megmaradnak, csak kikerülnek a keretből.
+        _releasedUseCases = _model.Elements.OfType<UmlUseCase>().Where(u => u.SubjectId is { } s && ids.Contains(s)).ToList();
+        _releasedSubjects = _releasedUseCases.Select(u => u.SubjectId).ToList();
+        foreach (var useCase in _releasedUseCases) useCase.SubjectId = null;
+
         _removedElements = ids.Select(id => _model.Find(id)!).ToList();
         _removedFromDiagrams = _model.Diagrams
             .Select(d => DiagramRemoval.Remove(d, ids, ids))
@@ -254,7 +260,10 @@ public sealed class DeleteFromModelCommand : ICommand
     {
         foreach (var element in _removedElements) _model.Add(element);
         foreach (var removal in _removedFromDiagrams) removal.Restore();
+        for (var i = 0; i < _releasedUseCases.Count; i++) _releasedUseCases[i].SubjectId = _releasedSubjects[i];
     }
+
+    private List<ElementId?> _releasedSubjects = new();
 }
 
 /// <summary>Egy diagramból kivett csomópontok és élek, az eredeti indexükkel a pontos visszaállításhoz.</summary>
