@@ -24,6 +24,10 @@ public static class LabelEditor
 
         UmlActivityEdge edge => new LabelEdit(edge.Guard ?? "", text => ActivityCommands.SetGuard(edge, text)),
 
+        // Az események szövege a felirat; a többi csomópontnál a név.
+        UmlActivityNode { Kind: ActivityNodeKind.AcceptEvent or ActivityNodeKind.SendSignal or ActivityNodeKind.AcceptTimeEvent } eventNode =>
+            new LabelEdit(eventNode.Text ?? "", text => text.Trim() == (eventNode.Text ?? "") ? null : ActivityCommands.SetText(eventNode, text)),
+
         UmlAssociation or UmlDependency or UmlClassifier or UmlEnumeration or UmlPackage
             or UmlState or UmlStateMachine or UmlRegion or UmlActivityNode or UmlPartition
             => Renaming(element),

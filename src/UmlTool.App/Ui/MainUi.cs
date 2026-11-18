@@ -220,6 +220,7 @@ public sealed class MainUi
             if (ImGui.MenuItem(Loc.Id("menu.diagram.newClass", "diagram_new_class"))) _state.NewDiagram(DiagramKind.Class);
             if (ImGui.MenuItem(Loc.Id("menu.diagram.newStateMachine", "diagram_new_statemachine")))
                 _state.NewDiagram(DiagramKind.StateMachine);
+            if (ImGui.MenuItem(Loc.Id("menu.diagram.newActivity", "diagram_new_activity"))) _state.NewDiagram(DiagramKind.Activity);
             ImGui.Separator();
             var hasNodes = _state.ActiveDiagram is { Nodes.Count: > 0 };
             if (ImGui.MenuItem(Loc.Id("menu.diagram.autoLayout", "diagram_autolayout"), "Ctrl+L", false, hasNodes))

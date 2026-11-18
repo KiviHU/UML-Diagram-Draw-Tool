@@ -18,6 +18,7 @@ public static class ActivityGeometry
     public static readonly Vector2 DecisionSize = new(34, 34);
     public static readonly Vector2 BarSize = new(96, 8);
     public static readonly Vector2 ObjectSize = new(100, 44);
+    public static readonly Vector2 PartitionSize = new(240, 420);
 
     public static Vector2 DefaultSize(ActivityNodeKind kind) => kind switch
     {
@@ -48,14 +49,88 @@ public static class ActivityCommands
 
     /// <summary>Új csomópont a modellbe és a diagramra. A név és szöveg opcionális.</summary>
     public static ICommand AddNode(UmlModel model, Diagram diagram, UmlActivity activity, ActivityNodeKind kind,
-        Vector2 position, string? name = null, string? text = null)
+        Vector2 position, string? name = null, string? text = null) =>
+        CreateNode(model, diagram, activity, kind, position, name, text).Command;
+
+    /// <summary>
+    /// Mint az <see cref="AddNode"/>, de a létrehozott csomópontot is visszaadja, és a méret megadható. Ha a csomópont
+    /// közepe egy partíció (sáv) fölé esik, a csomópont abba a partícióba kerül.
+    /// </summary>
+    public static (ICommand Command, UmlActivityNode Node) CreateNode(UmlModel model, Diagram diagram, UmlActivity activity,
+        ActivityNodeKind kind, Vector2 position, string? name = null, string? text = null, Vector2? size = null)
     {
-        var node = new UmlActivityNode(ElementId.New(), kind) { Name = name, Text = text, OwnerId = activity.Id };
-        return new CompositeCommand("Csomópont létrehozása", new ICommand[]
+        var nodeSize = size ?? ActivityGeometry.DefaultSize(kind);
+        var node = new UmlActivityNode(ElementId.New(), kind)
+        {
+            Name = name, Text = text, OwnerId = activity.Id,
+            PartitionId = PartitionAt(model, diagram, position + nodeSize / 2f),
+        };
+        var command = new CompositeCommand("Csomópont létrehozása", new ICommand[]
         {
             new AddElementCommand(model, node),
-            new AddNodeCommand(diagram, new DiagramNode(node.Id, position, ActivityGeometry.DefaultSize(kind))),
+            new AddNodeCommand(diagram, new DiagramNode(node.Id, position, nodeSize)),
         });
+        return (command, node);
+    }
+
+    /// <summary>Új partíció (sáv) a diagramon: a modellelem és a háttérben álló, nagy csomópont egy lépésben.</summary>
+    public static (ICommand Command, UmlPartition Partition) CreatePartition(UmlModel model, Diagram diagram, UmlActivity activity,
+        string name, Vector2 position, Vector2? size = null)
+    {
+        var partition = new UmlPartition(ElementId.New()) { Name = name, OwnerId = activity.Id };
+        var lane = new DiagramNode(partition.Id, position, size ?? ActivityGeometry.PartitionSize) { ZOrder = PartitionZOrder };
+        var command = new CompositeCommand("Partíció létrehozása", new ICommand[]
+        {
+            new AddElementCommand(model, partition),
+            new AddNodeCommand(diagram, lane),
+        });
+        return (command, partition);
+    }
+
+    /// <summary>A partíciók a csomópontok mögött állnak.</summary>
+    public const int PartitionZOrder = -1000;
+
+    /// <summary>A pont alatti partíció (a diagramon álló sáv); több egymást fedő sávnál a legkisebb területű. Null, ha nincs.</summary>
+    public static ElementId? PartitionAt(UmlModel model, Diagram diagram, Vector2 point)
+    {
+        DiagramNode? best = null;
+        foreach (var lane in diagram.Nodes)
+        {
+            if (model.Find(lane.ElementId) is not UmlPartition) continue;
+            var max = lane.Position + lane.Size;
+            if (point.X < lane.Position.X || point.X > max.X || point.Y < lane.Position.Y || point.Y > max.Y) continue;
+            if (best is null || lane.Size.X * lane.Size.Y < best.Size.X * best.Size.Y) best = lane;
+        }
+        return best?.ElementId;
+    }
+
+    /// <summary>
+    /// Mozgatás után a csomópontok partícióhoz rendelését igazítja a sávok és a csomópontok új helyéhez. A <paramref name="moved"/>
+    /// a mozgatott gyökércsomópontok, a <paramref name="delta"/> az eltolás (a modell még a mozgatás előtti állapotban van).
+    /// Null, ha semmi sem változik.
+    /// </summary>
+    public static ICommand? ReassignPartitions(UmlModel model, Diagram diagram, IEnumerable<DiagramNode> moved, Vector2 delta)
+    {
+        var movedIds = moved.Select(n => n.ElementId).ToHashSet();
+        Vector2 Shift(DiagramNode n) => movedIds.Contains(n.ElementId) ? delta : Vector2.Zero;
+
+        // A sávok új helye.
+        var lanes = diagram.Nodes
+            .Where(n => model.Find(n.ElementId) is UmlPartition)
+            .Select(n => (Node: n, Min: n.Position + Shift(n), Max: n.Position + Shift(n) + n.Size))
+            .ToList();
+
+        var commands = new List<ICommand>();
+        foreach (var node in diagram.Nodes)
+        {
+            if (model.Find(node.ElementId) is not UmlActivityNode activityNode) continue;
+            var center = node.Position + Shift(node) + node.Size / 2f;
+            var inside = lanes.Where(l => center.X >= l.Min.X && center.X <= l.Max.X && center.Y >= l.Min.Y && center.Y <= l.Max.Y)
+                .OrderBy(l => (l.Max.X - l.Min.X) * (l.Max.Y - l.Min.Y)).FirstOrDefault();
+            var target = inside.Node?.ElementId;
+            if (target != activityNode.PartitionId) commands.Add(SetPartition(activityNode, target));
+        }
+        return commands.Count == 0 ? null : new CompositeCommand("Partíció", commands);
     }
 
     /// <summary>Az él húzhatósága: a kezdőbe nem fut él, a végsőből nem indul, a vezérlő csomópont nem köthető önmagához.</summary>
