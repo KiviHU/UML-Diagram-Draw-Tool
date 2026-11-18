@@ -41,6 +41,12 @@ public sealed class SelectTool
     /// <summary>A csomópont találati területe (a jelölésrajzolótól); alapértelmezés a befoglaló téglalap.</summary>
     public Func<DiagramNode, Vector2, bool>? HitArea { get; set; }
 
+    /// <summary>Az él vonala, ha a jelölés számolja (szekvenciadiagram); null: az általános vonal.</summary>
+    public Func<DiagramEdge, List<Vector2>?>? RouteOf { get; set; }
+
+    /// <summary>Hamis: az élek töréspontjai nem szerkeszthetők (nincsenek fogópontok, és a szakaszfelező húzása sem tör).</summary>
+    public bool AllowWaypoints { get; set; } = true;
+
     /// <summary>
     /// Mozgatás után lefut: a kijelölt gyökércsomópontokat és az eltolást kapja, és egy kiegészítő parancsot adhat vissza
     /// (például az állapotgépben az áthelyezés másik összetett állapotba). A mozgatással egyetlen visszavonási lépés lesz.
@@ -88,7 +94,7 @@ public sealed class SelectTool
         _pressWorld = world;
         _additive = additive;
         _delta = Vector2.Zero;
-        _pressHit = HitTester.Hit(_diagram, world, 1f / _viewport.Scale, _selection.Nodes, ResizableOf, _selection.Edges, HitArea);
+        _pressHit = HitTester.Hit(_diagram, world, 1f / _viewport.Scale, _selection.Nodes, ResizableOf, AllowWaypoints ? _selection.Edges : null, HitArea, RouteOf);
         State = SelectState.Pressed;
 
         switch (_pressHit.Kind)
@@ -141,7 +147,7 @@ public sealed class SelectTool
     /// </summary>
     public ICommand? RemoveWaypointAt(Vector2 world)
     {
-        var hit = HitTester.Hit(_diagram, world, 1f / _viewport.Scale, _selection.Nodes, ResizableOf, _selection.Edges, HitArea);
+        var hit = HitTester.Hit(_diagram, world, 1f / _viewport.Scale, _selection.Nodes, ResizableOf, AllowWaypoints ? _selection.Edges : null, HitArea, RouteOf);
         if (hit.Kind != HitKind.Waypoint) return null;
 
         var edge = _diagram.Edges.First(e => e.ElementId == hit.Id);

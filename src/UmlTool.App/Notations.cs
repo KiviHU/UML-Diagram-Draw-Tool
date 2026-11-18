@@ -10,11 +10,13 @@ internal static class Notations
     private static readonly StateNotation State = new();
 
     private static readonly ActivityNotation Activity = new();
+    private static readonly SequenceNotation Sequence = new();
 
     public static INotationRenderer For(DiagramKind kind) => kind switch
     {
         DiagramKind.StateMachine => State,
         DiagramKind.Activity => Activity,
+        DiagramKind.Sequence => Sequence,
         _ => Class,
     };
 }

@@ -24,6 +24,11 @@ public static class LabelEditor
 
         UmlActivityEdge edge => new LabelEdit(edge.Guard ?? "", text => ActivityCommands.SetGuard(edge, text)),
 
+        // Szekvenciadiagram: az üzenet neve, az életvonal "név : típus" felirata.
+        UmlMessage message => new LabelEdit(message.Name ?? "",
+            text => text.Trim() == (message.Name ?? "") ? null : SequenceCommands.SetMessageName(message, text)),
+        UmlLifeline lifeline => new LabelEdit(SequenceCommands.LifelineLabel(lifeline), text => SequenceCommands.SetLifelineLabel(lifeline, text)),
+
         // Az események szövege a felirat; a többi csomópontnál a név.
         UmlActivityNode { Kind: ActivityNodeKind.AcceptEvent or ActivityNodeKind.SendSignal or ActivityNodeKind.AcceptTimeEvent } eventNode =>
             new LabelEdit(eventNode.Text ?? "", text => text.Trim() == (eventNode.Text ?? "") ? null : ActivityCommands.SetText(eventNode, text)),

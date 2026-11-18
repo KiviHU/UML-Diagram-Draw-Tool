@@ -145,6 +145,7 @@ public sealed class AppState
         {
             DiagramKind.StateMachine => "diagram.defaultName.stateMachine",
             DiagramKind.Activity => "diagram.defaultName.activity",
+            DiagramKind.Sequence => "diagram.defaultName.sequence",
             _ => "diagram.defaultName.class",
         };
         var baseName = Localization.Loc.T(key);
@@ -157,6 +158,8 @@ public sealed class AppState
             commands.Insert(0, StateMachineCommands.CreateMachine(Model, diagram, diagram.Name, Localization.Loc.T("model.stateMachineRegion")).Command);
         else if (kind == DiagramKind.Activity && ActivityCommands.CreateActivity(Model, diagram, diagram.Name) is { } createActivity)
             commands.Insert(0, createActivity);
+        else if (kind == DiagramKind.Sequence && SequenceCommands.CreateInteraction(Model, diagram, diagram.Name) is { } createInteraction)
+            commands.Insert(0, createInteraction);
 
         Stack.Execute(new CompositeCommand(Localization.Loc.T("command.newDiagram"), commands));
         ActivateDiagram(diagram);
@@ -213,7 +216,9 @@ public sealed class AppState
         var select = new SelectTool(diagram, Stack, selection, viewport)
         {
             Sizing = node => notation.SizingOf(node, Model),
-            HitArea = (node, point) => notation.HitsNode(node, Model, point),
+            HitArea = (node, point) => notation.HitsNode(node, diagram, Model, point),
+            RouteOf = edge => notation.RouteOf(edge, diagram, Model),
+            AllowWaypoints = notation.AllowsWaypoints,
         };
         if (diagram.Kind == DiagramKind.StateMachine)
             select.AfterMove = (roots, delta) => StateMachineCommands.ReparentOnMove(Model, diagram, roots, delta,
@@ -223,9 +228,31 @@ public sealed class AppState
 
         var edges = new EdgeTool(diagram, Model, Stack, selection, viewport)
         {
-            HitArea = (node, point) => notation.HitsNode(node, Model, point),
+            HitArea = (node, point) => notation.HitsNode(node, diagram, Model, point),
+            RouteOf = edge => notation.RouteOf(edge, diagram, Model),
+            MessageFactory = diagram.Kind == DiagramKind.Sequence ? (kind, source, target, world) => CreateMessage(diagram, kind, source, target, world) : null,
         };
         return new Tab { Diagram = diagram, Viewport = viewport, Selection = selection, SelectTool = select, EdgeTool = edges };
+    }
+
+    /// <summary>
+    /// Új üzenet a szekvenciadiagramon: a felengedés magassága adja a sort, a sor a tárolót (az interakciót vagy egy fragmens
+    /// operandusát) és az időrendi helyet. Null, ha az üzenet nem vehető fel (nem életvonal, kétszeri létrehozás stb.).
+    /// </summary>
+    private (ICommand Command, ElementId EdgeId)? CreateMessage(Diagram diagram, CanvasToolKind tool, ElementId source, ElementId target,
+        System.Numerics.Vector2 world)
+    {
+        if (Sequences.Of(Model, diagram) is not { } interaction || tool.MessageKindOf() is not { } kind) return null;
+        if (SequenceCommands.CheckMessage(Model, interaction.Id, source, target, kind) != MessageIssue.None) return null;
+
+        var view = SequenceView.Of(diagram, Model);
+        var (container, after) = view.Timeline.InsertionPoint(view.RowAtY(world.Y));
+        var order = Sequences.OrderAfter(Model, interaction.Id, after?.Id);
+        var name = kind is MessageKind.Sync or MessageKind.Async ? Localization.Loc.T("new.message") : null;
+
+        var (command, message) = SequenceCommands.AddMessage(Model, diagram, interaction, source, target, kind, name, order,
+            container == interaction.Id ? null : container);
+        return (command, message.Id);
     }
 
     /// <summary>

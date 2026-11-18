@@ -221,6 +221,7 @@ public sealed class MainUi
             if (ImGui.MenuItem(Loc.Id("menu.diagram.newStateMachine", "diagram_new_statemachine")))
                 _state.NewDiagram(DiagramKind.StateMachine);
             if (ImGui.MenuItem(Loc.Id("menu.diagram.newActivity", "diagram_new_activity"))) _state.NewDiagram(DiagramKind.Activity);
+            if (ImGui.MenuItem(Loc.Id("menu.diagram.newSequence", "diagram_new_sequence"))) _state.NewDiagram(DiagramKind.Sequence);
             ImGui.Separator();
             if (ImGui.MenuItem(Loc.Id("menu.diagram.closeTab", "diagram_close_tab"), "Ctrl+W", false, _state.ActiveDiagram is not null))
                 _state.CloseDiagram(_state.ActiveDiagram!);

@@ -26,6 +26,32 @@ public interface INotationRenderer
     /// </summary>
     bool HitsNode(DiagramNode node, UmlModel model, Vector2 point) => HitTester.Contains(node, point);
 
+    /// <summary>
+    /// Mint a másik <see cref="HitsNode(DiagramNode, UmlModel, Vector2)"/>, de a diagram ismeretében: a szekvenciadiagram életvonala
+    /// a levezetett helyén és a szaggatott vonala mentén található. Alapértelmezés a diagramfüggetlen változat.
+    /// </summary>
+    bool HitsNode(DiagramNode node, Diagram diagram, UmlModel model, Vector2 point) => HitsNode(node, model, point);
+
+    /// <summary>
+    /// Az él vonala, ha a jelölés maga számolja (a szekvenciadiagram üzenetei a sorukból); null: az általános, a két doboz
+    /// közti vonal (<see cref="EdgeGeometry.Route"/>).
+    /// </summary>
+    List<Vector2>? RouteOf(DiagramEdge edge, Diagram diagram, UmlModel model) => null;
+
+    /// <summary>Szerkeszthetők-e az élek töréspontjai (a szekvenciadiagram üzenetei vízszintesek, nincs töréspontjuk).</summary>
+    bool AllowsWaypoints => true;
+
+    /// <summary>
+    /// A csomópontok és élek alatt álló háttér (például a fragmenskeretek): a rajzoló a diagram minden rajzolása elején hívja.
+    /// </summary>
+    void DrawBackdrop(Diagram diagram, UmlModel model, IDrawSurface surface) { }
+
+    /// <summary>
+    /// A diagram tartalmának befoglalója a nézet illesztéséhez. Alapértelmezés a csomópontok befoglalója; a szekvenciadiagramé a
+    /// levezetett geometriából (fejek, életvonalak vége, keretek, üzenetek) adódik, mert a csomópontok csak a fejeket jelentik.
+    /// </summary>
+    (Vector2 Min, Vector2 Max)? ContentBounds(Diagram diagram, UmlModel model) => NodeFitter.Bounds(diagram);
+
     void DrawNode(DiagramNode node, UmlModel model, IDrawSurface surface, bool selected);
     void DrawEdge(DiagramEdge edge, Diagram diagram, UmlModel model, IDrawSurface surface, bool selected);
 }
