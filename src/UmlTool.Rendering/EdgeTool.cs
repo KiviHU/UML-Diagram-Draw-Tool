@@ -133,6 +133,9 @@ public sealed class EdgeTool
     }
 
     public CanvasToolKind Kind { get; set; } = CanvasToolKind.Association;
+
+    /// <summary>A csomópont találati területe (a jelölésrajzolótól); alapértelmezés a befoglaló téglalap.</summary>
+    public Func<DiagramNode, Vector2, bool>? HitArea { get; set; }
     public bool IsDragging => _source is not null;
 
     /// <summary>Az utolsó elutasított átmenet oka (a vászon üzenetet adhat róla); None, ha az utolsó sikerült.</summary>
@@ -217,7 +220,7 @@ public sealed class EdgeTool
 
     private ElementId? NodeAt(Vector2 world)
     {
-        var hit = HitTester.Hit(_diagram, world, 1f / _viewport.Scale);
+        var hit = HitTester.Hit(_diagram, world, 1f / _viewport.Scale, hitArea: HitArea);
         return hit.Kind == HitKind.Node ? hit.Id : null;
     }
 }

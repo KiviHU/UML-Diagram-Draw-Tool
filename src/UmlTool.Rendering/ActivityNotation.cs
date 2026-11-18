@@ -47,6 +47,17 @@ public sealed class ActivityNotation : INotationRenderer
 
     // ---- csomópontok ----
 
+    /// <summary>A partíció a háttérben áll: csak a fejléce és a szegélye találja el az egeret, a belseje átengedi.</summary>
+    public bool HitsNode(DiagramNode node, UmlModel model, Vector2 point)
+    {
+        if (!HitTester.Contains(node, point)) return false;
+        if (model.Find(node.ElementId) is not UmlPartition) return true;
+
+        var local = point - node.Position;
+        const float border = 6f;
+        return local.Y <= LaneHeaderHeight || local.X <= border || local.Y >= node.Size.Y - border || local.X >= node.Size.X - border;
+    }
+
     public void DrawNode(DiagramNode node, UmlModel model, IDrawSurface surface, bool selected)
     {
         var element = model.Find(node.ElementId);
@@ -208,6 +219,7 @@ public sealed class ActivityNotation : INotationRenderer
     {
         var route = EdgeGeometry.Route(edge, diagram);
         if (route.Count < 2) return;
+        FitEndsToShapes(route, edge, diagram, model);
 
         var color = selected ? NotationStyle.Accent : NotationStyle.EdgeStroke;
         var thickness = selected ? 2f : 1f;
@@ -222,7 +234,46 @@ public sealed class ActivityNotation : INotationRenderer
         }
     }
 
-    /// <summary>Az él címkéje: "[őrfeltétel] {súly}"; a nem üresek egymás mellett.</summary>
+    /// <summary>
+    /// A vonal végeit a csomópont tényleges alakjára húzza: a rombusz oldalára és a kör kerületére (a befoglaló doboz
+    /// széle helyett), így a nyíl hegye nem lóg ki az alakzat mellé. Egyéb alaknál a doboz széle marad.
+    /// </summary>
+    private static void FitEndsToShapes(List<Vector2> route, DiagramEdge edge, Diagram diagram, UmlModel model)
+    {
+        if (edge.SourceNodeId == edge.TargetNodeId) return; // az önmagára mutató hurok a doboz szélén marad
+
+        var source = diagram.Nodes.FirstOrDefault(n => n.ElementId == edge.SourceNodeId);
+        var target = diagram.Nodes.FirstOrDefault(n => n.ElementId == edge.TargetNodeId);
+        if (source is not null && ShapeExit(source, model, route[1]) is { } start) route[0] = start;
+        if (target is not null && ShapeExit(target, model, route[^2]) is { } end) route[^1] = end;
+    }
+
+    /// <summary>A csomópont alakjának határpontja a középpontból a megadott pont felé; null, ha az alak téglalap.</summary>
+    public static Vector2? ShapeExit(DiagramNode node, UmlModel model, Vector2 toward)
+    {
+        if (model.Find(node.ElementId) is not UmlActivityNode element) return null;
+
+        var center = node.Position + node.Size / 2f;
+        var direction = toward - center;
+        if (direction == Vector2.Zero) return null;
+
+        switch (element.Kind)
+        {
+            case ActivityNodeKind.Decision or ActivityNodeKind.Merge:
+                // |dx|/a + |dy|/b = 1 a rombusz határa.
+                var half = node.Size / 2f;
+                var scale = 1f / (MathF.Abs(direction.X) / half.X + MathF.Abs(direction.Y) / half.Y);
+                return center + direction * scale;
+
+            case ActivityNodeKind.Initial or ActivityNodeKind.ActivityFinal or ActivityNodeKind.FlowFinal:
+                return center + Vector2.Normalize(direction) * (Math.Min(node.Size.X, node.Size.Y) / 2f);
+
+            default:
+                return null;
+        }
+    }
+
+    /// <summary>Az él címkéje:"[őrfeltétel] {súly}"; a nem üresek egymás mellett.</summary>
     public static string EdgeLabel(UmlActivityEdge edge)
     {
         var parts = new List<string>();

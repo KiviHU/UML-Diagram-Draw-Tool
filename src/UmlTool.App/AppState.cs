@@ -62,7 +62,9 @@ public sealed class AppState
 
     private int _pasteCount;
 
-    public bool CanPaste => Clipboard is not null && ActiveDiagram is { Kind: DiagramKind.Class };
+    /// <summary>Csak ugyanolyan fajtájú diagramba lehet beilleszteni, mint ahonnan a másolat származik (osztály vagy aktivitás).</summary>
+    public bool CanPaste => Clipboard is not null && ActiveDiagram is { } diagram
+        && diagram.Kind is DiagramKind.Class or DiagramKind.Activity && Clipboard.Kind == diagram.Kind;
 
     /// <summary>A kijelölt csomópontok másolása. Hamis, ha nincs másolható elem (például állapotgépen vagy üres kijelölésnél).</summary>
     public bool CopySelection()
@@ -173,13 +175,17 @@ public sealed class AppState
         SelectTool = new SelectTool(diagram, Stack, Selection, Viewport)
         {
             Sizing = node => notation.SizingOf(node, Model),
+            HitArea = (node, point) => notation.HitsNode(node, Model, point),
         };
         if (diagram.Kind == DiagramKind.StateMachine)
             SelectTool.AfterMove = (roots, delta) => StateMachineCommands.ReparentOnMove(Model, diagram, roots, delta,
                 Localization.Loc.T("model.stateMachineRegion"));
         else if (diagram.Kind == DiagramKind.Activity)
             SelectTool.AfterMove = (roots, delta) => ActivityCommands.ReassignPartitions(Model, diagram, roots, delta);
-        EdgeTool = new EdgeTool(diagram, Model, Stack, Selection, Viewport);
+        EdgeTool = new EdgeTool(diagram, Model, Stack, Selection, Viewport)
+        {
+            HitArea = (node, point) => notation.HitsNode(node, Model, point),
+        };
     }
 
     public void NewProject()

@@ -20,6 +20,12 @@ public interface INotationRenderer
     /// <summary>A csomópont méretkorlátja; alapértelmezés az általános minimum, átméretezhetően.</summary>
     NodeSizing SizingOf(DiagramNode node, UmlModel model) => NodeSizing.Default;
 
+    /// <summary>
+    /// Találja-e a pont a csomópontot. Alapértelmezés a befoglaló téglalap; a háttérben álló, nagy elemek (partíció)
+    /// csak a szegélyükön és a fejlécükön találhatók, így a belsejükben a keretes kijelölés és a mögöttük álló elemek elérhetők.
+    /// </summary>
+    bool HitsNode(DiagramNode node, UmlModel model, Vector2 point) => HitTester.Contains(node, point);
+
     void DrawNode(DiagramNode node, UmlModel model, IDrawSurface surface, bool selected);
     void DrawEdge(DiagramEdge edge, Diagram diagram, UmlModel model, IDrawSurface surface, bool selected);
 }
