@@ -31,7 +31,8 @@ public static class HitTester
 
     public static HitResult Hit(Diagram diagram, Vector2 world, float worldPerPixel,
         IReadOnlyCollection<ElementId>? selectedNodes = null, Func<DiagramNode, bool>? resizable = null,
-        IReadOnlyCollection<ElementId>? selectedEdges = null, Func<DiagramNode, Vector2, bool>? hitArea = null)
+        IReadOnlyCollection<ElementId>? selectedEdges = null, Func<DiagramNode, Vector2, bool>? hitArea = null,
+        Func<DiagramEdge, List<Vector2>?>? routeOf = null)
     {
         // Fogópont csak akkor van, ha pontosan egy csomópont van kijelölve.
         if (selectedNodes is { Count: 1 })
@@ -47,7 +48,7 @@ public static class HitTester
         // Töréspontok és szakaszfelezők: csak pontosan egy kijelölt él esetén kezelhetők.
         if (selectedEdges is { Count: 1 }
             && diagram.Edges.FirstOrDefault(e => e.ElementId == selectedEdges.First()) is { } selectedEdge
-            && WaypointHit(diagram, selectedEdge, world, WaypointRadiusPixels * worldPerPixel) is { } waypointHit)
+            && WaypointHit(diagram, selectedEdge, world, WaypointRadiusPixels * worldPerPixel, routeOf) is { } waypointHit)
             return waypointHit;
 
         var edgeTolerance = EdgeTolerancePixels * worldPerPixel;
@@ -55,7 +56,7 @@ public static class HitTester
         var bestDistance = float.PositiveInfinity;
         foreach (var edge in diagram.Edges)
         {
-            var distance = EdgeGeometry.DistanceToPolyline(world, EdgeGeometry.Route(edge, diagram));
+            var distance = EdgeGeometry.DistanceToPolyline(world, routeOf?.Invoke(edge) ?? EdgeGeometry.Route(edge, diagram));
             if (distance <= edgeTolerance && distance < bestDistance)
             {
                 bestEdge = edge;
@@ -71,9 +72,10 @@ public static class HitTester
     }
 
     /// <summary>A kijelölt él töréspontja vagy szakaszfelezője a pont közelében; a töréspont előnyt élvez.</summary>
-    private static HitResult? WaypointHit(Diagram diagram, DiagramEdge edge, Vector2 world, float radius)
+    private static HitResult? WaypointHit(Diagram diagram, DiagramEdge edge, Vector2 world, float radius,
+        Func<DiagramEdge, List<Vector2>?>? routeOf)
     {
-        var route = EdgeGeometry.Route(edge, diagram);
+        var route = routeOf?.Invoke(edge) ?? EdgeGeometry.Route(edge, diagram);
         for (var i = 0; i < edge.Waypoints.Count; i++)
             if (Vector2.Distance(world, edge.Waypoints[i]) <= radius)
                 return new HitResult(HitKind.Waypoint, edge.ElementId, Index: i);

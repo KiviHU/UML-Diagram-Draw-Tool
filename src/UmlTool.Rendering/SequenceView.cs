@@ -1,0 +1,248 @@
+using System.Numerics;
+using UmlTool.Core.Commands;
+using UmlTool.Core.Model;
+
+namespace UmlTool.Rendering;
+
+/// <summary>
+/// A szekvenciadiagram levezetett geometriája: a függőleges koordináták az idővonal soraiból (sor × sormagasság), a vízszintesek
+/// az életvonal-csomópontok helyéből adódnak. A modell nem tárol y értéket, ezért minden rajzolás, találatvizsgálat és
+/// beszúrás ugyanebből a nézetből számol. Az eredményt a legutóbbi (diagram, modell, tartalom) hármasra szálanként gyorsítótárazza.
+/// </summary>
+public sealed class SequenceView
+{
+    public const float RowGap = 40f;
+    public const float BarHalf = 5f;
+    public const float SelfLoopWidth = 36f;
+    public const float FrameTopInset = 4f;
+    public const float FrameBottomInset = 8f;
+
+    [ThreadStatic] private static SequenceView? _cache;
+
+    private readonly Dictionary<ElementId, DiagramNode> _lifelines = new();
+    private readonly Dictionary<ElementId, int> _createRow = new();
+    private readonly Dictionary<ElementId, int> _destroyRow = new();
+    private readonly List<(Activation Activation, int StartRow, int EndRow, int Index)> _activations = new();
+    private readonly int _fingerprint;
+
+    private SequenceView(Diagram diagram, UmlModel model, int fingerprint)
+    {
+        Diagram = diagram;
+        Model = model;
+        _fingerprint = fingerprint;
+        Interaction = Sequences.Of(model, diagram);
+
+        foreach (var node in diagram.Nodes)
+            if (model.Find(node.ElementId) is UmlLifeline) _lifelines[node.ElementId] = node;
+
+        var edgeIds = diagram.Edges.Select(e => e.ElementId).ToHashSet();
+        bool Visible(UmlMessage m) => edgeIds.Contains(m.Id) && _lifelines.ContainsKey(m.Source) && _lifelines.ContainsKey(m.Target);
+        Timeline = SequenceTimeline.Build(model, Interaction?.Id ?? diagram.Id, Visible);
+
+        foreach (var row in Timeline.Rows.Where(r => r.Message is not null))
+        {
+            var message = row.Message!;
+            if (message.Kind == MessageKind.Create) _createRow.TryAdd(message.Target, row.Index);
+            if (message.Kind == MessageKind.Destroy) _destroyRow.TryAdd(message.Target, row.Index);
+        }
+
+        // A fejlécek alatti test teteje: a legalacsonyabb (nem később létrehozott) fej alja, legalább az alapfej magassága.
+        var headerBottom = SequenceGeometry.LifelineTop + SequenceGeometry.LifelineSize.Y;
+        foreach (var node in _lifelines.Values.Where(n => !_createRow.ContainsKey(n.ElementId)))
+            headerBottom = Math.Max(headerBottom, SequenceGeometry.LifelineTop + node.Size.Y);
+        BodyTop = headerBottom + 24f;
+
+        if (Interaction is not null)
+        {
+            var rowOf = Timeline.Rows.Where(r => r.Message is not null).ToDictionary(r => r.Message!.Id, r => r.Index);
+            var perLifeline = new Dictionary<ElementId, List<(int Start, int End)>>();
+            foreach (var activation in Sequences.Activations(model, Interaction.Id))
+            {
+                if (!rowOf.TryGetValue(activation.StartMessage, out var start)) continue;
+                var end = activation.EndMessage is { } endMessage && rowOf.TryGetValue(endMessage, out var endRow) ? endRow : Math.Max(start, Timeline.Count - 1);
+                if (!perLifeline.TryGetValue(activation.Lifeline, out var list)) perLifeline[activation.Lifeline] = list = new List<(int, int)>();
+                // A beágyazott (átfedő) sávok lépcsőzve állnak: az index az őket megelőző, még nyitott sávok száma.
+                var index = list.Count(other => other.End >= start);
+                list.Add((start, end));
+                _activations.Add((activation, start, end, index));
+            }
+        }
+    }
+
+    public Diagram Diagram { get; }
+    public UmlModel Model { get; }
+    public UmlInteraction? Interaction { get; }
+    public SequenceTimeline Timeline { get; }
+
+    /// <summary>A fejlécek alatti test felső széle: innen indul a sorok számozása.</summary>
+    public float BodyTop { get; }
+
+    public float BodyBottom => BodyTop + Math.Max(Timeline.Count, 2) * RowGap + RowGap;
+
+    /// <summary>A diagramhoz tartozó nézet. Ugyanarra a tartalomra a korábbi példányt adja vissza.</summary>
+    public static SequenceView Of(Diagram diagram, UmlModel model)
+    {
+        var fingerprint = Fingerprint(diagram, model);
+        if (_cache is { } cached && ReferenceEquals(cached.Diagram, diagram) && ReferenceEquals(cached.Model, model)
+            && cached._fingerprint == fingerprint)
+            return cached;
+        return _cache = new SequenceView(diagram, model, fingerprint);
+    }
+
+    private static int Fingerprint(Diagram diagram, UmlModel model)
+    {
+        var hash = new HashCode();
+        foreach (var node in diagram.Nodes) { hash.Add(node.ElementId); hash.Add(node.Position); hash.Add(node.Size); }
+        foreach (var edge in diagram.Edges) { hash.Add(edge.ElementId); hash.Add(edge.SourceNodeId); hash.Add(edge.TargetNodeId); }
+        foreach (var element in model.Elements)
+        {
+            switch (element)
+            {
+                case UmlMessage m: hash.Add(m.Id); hash.Add(m.Order); hash.Add(m.OwnerId); hash.Add(m.Kind); hash.Add(m.Source); hash.Add(m.Target); break;
+                case UmlOperand o: hash.Add(o.Id); hash.Add(o.OwnerId); hash.Add(o.Position); break;
+                case UmlCombinedFragment f: hash.Add(f.Id); hash.Add(f.OwnerId); hash.Add(f.Operator); break;
+                case UmlLifeline l: hash.Add(l.Id); hash.Add(l.IsActor); break;
+            }
+        }
+        return hash.ToHashCode();
+    }
+
+    // ---- függőleges ----
+
+    public float RowTop(int row) => BodyTop + row * RowGap;
+    public float RowCenter(int row) => RowTop(row) + RowGap / 2f;
+
+    /// <summary>A sor, amelybe a megadott y esik (a tartományon kívül a legközelebbi, a sorok után a Count).</summary>
+    public int RowAtY(float y) => Math.Clamp((int)MathF.Floor((y - BodyTop) / RowGap), 0, Timeline.Count);
+
+    // ---- vízszintes ----
+
+    public bool HasLifeline(ElementId lifeline) => _lifelines.ContainsKey(lifeline);
+
+    public float LifelineX(ElementId lifeline) =>
+        _lifelines.TryGetValue(lifeline, out var node) ? node.Position.X + node.Size.X / 2f : 0f;
+
+    // ---- életvonal ----
+
+    public bool IsCreated(ElementId lifeline) => _createRow.ContainsKey(lifeline);
+
+    /// <summary>
+    /// Az életvonal feje: a függőleges helyét az életvonal élettartama adja (a létrehozott életvonal feje a létrehozás
+    /// magasságában áll), a csomópont Y értéke nem számít.
+    /// </summary>
+    public (Vector2 Min, Vector2 Max) HeaderRect(DiagramNode node)
+    {
+        var top = _createRow.TryGetValue(node.ElementId, out var row)
+            ? RowCenter(row) - node.Size.Y / 2f
+            : SequenceGeometry.LifelineTop;
+        var left = node.Position.X;
+        return (new Vector2(left, top), new Vector2(left + node.Size.X, top + node.Size.Y));
+    }
+
+    /// <summary>Az életvonal szaggatott vonalának kezdete és vége (y); a megszüntetés sorában véget ér.</summary>
+    public (float Top, float Bottom) LineExtent(DiagramNode node)
+    {
+        var top = HeaderRect(node).Max.Y;
+        var bottom = _destroyRow.TryGetValue(node.ElementId, out var row) ? RowCenter(row) : BodyBottom;
+        return (top, bottom);
+    }
+
+    public int? DestroyRow(ElementId lifeline) => _destroyRow.TryGetValue(lifeline, out var row) ? row : null;
+
+    /// <summary>A futási specifikációk sávjai: életvonal, felső és alsó y, és a lépcsőzés indexe.</summary>
+    public IEnumerable<(ElementId Lifeline, float Top, float Bottom, int Index)> ActivationBars() =>
+        _activations.Select(a => (a.Activation.Lifeline, RowCenter(a.StartRow), RowCenter(a.EndRow), a.Index));
+
+    /// <summary>Az életvonalon a sorban nyitott sávok száma (a sáv a hívás és a válasz soráig tart).</summary>
+    private int ActivationsAt(ElementId lifeline, int row) =>
+        _activations.Count(a => a.Activation.Lifeline == lifeline && a.StartRow <= row && a.EndRow >= row);
+
+    // ---- üzenetek ----
+
+    /// <summary>
+    /// Az üzenet vonala világkoordinátában: két pont (vízszintes vonal), önmagára mutatónál négy (jobbra kitérő hurok).
+    /// A vég a sáv szélén áll, ha a sorban nyitott futási specifikáció van; a létrehozás a létrehozott fej szélén ér véget.
+    /// Null, ha az üzenet nincs az idővonalon.
+    /// </summary>
+    public List<Vector2>? MessageRoute(UmlMessage message)
+    {
+        var row = Timeline.RowOf(message.Id);
+        if (row < 0 || !_lifelines.TryGetValue(message.Source, out var source) || !_lifelines.TryGetValue(message.Target, out var target))
+            return null;
+
+        var y = RowCenter(row);
+        var sourceX = LifelineX(message.Source);
+        var targetX = LifelineX(message.Target);
+
+        if (message.Source == message.Target)
+        {
+            var offset = BarExtent(message.Source, row, toRight: true);
+            return new List<Vector2>
+            {
+                new(sourceX + offset, y - 8f), new(sourceX + offset + SelfLoopWidth, y - 8f),
+                new(sourceX + offset + SelfLoopWidth, y + 8f), new(sourceX + offset, y + 8f),
+            };
+        }
+
+        var toRight = targetX > sourceX;
+        var start = sourceX + (toRight ? BarExtent(message.Source, row, true) : -BarExtent(message.Source, row, false));
+        var end = message.Kind == MessageKind.Create
+            ? targetX + (toRight ? -target.Size.X / 2f : target.Size.X / 2f)
+            : targetX + (toRight ? -BarExtent(message.Target, row, false) : BarExtent(message.Target, row, true));
+
+        return new List<Vector2> { new(start, y), new(end, y) };
+    }
+
+    /// <summary>Az életvonal közepétől a sáv széléig mért távolság a megadott oldalon; 0, ha a sorban nincs sáv.</summary>
+    private float BarExtent(ElementId lifeline, int row, bool toRight)
+    {
+        var open = ActivationsAt(lifeline, row);
+        if (open == 0) return 0f;
+        return toRight ? BarHalf + (open - 1) * BarHalf : BarHalf;
+    }
+
+    // ---- keretek ----
+
+    /// <summary>A kombinált fragmens kerete világkoordinátában: a tartalmának életvonalaira és a sorainak tartományára illeszkedik.</summary>
+    public (Vector2 Min, Vector2 Max) FrameRect(FrameSpan frame)
+    {
+        var xs = new List<float>();
+        var selfLoop = false;
+        foreach (var message in Sequences.MessagesWithin(Model, frame.Fragment))
+        {
+            if (Timeline.RowOf(message.Id) < 0) continue;
+            xs.Add(LifelineX(message.Source));
+            xs.Add(LifelineX(message.Target));
+            if (message.Source == message.Target) selfLoop = true;
+        }
+        if (xs.Count == 0) xs.AddRange(_lifelines.Keys.Select(LifelineX));
+        if (xs.Count == 0) xs.Add(0f);
+
+        // A külső keretek szélesebbek a bennük állóknál.
+        var innerDepth = Timeline.Frames.Where(f => f.FirstRow >= frame.FirstRow && f.LastRow <= frame.LastRow).Select(f => f.Depth).DefaultIfEmpty(frame.Depth).Max();
+        var pad = 28f + 10f * (innerDepth - frame.Depth);
+        var left = xs.Min() - pad;
+        var right = xs.Max() + pad + (selfLoop ? SelfLoopWidth : 0f);
+        return (new Vector2(left, RowTop(frame.FirstRow) + FrameTopInset), new Vector2(right, RowTop(frame.LastRow) + FrameBottomInset));
+    }
+
+    /// <summary>A pont alatti legbelső fragmenskeret; null, ha a pont egyik kereten sem belül.</summary>
+    public FrameSpan? FrameAt(Vector2 world)
+    {
+        FrameSpan? best = null;
+        foreach (var frame in Timeline.Frames)
+        {
+            var (min, max) = FrameRect(frame);
+            if (world.X < min.X || world.X > max.X || world.Y < min.Y || world.Y > max.Y) continue;
+            if (best is null || frame.Depth > best.Depth) best = frame;
+        }
+        return best;
+    }
+
+    /// <summary>Az operandus, amelynek a sorába a pont y koordinátája esik a megadott keretben (az őrfeltétel szerkesztéséhez).</summary>
+    public OperandSpan? OperandAt(FrameSpan frame, float y)
+    {
+        var row = RowAtY(y);
+        return frame.Operands.FirstOrDefault(o => row >= o.FirstRow && row <= o.LastRow) ?? frame.Operands.FirstOrDefault();
+    }
+}

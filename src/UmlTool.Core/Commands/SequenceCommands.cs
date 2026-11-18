@@ -128,6 +128,27 @@ public static class SequenceCommands
         return new SetValueCommand<string?>("Típus", lifeline.TypeName, value, v => lifeline.TypeName = v);
     }
 
+    /// <summary>
+    /// Az életvonal felirata "név : típus" alakban: a szöveget az első kettőspontnál bontja névre és típusra (mindkettő elhagyható).
+    /// Egyetlen visszavonási lépés; null, ha a szöveg nem változtat semmit.
+    /// </summary>
+    public static ICommand? SetLifelineLabel(UmlLifeline lifeline, string? text)
+    {
+        var value = text ?? "";
+        var colon = value.IndexOf(':');
+        var name = (colon < 0 ? value : value[..colon]).Trim();
+        var type = colon < 0 ? null : value[(colon + 1)..].Trim();
+        var newName = name.Length == 0 ? null : name;
+        var newType = string.IsNullOrEmpty(type) ? null : type;
+        if (newName == lifeline.Name && newType == lifeline.TypeName) return null;
+
+        return new CompositeCommand("Életvonal felirata", new ICommand[]
+        {
+            new SetValueCommand<string?>("Név", lifeline.Name, newName, v => lifeline.Name = v),
+            new SetValueCommand<string?>("Típus", lifeline.TypeName, newType, v => lifeline.TypeName = v),
+        });
+    }
+
     public static ICommand SetLifelineActor(UmlLifeline lifeline, bool isActor) =>
         new SetValueCommand<bool>("Aktor", lifeline.IsActor, isActor, v => lifeline.IsActor = v);
 

@@ -21,6 +21,10 @@ public enum CanvasToolKind
     AddAction, AddCallActivity, AddActivityInitial, AddActivityFinal, AddFlowFinal, AddDecision, AddMerge,
     AddActivityFork, AddActivityJoin, AddObject, AddAcceptEvent, AddSendSignal, AddAcceptTime, AddPartition,
     ControlFlow,
+
+    // szekvenciadiagram
+    AddLifeline, AddActor,
+    MessageSync, MessageAsync, MessageReply, MessageCreate, MessageDestroy,
 }
 
 public static class CanvasTools
@@ -28,7 +32,26 @@ public static class CanvasTools
     public static bool IsPlacement(this CanvasToolKind kind) =>
         kind is CanvasToolKind.AddClass or CanvasToolKind.AddInterface
              or CanvasToolKind.AddEnumeration or CanvasToolKind.AddPackage
-             || kind.IsStateElement() || kind.IsActivityElement();
+             || kind.IsStateElement() || kind.IsActivityElement() || kind.IsSequenceElement();
+
+    /// <summary>A szekvenciadiagram életvonalát vagy aktorát létrehozó eszközök.</summary>
+    public static bool IsSequenceElement(this CanvasToolKind kind) =>
+        kind is CanvasToolKind.AddLifeline or CanvasToolKind.AddActor;
+
+    /// <summary>A szekvenciadiagram üzenetet húzó eszközei (életvonaltól életvonalig).</summary>
+    public static bool IsMessageTool(this CanvasToolKind kind) =>
+        kind is >= CanvasToolKind.MessageSync and <= CanvasToolKind.MessageDestroy;
+
+    /// <summary>Az üzenet fajtája az eszközből; null a nem üzenet-eszközöknél.</summary>
+    public static MessageKind? MessageKindOf(this CanvasToolKind kind) => kind switch
+    {
+        CanvasToolKind.MessageSync => MessageKind.Sync,
+        CanvasToolKind.MessageAsync => MessageKind.Async,
+        CanvasToolKind.MessageReply => MessageKind.Reply,
+        CanvasToolKind.MessageCreate => MessageKind.Create,
+        CanvasToolKind.MessageDestroy => MessageKind.Destroy,
+        _ => null,
+    };
 
     /// <summary>Az aktivitásdiagram csomópontjait és sávját létrehozó eszközök.</summary>
     public static bool IsActivityElement(this CanvasToolKind kind) =>
@@ -60,7 +83,7 @@ public static class CanvasTools
     public static bool IsRelationship(this CanvasToolKind kind) =>
         kind is CanvasToolKind.Association or CanvasToolKind.Aggregation or CanvasToolKind.Composition
              or CanvasToolKind.Generalization or CanvasToolKind.Dependency or CanvasToolKind.Transition
-             or CanvasToolKind.ControlFlow;
+             or CanvasToolKind.ControlFlow || kind.IsMessageTool();
 
     /// <summary>Az új modellelem az eszköz fajtája szerint. Az elnevezés a hívó dolga (a Core nem tartalmaz szöveget).</summary>
     public static UmlElement CreateElement(CanvasToolKind kind, string name)
@@ -136,7 +159,19 @@ public sealed class EdgeTool
 
     /// <summary>A csomópont találati területe (a jelölésrajzolótól); alapértelmezés a befoglaló téglalap.</summary>
     public Func<DiagramNode, Vector2, bool>? HitArea { get; set; }
+
+    /// <summary>Az él vonala, ha a jelölés számolja (szekvenciadiagram); null: az általános vonal.</summary>
+    public Func<DiagramEdge, List<Vector2>?>? RouteOf { get; set; }
+
+    /// <summary>
+    /// Üzenet felvétele a szekvenciadiagramon: a hívó (az AppState) a fajtából, a két életvonalból és a felengedés helyéből
+    /// (a sor adja a beszúrási pontot) készít parancsot, és az új üzenet azonosítóját. Null: nem vehető fel.
+    /// </summary>
+    public Func<CanvasToolKind, ElementId, ElementId, Vector2, (ICommand Command, ElementId EdgeId)?>? MessageFactory { get; set; }
     public bool IsDragging => _source is not null;
+
+    /// <summary>A húzott kapcsolat forráselemének azonosítója; null, ha nincs húzás.</summary>
+    public ElementId? Source => _source;
 
     /// <summary>Az utolsó elutasított átmenet oka (a vászon üzenetet adhat róla); None, ha az utolsó sikerült.</summary>
     public TransitionIssue LastIssue { get; private set; }
@@ -185,8 +220,18 @@ public sealed class EdgeTool
 
         // Az asszociáció és az átmenet visszahurkolhat az elemre, a többi kapcsolat önmagára nem értelmes.
         if (target is null
-            || (target == source && Kind is not (CanvasToolKind.Association or CanvasToolKind.Transition or CanvasToolKind.ControlFlow)))
+            || (target == source && Kind is not (CanvasToolKind.Association or CanvasToolKind.Transition or CanvasToolKind.ControlFlow)
+                && !Kind.IsMessageTool()))
             return false;
+
+        if (Kind.IsMessageTool())
+        {
+            // A szekvenciadiagramon a felengedés magassága dönti el, hová kerül az üzenet az időrendben.
+            if (MessageFactory?.Invoke(Kind, source, target.Value, world) is not { } created) return false;
+            _stack.Execute(created.Command);
+            _selection.SelectEdge(created.EdgeId);
+            return true;
+        }
 
         if (Kind == CanvasToolKind.ControlFlow)
         {
@@ -220,7 +265,10 @@ public sealed class EdgeTool
 
     private ElementId? NodeAt(Vector2 world)
     {
-        var hit = HitTester.Hit(_diagram, world, 1f / _viewport.Scale, hitArea: HitArea);
-        return hit.Kind == HitKind.Node ? hit.Id : null;
+        // Kapcsolat húzásakor csak a csomópontok számítanak célnak: egy másik élre (például egy meglévő üzenet végére) felengedve
+        // is a csomóponton kell landolni, ezért az éleket nem vizsgáljuk.
+        foreach (var node in HitTester.TopToBottom(_diagram))
+            if (HitArea?.Invoke(node, world) ?? HitTester.Contains(node, world)) return node.ElementId;
+        return null;
     }
 }

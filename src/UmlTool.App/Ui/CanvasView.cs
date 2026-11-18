@@ -48,10 +48,22 @@ public sealed class CanvasView
 
     private static readonly CanvasToolKind[] ActivityRelationshipTools = { CanvasToolKind.ControlFlow };
 
+    private static readonly CanvasToolKind[] SequenceElementTools =
+    {
+        CanvasToolKind.Select, CanvasToolKind.AddLifeline, CanvasToolKind.AddActor,
+    };
+
+    private static readonly CanvasToolKind[] SequenceMessageTools =
+    {
+        CanvasToolKind.MessageSync, CanvasToolKind.MessageAsync, CanvasToolKind.MessageReply,
+        CanvasToolKind.MessageCreate, CanvasToolKind.MessageDestroy,
+    };
+
     private static CanvasToolKind[] ElementToolsOf(DiagramKind kind) => kind switch
     {
         DiagramKind.StateMachine => StateElementTools,
         DiagramKind.Activity => ActivityElementTools,
+        DiagramKind.Sequence => SequenceElementTools,
         _ => ElementTools,
     };
 
@@ -59,6 +71,7 @@ public sealed class CanvasView
     {
         DiagramKind.StateMachine => StateRelationshipTools,
         DiagramKind.Activity => ActivityRelationshipTools,
+        DiagramKind.Sequence => SequenceMessageTools,
         _ => RelationshipTools,
     };
 
@@ -161,6 +174,7 @@ public sealed class CanvasView
                 {
                     DiagramKind.StateMachine => "canvas.hint.state",
                     DiagramKind.Activity => "canvas.hint.activity",
+                    DiagramKind.Sequence => "canvas.hint.sequence",
                     _ => "canvas.hint",
                 }));
         list.PopClipRect();
@@ -314,6 +328,8 @@ public sealed class CanvasView
                 var hit = HitTester.Hit(diagram, world, 1f / viewport.Scale, _state.Selection.Nodes, null, _state.Selection.Edges, select.HitArea);
                 if (hit.Kind is HitKind.Node or HitKind.Edge && _state.Model.Find(hit.Id!.Value) is { } target)
                     handledDouble = BeginEdit(diagram, target);
+                else if (hit.Kind == HitKind.None && diagram.Kind == DiagramKind.Sequence)
+                    handledDouble = TryEditGuardAt(diagram, world);
             }
         }
 
@@ -408,13 +424,19 @@ public sealed class CanvasView
 
         // A mező a csomópont tetején áll, az élnél a vonal közepén.
         var node = diagram.Nodes.FirstOrDefault(n => n.ElementId == element.Id);
-        if (node is not null)
+        if (node is not null && diagram.Kind == DiagramKind.Sequence)
+        {
+            // Az életvonal feje a levezetett helyén áll (a csomópont Y értéke nem számít).
+            _editAnchor = SequenceView.Of(diagram, _state.Model).HeaderRect(node).Min + new Vector2(2, 2);
+            _editWidth = Math.Max(node.Size.X - 4, 140f / Math.Max(_state.Viewport.Zoom, 0.1f));
+        }
+        else if (node is not null)
         {
             _editAnchor = node.Position + new Vector2(2, 2);
             _editWidth = Math.Max(node.Size.X - 4, 140f / Math.Max(_state.Viewport.Zoom, 0.1f));
         }
         else if (diagram.Edges.FirstOrDefault(e => e.ElementId == element.Id) is { } edge
-                 && EdgeGeometry.Route(edge, diagram) is { Count: >= 2 } route)
+                 && (Notations.For(diagram.Kind).RouteOf(edge, diagram, _state.Model) ?? EdgeGeometry.Route(edge, diagram)) is { Count: >= 2 } route)
         {
             _editAnchor = (route[0] + route[^1]) / 2f - new Vector2(60, 10);
             _editWidth = 160f / Math.Max(_state.Viewport.Zoom, 0.1f);
@@ -428,6 +450,37 @@ public sealed class CanvasView
         _edit = edit;
         _editBuffer = edit.Text;
         _editFocus = true;
+        return true;
+    }
+
+    /// <summary>
+    /// A kombinált fragmens operandusának őrfeltétele helyben szerkesztve: a mező az operandus fejlécénél áll. A parancs a
+    /// megerősítéskor fut (egy visszavonási lépés).
+    /// </summary>
+    private void BeginGuardEdit(Diagram diagram, FrameSpan frame, OperandSpan span)
+    {
+        var view = SequenceView.Of(diagram, _state.Model);
+        var (min, max) = view.FrameRect(frame);
+        var first = frame.Operands.Count > 0 && ReferenceEquals(frame.Operands[0], span);
+        var tabWidth = 60f;
+        _editAnchor = first
+            ? new Vector2(min.X + tabWidth, min.Y + 2f)
+            : new Vector2(min.X + 6f, view.RowTop(span.FirstRow) + SequenceView.FrameTopInset + 2f);
+        _editWidth = Math.Max(160f, Math.Min(max.X - _editAnchor.X, 260f));
+
+        var operand = span.Operand;
+        _editing = operand.Id;
+        _edit = new LabelEdit(operand.Guard ?? "", text => text.Trim() == (operand.Guard ?? "") ? null : SequenceCommands.SetGuard(operand, text));
+        _editBuffer = operand.Guard ?? "";
+        _editFocus = true;
+    }
+
+    /// <summary>Dupla kattintás egy fragmenskereten: a kattintás alatti operandus őrfeltételének szerkesztése.</summary>
+    private bool TryEditGuardAt(Diagram diagram, Vector2 world)
+    {
+        var view = SequenceView.Of(diagram, _state.Model);
+        if (view.FrameAt(world) is not { } frame || view.OperandAt(frame, world.Y) is not { } span) return false;
+        BeginGuardEdit(diagram, frame, span);
         return true;
     }
 
@@ -483,7 +536,7 @@ public sealed class CanvasView
 
     private void FitView(Diagram diagram, Vector2 size)
     {
-        if (NodeFitter.Bounds(diagram) is { } bounds) _state.Viewport.Fit(bounds.Min, bounds.Max, size);
+        if (Notations.For(diagram.Kind).ContentBounds(diagram, _state.Model) is { } bounds) _state.Viewport.Fit(bounds.Min, bounds.Max, size);
     }
 
     /// <summary>Új elem a kattintás helyén: elem és csomópont egyetlen parancsban, a tartalomhoz mért mérettel.</summary>
@@ -499,6 +552,11 @@ public sealed class CanvasView
             PlaceActivityElement(diagram, kind, world);
             return;
         }
+        if (kind.IsSequenceElement())
+        {
+            PlaceLifeline(diagram, kind, world);
+            return;
+        }
 
         var baseName = Loc.T("new." + kind.ToString().Substring(3).ToLowerInvariant());
         var element = CanvasTools.CreateElement(kind, _state.NewName(baseName));
@@ -512,6 +570,30 @@ public sealed class CanvasView
         _state.Stack.Execute(UmlTool.Core.Commands.ClassDiagramCommands.CreateElement(
             _state.Model, diagram, element, node, Loc.T("command.create")));
         _state.Selection.SelectNode(element.Id);
+    }
+
+    /// <summary>
+    /// Életvonal vagy aktor a kattintás helyén: a feje a felirathoz mért szélességet kapja, a függőleges helye rögzített
+    /// (a fejek egy sorban állnak, a létrehozott életvonalé a létrehozás magasságában).
+    /// </summary>
+    private void PlaceLifeline(Diagram diagram, CanvasToolKind kind, Vector2 world)
+    {
+        if (Sequences.Of(_state.Model, diagram) is not { } interaction) return;
+
+        var isActor = kind == CanvasToolKind.AddActor;
+        var name = _state.NewName(Loc.T(isActor ? "new.actor" : "new.lifeline"));
+        var position = new Vector2(Viewport.SnapToGrid(world).X, SequenceGeometry.LifelineTop);
+
+        var probe = new UmlLifeline(ElementId.New()) { Name = name, IsActor = isActor };
+        var measuring = new UmlModel();
+        measuring.Add(probe);
+        var surface = new ImGuiDrawSurface(ImGui.GetWindowDrawList(), _state.Viewport, Vector2.Zero);
+        var size = Notations.For(diagram.Kind).Measure(new DiagramNode(probe.Id, position, SequenceGeometry.DefaultSize(probe)), measuring, surface);
+
+        var (command, lifeline) = SequenceCommands.AddLifeline(_state.Model, diagram, interaction, position, name, null, isActor);
+        _state.Stack.Execute(command);
+        diagram.Nodes.First(n => n.ElementId == lifeline.Id).Size = size;
+        _state.Selection.SelectNode(lifeline.Id);
     }
 
     /// <summary>
@@ -623,6 +705,7 @@ public sealed class CanvasView
         {
             DiagramKind.StateMachine => StateElementTools.Where(t => t != CanvasToolKind.Select).ToArray(),
             DiagramKind.Activity => ActivityElementTools.Where(t => t != CanvasToolKind.Select).ToArray(),
+            DiagramKind.Sequence => SequenceElementTools.Where(t => t != CanvasToolKind.Select).ToArray(),
             _ => new[] { CanvasToolKind.AddClass, CanvasToolKind.AddInterface, CanvasToolKind.AddEnumeration, CanvasToolKind.AddPackage },
         };
         foreach (var kind in contextTools)
@@ -645,6 +728,8 @@ public sealed class CanvasView
             }
         }
 
+        if (diagram.Kind == DiagramKind.Sequence) DrawSequenceMenu(diagram);
+
         ImGui.Separator();
         var hasSelection = !_state.Selection.IsEmpty;
         if (ImGui.MenuItem(Loc.Id("menu.edit.cut", "ctx_cut"), "Ctrl+X", false, hasSelection)) _state.CutSelection();
@@ -659,6 +744,49 @@ public sealed class CanvasView
         ImGui.Separator();
         if (ImGui.MenuItem(Loc.Id("canvas.fit", "ctx_fit"), "Ctrl+0")) FitView(diagram, size);
         ImGui.EndPopup();
+    }
+
+    /// <summary>
+    /// A szekvenciadiagram helyi menüje: a kijelölt üzenetek becsomagolása kombinált fragmensbe, és a kattintás alatti
+    /// fragmens módosítása (operátor, új operandus, őrfeltétel, megszüntetés).
+    /// </summary>
+    private void DrawSequenceMenu(Diagram diagram)
+    {
+        var model = _state.Model;
+        var view = SequenceView.Of(diagram, model);
+        var operators = Enum.GetValues<InteractionOperator>();
+
+        var selected = _state.Selection.Edges.Select(id => model.Find(id)).OfType<UmlMessage>().OrderBy(m => m.Order).ToList();
+        ImGui.Separator();
+        if (ImGui.BeginMenu(Loc.Id("seq.wrap", "ctx_seq_wrap"), selected.Count > 0))
+        {
+            foreach (var op in operators)
+            {
+                var wrap = SequenceCommands.WrapInFragment(model, selected[0].Id, selected[^1].Id, op,
+                    op == InteractionOperator.Par ? null : Loc.T("seq.guard.default"));
+                if (ImGui.MenuItem(Loc.Id("seq.op." + op.ToString().ToLowerInvariant(), "ctx_seq_wrap_" + op), "", false, wrap is not null))
+                    _state.Stack.Execute(wrap!.Value.Command);
+            }
+            ImGui.EndMenu();
+        }
+
+        if (view.FrameAt(_contextWorld) is not { } frame) return;
+        var fragment = frame.Fragment;
+
+        if (ImGui.BeginMenu(Loc.Id("seq.operator", "ctx_seq_operator")))
+        {
+            foreach (var op in operators)
+                if (ImGui.MenuItem(Loc.Id("seq.op." + op.ToString().ToLowerInvariant(), "ctx_seq_op_" + op), "", fragment.Operator == op))
+                    _state.Stack.Execute(SequenceCommands.SetOperator(fragment, op));
+            ImGui.EndMenu();
+        }
+        if (ImGui.MenuItem(Loc.Id("seq.addOperand", "ctx_seq_add_operand")))
+            _state.Stack.Execute(SequenceCommands.AddOperand(model, fragment,
+                fragment.Operator == InteractionOperator.Alt ? "else" : null).Command);
+        if (view.OperandAt(frame, _contextWorld.Y) is { } span && ImGui.MenuItem(Loc.Id("seq.editGuard", "ctx_seq_edit_guard")))
+            BeginGuardEdit(diagram, frame, span);
+        if (ImGui.MenuItem(Loc.Id("seq.unwrap", "ctx_seq_unwrap")))
+            _state.Stack.Execute(SequenceCommands.UnwrapFragment(model, fragment));
     }
 
     // ---- rajzolás ----
@@ -696,13 +824,14 @@ public sealed class CanvasView
 
         // Az osztálydiagramon az élek a dobozok alatt futnak. Az állapotgépen az összetett állapot kitöltése
         // eltakarná a belsejében futó átmeneteket, ezért ott az élek a csomópontok fölé kerülnek.
-        var edgesOnTop = diagram.Kind is DiagramKind.StateMachine or DiagramKind.Activity;
+        var edgesOnTop = diagram.Kind is DiagramKind.StateMachine or DiagramKind.Activity or DiagramKind.Sequence;
         void DrawEdges()
         {
             foreach (var edge in preview.Edges)
                 notation.DrawEdge(edge, preview, model, surface, selection.IsEdgeSelected(edge.ElementId));
         }
 
+        notation.DrawBackdrop(preview, model, surface);
         if (!edgesOnTop) DrawEdges();
         foreach (var (node, _) in preview.Nodes.Select((n, i) => (n, i)).OrderBy(x => x.n.ZOrder).ThenBy(x => x.i))
             notation.DrawNode(node, model, surface, selection.IsNodeSelected(node.ElementId));
@@ -716,14 +845,21 @@ public sealed class CanvasView
         }
 
         // Töréspont-fogópontok: csak pontosan egy kijelölt élnél (négyzet a töréspontnál, kis kör a szakasz felezőjén).
-        if (selection.Edges.Count == 1 && selection.Nodes.Count == 0 && select.State is SelectState.Idle or SelectState.Pressed or SelectState.DragWaypoint)
+        if (notation.AllowsWaypoints && selection.Edges.Count == 1 && selection.Nodes.Count == 0
+            && select.State is SelectState.Idle or SelectState.Pressed or SelectState.DragWaypoint)
         {
             var selectedEdge = preview.Edges.FirstOrDefault(e => selection.IsEdgeSelected(e.ElementId));
             if (selectedEdge is not null) DrawWaypointHandles(list, origin, viewport, selectedEdge, preview);
         }
 
         // Kapcsolatrajzolás előnézete és a célelem kiemelése.
-        if (edges.PreviewLine is { } line)
+        if (diagram.Kind == DiagramKind.Sequence && edges.PreviewLine is { } messageLine && edges.Source is { } messageSource)
+        {
+            // Az üzenet vízszintes: az egér magasságában indul a forrás életvonaláról.
+            var sourceX = SequenceView.Of(diagram, model).LifelineX(messageSource);
+            surface.Line(new Vector2(sourceX, messageLine.To.Y), messageLine.To, NotationStyle.Accent, 2f);
+        }
+        else if (edges.PreviewLine is { } line)
         {
             surface.Line(line.From, line.To, NotationStyle.Accent, 2f);
             if (edges.Target is { } target && preview.Nodes.FirstOrDefault(n => n.ElementId == target) is { } targetNode)
