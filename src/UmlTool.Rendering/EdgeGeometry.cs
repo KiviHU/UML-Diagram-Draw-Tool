@@ -63,6 +63,25 @@ public static class EdgeGeometry
         return center + direction * MathF.Min(scaleX, scaleY);
     }
 
+    /// <summary>A töröttvonal egy pontja a hossz adott töredékénél, és az ottani szakasz iránya.</summary>
+    public static (Vector2 Point, Vector2 Direction) PointAlong(IReadOnlyList<Vector2> route, float fraction)
+    {
+        var total = 0f;
+        for (var i = 0; i + 1 < route.Count; i++) total += Vector2.Distance(route[i], route[i + 1]);
+        var target = total * fraction;
+        for (var i = 0; i + 1 < route.Count; i++)
+        {
+            var length = Vector2.Distance(route[i], route[i + 1]);
+            if (target <= length || i == route.Count - 2)
+            {
+                var direction = length < 1e-4f ? new Vector2(1, 0) : (route[i + 1] - route[i]) / length;
+                return (route[i] + direction * Math.Min(target, length), direction);
+            }
+            target -= length;
+        }
+        return (route.Count > 0 ? route[0] : Vector2.Zero, new Vector2(1, 0));
+    }
+
     public static float DistanceToSegment(Vector2 p, Vector2 a, Vector2 b)
     {
         var ab = b - a;

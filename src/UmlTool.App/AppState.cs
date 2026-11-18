@@ -130,7 +130,12 @@ public sealed class AppState
     /// <summary>Új, üres diagram a modellben (visszavonható); állapotgép-diagramhoz az állapotgép és az első régiója is létrejön.</summary>
     public void NewDiagram(DiagramKind kind)
     {
-        var key = kind == DiagramKind.StateMachine ? "diagram.defaultName.stateMachine" : "diagram.defaultName.class";
+        var key = kind switch
+        {
+            DiagramKind.StateMachine => "diagram.defaultName.stateMachine",
+            DiagramKind.Activity => "diagram.defaultName.activity",
+            _ => "diagram.defaultName.class",
+        };
         var baseName = Localization.Loc.T(key);
         var n = 1;
         while (Model.Diagrams.Any(d => d.Name == baseName + " " + n)) n++;
@@ -139,6 +144,8 @@ public sealed class AppState
         var commands = new List<ICommand> { new AddDiagramCommand(Model, diagram, Localization.Loc.T("command.newDiagram")) };
         if (kind == DiagramKind.StateMachine)
             commands.Insert(0, StateMachineCommands.CreateMachine(Model, diagram, diagram.Name, Localization.Loc.T("model.stateMachineRegion")).Command);
+        else if (kind == DiagramKind.Activity && ActivityCommands.CreateActivity(Model, diagram, diagram.Name) is { } createActivity)
+            commands.Insert(0, createActivity);
 
         Stack.Execute(new CompositeCommand(Localization.Loc.T("command.newDiagram"), commands));
         ActivateDiagram(diagram);
@@ -170,6 +177,8 @@ public sealed class AppState
         if (diagram.Kind == DiagramKind.StateMachine)
             SelectTool.AfterMove = (roots, delta) => StateMachineCommands.ReparentOnMove(Model, diagram, roots, delta,
                 Localization.Loc.T("model.stateMachineRegion"));
+        else if (diagram.Kind == DiagramKind.Activity)
+            SelectTool.AfterMove = (roots, delta) => ActivityCommands.ReassignPartitions(Model, diagram, roots, delta);
         EdgeTool = new EdgeTool(diagram, Model, Stack, Selection, Viewport);
     }
 

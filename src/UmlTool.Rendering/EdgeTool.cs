@@ -16,6 +16,11 @@ public enum CanvasToolKind
     AddInitial, AddFinal, AddChoice, AddJunction, AddFork, AddJoin, AddTerminate,
     AddShallowHistory, AddDeepHistory, AddEntryPoint, AddExitPoint,
     Transition,
+
+    // aktivitásdiagram (a sorrend számít: az Add* tagok összefüggő tartományt alkotnak)
+    AddAction, AddCallActivity, AddActivityInitial, AddActivityFinal, AddFlowFinal, AddDecision, AddMerge,
+    AddActivityFork, AddActivityJoin, AddObject, AddAcceptEvent, AddSendSignal, AddAcceptTime, AddPartition,
+    ControlFlow,
 }
 
 public static class CanvasTools
@@ -23,7 +28,30 @@ public static class CanvasTools
     public static bool IsPlacement(this CanvasToolKind kind) =>
         kind is CanvasToolKind.AddClass or CanvasToolKind.AddInterface
              or CanvasToolKind.AddEnumeration or CanvasToolKind.AddPackage
-             || kind.IsStateElement();
+             || kind.IsStateElement() || kind.IsActivityElement();
+
+    /// <summary>Az aktivitásdiagram csomópontjait és sávját létrehozó eszközök.</summary>
+    public static bool IsActivityElement(this CanvasToolKind kind) =>
+        kind is >= CanvasToolKind.AddAction and <= CanvasToolKind.AddPartition;
+
+    /// <summary>Az aktivitás-csomópont fajtája az eszközből; null a partíciónál és a nem aktivitás-eszközöknél.</summary>
+    public static ActivityNodeKind? ActivityKindOf(this CanvasToolKind kind) => kind switch
+    {
+        CanvasToolKind.AddAction => ActivityNodeKind.Action,
+        CanvasToolKind.AddCallActivity => ActivityNodeKind.CallActivity,
+        CanvasToolKind.AddActivityInitial => ActivityNodeKind.Initial,
+        CanvasToolKind.AddActivityFinal => ActivityNodeKind.ActivityFinal,
+        CanvasToolKind.AddFlowFinal => ActivityNodeKind.FlowFinal,
+        CanvasToolKind.AddDecision => ActivityNodeKind.Decision,
+        CanvasToolKind.AddMerge => ActivityNodeKind.Merge,
+        CanvasToolKind.AddActivityFork => ActivityNodeKind.Fork,
+        CanvasToolKind.AddActivityJoin => ActivityNodeKind.Join,
+        CanvasToolKind.AddObject => ActivityNodeKind.Object,
+        CanvasToolKind.AddAcceptEvent => ActivityNodeKind.AcceptEvent,
+        CanvasToolKind.AddSendSignal => ActivityNodeKind.SendSignal,
+        CanvasToolKind.AddAcceptTime => ActivityNodeKind.AcceptTimeEvent,
+        _ => null,
+    };
 
     /// <summary>Az állapotgép-diagram csúcspontjait létrehozó eszközök.</summary>
     public static bool IsStateElement(this CanvasToolKind kind) =>
@@ -31,7 +59,8 @@ public static class CanvasTools
 
     public static bool IsRelationship(this CanvasToolKind kind) =>
         kind is CanvasToolKind.Association or CanvasToolKind.Aggregation or CanvasToolKind.Composition
-             or CanvasToolKind.Generalization or CanvasToolKind.Dependency or CanvasToolKind.Transition;
+             or CanvasToolKind.Generalization or CanvasToolKind.Dependency or CanvasToolKind.Transition
+             or CanvasToolKind.ControlFlow;
 
     /// <summary>Az új modellelem az eszköz fajtája szerint. Az elnevezés a hívó dolga (a Core nem tartalmaz szöveget).</summary>
     public static UmlElement CreateElement(CanvasToolKind kind, string name)
@@ -109,6 +138,9 @@ public sealed class EdgeTool
     /// <summary>Az utolsó elutasított átmenet oka (a vászon üzenetet adhat róla); None, ha az utolsó sikerült.</summary>
     public TransitionIssue LastIssue { get; private set; }
 
+    /// <summary>Az utolsó elutasított aktivitásél oka; None, ha az utolsó sikerült.</summary>
+    public ActivityEdgeIssue LastActivityIssue { get; private set; }
+
     /// <summary>Az előnézeti vonal: a forrás doboz határától az egérig. Null, ha nincs húzás.</summary>
     public (Vector2 From, Vector2 To)? PreviewLine
     {
@@ -149,7 +181,18 @@ public sealed class EdgeTool
         Cancel();
 
         // Az asszociáció és az átmenet visszahurkolhat az elemre, a többi kapcsolat önmagára nem értelmes.
-        if (target is null || (target == source && Kind is not (CanvasToolKind.Association or CanvasToolKind.Transition))) return false;
+        if (target is null
+            || (target == source && Kind is not (CanvasToolKind.Association or CanvasToolKind.Transition or CanvasToolKind.ControlFlow)))
+            return false;
+
+        if (Kind == CanvasToolKind.ControlFlow)
+        {
+            LastActivityIssue = ActivityCommands.CheckEdge(_model, source, target.Value);
+            if (LastActivityIssue != ActivityEdgeIssue.None) return false;
+            _stack.Execute(ActivityCommands.Connect(_model, _diagram, source, target.Value));
+            _selection.SelectEdge(_diagram.Edges[^1].ElementId);
+            return true;
+        }
 
         var relationship = CanvasTools.CreateRelationship(Kind, source, target.Value);
         if (relationship is UmlTransition transition)
