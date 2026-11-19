@@ -13,7 +13,7 @@ public sealed record FileDialogRequest(
     string? DefaultFileName,
     IReadOnlyList<FileFilter> Filters)
 {
-    public bool IsSave => Kind is PromptKind.Save or PromptKind.ExportXmi;
+    public bool IsSave => Kind is PromptKind.Save or PromptKind.ExportXmi or PromptKind.ExportImage;
 
     /// <summary>A mentéskor kikényszerített alapértelmezett kiterjesztés (ponttal), megnyitásnál null.</summary>
     public string? DefaultExtension => IsSave ? FileDialogRequestFactory.ExtensionFor(Kind) : null;

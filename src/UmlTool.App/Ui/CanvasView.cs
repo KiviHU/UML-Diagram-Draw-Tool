@@ -906,20 +906,8 @@ public sealed class CanvasView
             preview.Edges.Add(copy);
         }
 
-        // Az osztálydiagramon az élek a dobozok alatt futnak. Az állapotgépen az összetett állapot kitöltése
-        // eltakarná a belsejében futó átmeneteket, ezért ott az élek a csomópontok fölé kerülnek.
-        var edgesOnTop = diagram.Kind is DiagramKind.StateMachine or DiagramKind.Activity or DiagramKind.Sequence or DiagramKind.UseCase;
-        void DrawEdges()
-        {
-            foreach (var edge in preview.Edges)
-                notation.DrawEdge(edge, preview, model, surface, selection.IsEdgeSelected(edge.ElementId));
-        }
-
-        notation.DrawBackdrop(preview, model, surface);
-        if (!edgesOnTop) DrawEdges();
-        foreach (var (node, _) in preview.Nodes.Select((n, i) => (n, i)).OrderBy(x => x.n.ZOrder).ThenBy(x => x.i))
-            notation.DrawNode(node, model, surface, selection.IsNodeSelected(node.ElementId));
-        if (edgesOnTop) DrawEdges();
+        // A rajzolási sorrendet (háttér, élek, csomópontok) a DiagramPainter adja: az export is ugyanezt használja.
+        DiagramPainter.Paint(preview, model, notation, surface, selection.IsNodeSelected, selection.IsEdgeSelected);
 
         // Átméretezési fogópontok: csak pontosan egy kijelölt csomópontnál.
         if (selection.Nodes.Count == 1 && select.State is SelectState.Idle or SelectState.Resize or SelectState.Pressed)

@@ -404,6 +404,25 @@ public sealed class AppState
     /// <summary>XMI export (Eclipse UML2 / Modelio nyelvjárás); a modell nem változik, a hiba a LastError-ban jelenik meg.</summary>
     public void ExportXmi(string path) => Run(() => XmiCoreExporter.Save(Model, path));
 
+    /// <summary>
+    /// Az aktív diagram képként: .svg kiterjesztésnél vektoros SVG, egyébként PNG (kétszeres nagyítással, élesebben). A rajz
+    /// ugyanaz, mint a vásznon, kijelölés nélkül. Üres diagramnál a hiba a LastError-ban jelenik meg. Atomi írás.
+    /// </summary>
+    public void ExportImage(string path) => Run(() =>
+    {
+        var diagram = ActiveDiagram;
+        if (diagram is null || diagram.Nodes.Count == 0) throw new InvalidDataException(Localization.Loc.T("export.emptyDiagram"));
+
+        var notation = Notations.For(diagram.Kind);
+        var font = AppFont.Get();
+        var temp = path + ".tmp";
+        if (string.Equals(Path.GetExtension(path), ".svg", StringComparison.OrdinalIgnoreCase))
+            File.WriteAllText(temp, DiagramExporter.ToSvg(diagram, Model, notation, font), new System.Text.UTF8Encoding(false));
+        else
+            File.WriteAllBytes(temp, DiagramExporter.ToPng(diagram, Model, notation, font));
+        File.Move(temp, path, overwrite: true);
+    });
+
     public void Save(string path)
     {
         Run(() =>
