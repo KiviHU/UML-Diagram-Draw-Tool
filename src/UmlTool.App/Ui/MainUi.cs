@@ -1,6 +1,7 @@
 using System.Numerics;
 using Hexa.NET.ImGui;
 using UmlTool.App.Localization;
+using UmlTool.App.Platform.FileDialogs;
 using UmlTool.Core.Commands;
 using UmlTool.Core.Model;
 using UmlTool.Core.Syntax;
@@ -213,6 +214,8 @@ public sealed class MainUi
                 Guard(() => _files.Request(PromptKind.ImportXmi, "dialog.import.title"));
             if (ImGui.MenuItem(Loc.Id("menu.file.exportXmi", "file_export")))
                 _files.Request(PromptKind.ExportXmi, "dialog.exportXmi.title");
+            if (ImGui.MenuItem(Loc.Id("menu.file.exportImage", "file_export_image"), "", false, _state.ActiveDiagram is { Nodes.Count: > 0 }))
+                _files.Request(PromptKind.ExportImage, "dialog.exportImage.title", _state.ActiveDiagram!.Name);
             ImGui.Separator();
             if (ImGui.MenuItem(Loc.Id("menu.file.exit", "file_exit"))) RequestQuit();
             ImGui.EndMenu();
@@ -803,6 +806,7 @@ public sealed class MainUi
                 case PromptKind.Save: _state.Save(result.Path); break;
                 case PromptKind.ImportXmi: _state.ImportXmi(result.Path); break;
                 case PromptKind.ExportXmi: _state.ExportXmi(result.Path); break;
+                case PromptKind.ExportImage: _state.ExportImage(FileDialogRequestFactory.EnsureExtension(PromptKind.ExportImage, result.Path)); break;
             }
         }
 

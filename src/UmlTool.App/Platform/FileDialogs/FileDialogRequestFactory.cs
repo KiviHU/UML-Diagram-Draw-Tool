@@ -8,7 +8,8 @@ public sealed record FileDialogContext(
     string? ModelName,
     string? LastDirectory,
     Func<string, bool> DirectoryExists,
-    string FallbackDirectory);
+    string FallbackDirectory,
+    string? SuggestedName = null);
 
 /// <summary>
 /// A választó szűrőinek, alapértelmezett fájlnevének és kezdőmappájának meghatározása. Tiszta logika,
@@ -19,14 +20,18 @@ public static class FileDialogRequestFactory
     public const string ProjectExtension = ".umlproj";
     public const string XmiExtension = ".xmi";
     public const string UmlExtension = ".uml";
+    public const string PngExtension = ".png";
+    public const string SvgExtension = ".svg";
     public const string DefaultProjectName = "project";
     public const string DefaultModelName = "model";
+    public const string DefaultDiagramName = "diagram";
 
     private static readonly char[] InvalidNameChars = ['\\', '/', ':', '*', '?', '"', '<', '>', '|', '\0'];
 
     public static string ExtensionFor(PromptKind kind) => kind switch
     {
         PromptKind.ImportXmi or PromptKind.ExportXmi => XmiExtension,
+        PromptKind.ExportImage => PngExtension,
         _ => ProjectExtension,
     };
 
@@ -43,6 +48,7 @@ public static class FileDialogRequestFactory
             PromptKind.Save => [new FileFilter(t("dialog.filter.project"), ["*" + ProjectExtension])],
             PromptKind.ImportXmi => [new FileFilter(t("dialog.filter.xmiImport"), ["*" + XmiExtension, "*" + UmlExtension]), all],
             PromptKind.ExportXmi => [new FileFilter(t("dialog.filter.xmi"), ["*" + XmiExtension])],
+            PromptKind.ExportImage => [new FileFilter(t("dialog.filter.png"), ["*" + PngExtension]), new FileFilter(t("dialog.filter.svg"), ["*" + SvgExtension])],
             _ => [all],
         };
     }
@@ -55,7 +61,7 @@ public static class FileDialogRequestFactory
     {
         var current = DirectoryOf(context.CurrentFilePath);
         var last = string.IsNullOrWhiteSpace(context.LastDirectory) ? null : context.LastDirectory;
-        var candidates = kind is PromptKind.Save or PromptKind.ExportXmi ? new[] { current, last } : new[] { last, current };
+        var candidates = kind is PromptKind.Save or PromptKind.ExportXmi or PromptKind.ExportImage ? new[] { current, last } : new[] { last, current };
         foreach (var candidate in candidates)
             if (candidate is not null && context.DirectoryExists(candidate)) return candidate;
         return context.FallbackDirectory;
@@ -73,6 +79,9 @@ public static class FileDialogRequestFactory
                 if (!string.IsNullOrWhiteSpace(context.CurrentFilePath))
                     return Path.GetFileName(context.CurrentFilePath);
                 return SafeBaseName(context.ModelName, DefaultProjectName) + ProjectExtension;
+            case PromptKind.ExportImage:
+                // A kép neve a diagram neve (ennek híján a modellé).
+                return SafeBaseName(context.SuggestedName ?? context.ModelName, DefaultDiagramName) + PngExtension;
             case PromptKind.ExportXmi:
                 if (!string.IsNullOrWhiteSpace(context.CurrentFilePath))
                     return Path.ChangeExtension(Path.GetFileName(context.CurrentFilePath), XmiExtension);
@@ -102,7 +111,7 @@ public static class FileDialogRequestFactory
     /// <summary>Mentéskor/exportkor kiterjesztés nélküli névhez hozzáfűzi az alapértelmezett kiterjesztést.</summary>
     public static string EnsureExtension(PromptKind kind, string path)
     {
-        if (kind is not (PromptKind.Save or PromptKind.ExportXmi)) return path;
+        if (kind is not (PromptKind.Save or PromptKind.ExportXmi or PromptKind.ExportImage)) return path;
         return Path.GetExtension(path).Length == 0 ? path + ExtensionFor(kind) : path;
     }
 

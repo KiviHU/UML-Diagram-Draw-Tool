@@ -25,12 +25,13 @@ public sealed class FileDialogCoordinator
         _service = new FileDialogService(chain ?? FileDialogFactory.CreateDefault(), SdlWake.Push);
     }
 
-    public void Request(PromptKind kind, string titleKey)
+    /// <param name="suggestedName">A javasolt fájlnév alapja (a képexportnál a diagram neve); null: a projekt vagy a modell neve.</param>
+    public void Request(PromptKind kind, string titleKey, string? suggestedName = null)
     {
         if (_service.IsBusy) return;
 
         var context = new FileDialogContext(
-            _state.FilePath, _state.Model.Name, _settings.LastDirectory, Directory.Exists, FallbackDirectory());
+            _state.FilePath, _state.Model.Name, _settings.LastDirectory, Directory.Exists, FallbackDirectory(), suggestedName);
         var request = FileDialogRequestFactory.Create(kind, Loc.T(titleKey), context, Loc.T);
         _waitingTitleKey = titleKey;
         if (_service.Begin(request)) _openWaitingPopup = true;
