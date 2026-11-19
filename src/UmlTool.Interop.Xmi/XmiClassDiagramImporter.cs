@@ -140,7 +140,7 @@ namespace EclipseUML2Integration
             return enumeration;
         }
 
-        private static UmlAssociation ReadAssociation(
+        internal static UmlAssociation ReadAssociation(
             XElement element,
             string? id,
             string? name)
@@ -165,7 +165,7 @@ namespace EclipseUML2Integration
             return association;
         }
 
-        private static UmlProperty ReadProperty(XElement element)
+        internal static UmlProperty ReadProperty(XElement element)
         {
             bool? isUnique = bool.TryParse(XmiDiagramXml.GetAttribute(element, "isUnique"), out var unique)
                 ? unique
