@@ -219,6 +219,8 @@
   "dialog.filter.png": "PNG image (*.png)",
   "dialog.filter.svg": "SVG vector graphics (*.svg)",
   "export.emptyDiagram": "The diagram is empty, there is nothing to save as an image.",
+  "tool.realization": "Realization",
+  "element.realization": "Interface realization",
   "menu.diagram.closeTab": "Close tab",
   "menu.diagram.newActivity": "New activity diagram",
   "diagram.defaultName.activity": "Activity",
@@ -335,5 +337,6 @@
   "validation.IncludeCycle": "The use case {1} includes itself (indirectly).",
   "validation.MixedGeneralization": "There is no generalization between an actor and a use case.",
   "validation.UnknownExtensionPoint": "The base use case has no extension point \"{1}\".",
-  "validation.DanglingSubject": "{0}: the system boundary is missing."
+  "validation.DanglingSubject": "{0}: the system boundary is missing.",
+  "validation.InvalidRealization": "A realization must lead from a class to an interface."
 }

@@ -54,6 +54,9 @@ public enum ValidationCode
     MixedGeneralization,
     UnknownExtensionPoint,
     DanglingSubject,
+
+    // osztálydiagram
+    InvalidRealization,
 }
 
 /// <param name="ElementId">A hibás elem (a panelből erre lehet ugrani); lehet null.</param>
@@ -145,6 +148,8 @@ public static class ModelValidator
                 issues.Add(new ValidationIssue(ValidationCode.DanglingRelationship, ValidationSeverity.Error, relationship.Id));
             else if (relationship is UmlGeneralization g && g.Specific == g.General)
                 issues.Add(new ValidationIssue(ValidationCode.SelfGeneralization, ValidationSeverity.Error, relationship.Id));
+            else if (relationship is UmlRealization r && !(model.Find(r.Client) is UmlClass && model.Find(r.Supplier) is UmlInterface))
+                issues.Add(new ValidationIssue(ValidationCode.InvalidRealization, ValidationSeverity.Error, relationship.Id));
         }
     }
 

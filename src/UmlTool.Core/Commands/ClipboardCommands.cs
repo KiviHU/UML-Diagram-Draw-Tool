@@ -208,6 +208,7 @@ public static class Clipboard
             },
             UmlGeneralization g => new UmlGeneralization(id, Map(g.Specific), Map(g.General)),
             UmlDependency d => new UmlDependency(id, Map(d.Client), Map(d.Supplier)),
+            UmlRealization r => new UmlRealization(id, Map(r.Client), Map(r.Supplier)),
             UmlActivityEdge e => new UmlActivityEdge(id, Map(e.Source), Map(e.Target))
             {
                 Guard = e.Guard, Weight = e.Weight, IsObjectFlow = e.IsObjectFlow, OwnerId = e.OwnerId,

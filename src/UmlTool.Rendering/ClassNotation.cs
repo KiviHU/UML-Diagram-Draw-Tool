@@ -199,6 +199,11 @@ public sealed class ClassNotation : INotationRenderer
                 Triangle(surface, route[^2], route[^1], color, thickness);
                 break;
 
+            case UmlRealization:
+                Dashed(surface, route, color, thickness);
+                Triangle(surface, route[^2], route[^1], color, thickness);
+                break;
+
             case UmlDependency dependency:
                 Dashed(surface, route, color, thickness);
                 OpenArrow(surface, route[^2], route[^1], color, thickness);

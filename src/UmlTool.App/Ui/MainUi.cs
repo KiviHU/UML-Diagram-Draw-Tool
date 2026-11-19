@@ -951,6 +951,7 @@ public sealed class MainUi
         UmlAssociation => "element.association",
         UmlGeneralization => "element.generalization",
         UmlDependency => "element.dependency",
+        UmlRealization => "element.realization",
         UmlProperty => "element.property",
         UmlOperation => "element.operation",
         UmlStateMachine => "element.stateMachine",

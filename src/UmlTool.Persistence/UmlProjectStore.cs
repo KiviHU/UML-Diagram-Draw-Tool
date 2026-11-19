@@ -120,6 +120,10 @@ public sealed class UmlProjectStore : IProjectStore
                 dto.Kind = "generalization";
                 dto.From = g.Specific.Value; dto.To = g.General.Value;
                 break;
+            case UmlRealization realization:
+                dto.Kind = "realization";
+                dto.From = realization.Client.Value; dto.To = realization.Supplier.Value;
+                break;
             case UmlDependency dep:
                 dto.Kind = "dependency";
                 dto.From = dep.Client.Value; dto.To = dep.Supplier.Value;
@@ -306,6 +310,9 @@ public sealed class UmlProjectStore : IProjectStore
                 break;
             case "dependency":
                 element = new UmlDependency(id, End(dto.From), End(dto.To));
+                break;
+            case "realization":
+                element = new UmlRealization(id, End(dto.From), End(dto.To));
                 break;
             case "stateMachine":
                 element = new UmlStateMachine(id);

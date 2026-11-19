@@ -38,10 +38,18 @@ internal static unsafe class Program
             return 1;
         }
 
-        var renderer = SDL.SDL_CreateRenderer(
-            window, -1,
-            SDL.SDL_RendererFlags.SDL_RENDERER_ACCELERATED |
-            SDL.SDL_RendererFlags.SDL_RENDERER_PRESENTVSYNC);
+        // A gyorsított megjelenítés a kívánatos; GPU nélküli környezetben (virtuális gép, xvfb, CI) szoftveres a tartalék.
+        var renderer = IntPtr.Zero;
+        foreach (var flags in new[]
+                 {
+                     SDL.SDL_RendererFlags.SDL_RENDERER_ACCELERATED | SDL.SDL_RendererFlags.SDL_RENDERER_PRESENTVSYNC,
+                     SDL.SDL_RendererFlags.SDL_RENDERER_ACCELERATED,
+                     SDL.SDL_RendererFlags.SDL_RENDERER_SOFTWARE,
+                 })
+        {
+            renderer = SDL.SDL_CreateRenderer(window, -1, flags);
+            if (renderer != IntPtr.Zero) break;
+        }
         if (renderer == IntPtr.Zero)
         {
             Console.Error.WriteLine("SDL_CreateRenderer hiba: " + SDL.SDL_GetError());
@@ -68,10 +76,14 @@ internal static unsafe class Program
         // érintetlen marad (a megnyitás és az automatikus mentés sem írja felül).
         var recovery = new UmlTool.Persistence.RecoveryStore(UserSettings.RecoveryDirectory);
         var pendingRecovery = recovery.TryRead();
+        var smoke = args.Contains("--smoke");
+        if (smoke) args = args.Where(a => a != "--smoke").ToArray();
+
         var state = new AppState(recovery) { RecoveryHold = pendingRecovery is not null };
         if (args.Length > 0) state.OpenFromPath(args[0]); // fájl megnyitása parancssorból (pl. "Megnyitás ezzel")
         var ui = new MainUi(state, settings, pendingRecovery);
         string? lastTitle = null;
+        var smokeTest = smoke ? new SmokeTest(state) : null;
 
         var running = true;
         var frequency = (double)SDL.SDL_GetPerformanceFrequency();
@@ -104,6 +116,11 @@ internal static unsafe class Program
 
             ImGui.NewFrame();
             ui.Draw();
+            if (smokeTest is not null)
+            {
+                dirtyFrames = 2; // az önteszt képkockánként halad
+                if (smokeTest.Step()) running = false;
+            }
             if (ui.QuitRequested) running = false;
             if (ui.WindowTitle != lastTitle)
             {
@@ -129,6 +146,12 @@ internal static unsafe class Program
         SDL.SDL_DestroyRenderer(renderer);
         SDL.SDL_DestroyWindow(window);
         SDL.SDL_Quit();
+
+        if (smokeTest is not null)
+        {
+            Console.WriteLine(smokeTest.Report);
+            return smokeTest.Passed ? 0 : 1;
+        }
         return 0;
     }
 }
