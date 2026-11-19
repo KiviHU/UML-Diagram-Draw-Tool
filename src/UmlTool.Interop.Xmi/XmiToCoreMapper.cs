@@ -214,6 +214,14 @@ public static class XmiToCoreMapper
                             OwnerId = specific,
                         });
                     }
+
+                    foreach (var realization in umlClass.Realizations)
+                    {
+                        var client = Resolve(umlClass.Id);
+                        var contract = Resolve(realization.ContractId);
+                        if (client is null || contract is null) { _skipped.Add("InterfaceRealization"); continue; }
+                        _model.Add(new UmlRealization(NewId(realization.Id), client.Value, contract.Value) { OwnerId = client });
+                    }
                     break;
 
                 case Dto.UmlAssociation association:

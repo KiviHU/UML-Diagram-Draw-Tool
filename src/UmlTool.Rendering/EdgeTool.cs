@@ -29,6 +29,9 @@ public enum CanvasToolKind
     // használati eset diagram
     AddUseCaseActor, AddUseCase, AddSubject,
     UseCaseAssociation, UseCaseGeneralization, UseCaseInclude, UseCaseExtend,
+
+    // osztálydiagram (a sorrend számít: a korábbi tartományokat nem bontja meg)
+    Realization,
 }
 
 public static class CanvasTools
@@ -104,7 +107,7 @@ public static class CanvasTools
 
     public static bool IsRelationship(this CanvasToolKind kind) =>
         kind is CanvasToolKind.Association or CanvasToolKind.Aggregation or CanvasToolKind.Composition
-             or CanvasToolKind.Generalization or CanvasToolKind.Dependency or CanvasToolKind.Transition
+             or CanvasToolKind.Generalization or CanvasToolKind.Dependency or CanvasToolKind.Transition or CanvasToolKind.Realization
              or CanvasToolKind.ControlFlow || kind.IsMessageTool() || kind.IsUseCaseConnectionTool();
 
     /// <summary>Az új modellelem az eszköz fajtája szerint. Az elnevezés a hívó dolga (a Core nem tartalmaz szöveget).</summary>
@@ -148,6 +151,7 @@ public static class CanvasTools
             CanvasToolKind.Composition => new UmlAssociation(id, source, target) { Aggregation = AggregationKind.Composite },
             CanvasToolKind.Generalization => new UmlGeneralization(id, source, target),
             CanvasToolKind.Dependency => new UmlDependency(id, source, target),
+            CanvasToolKind.Realization => new UmlRealization(id, source, target),
             CanvasToolKind.Transition => new UmlTransition(id, source, target),
             _ => throw new ArgumentOutOfRangeException(nameof(kind)),
         };
@@ -247,6 +251,11 @@ public sealed class EdgeTool
         if (target is null
             || (target == source && Kind is not (CanvasToolKind.Association or CanvasToolKind.Transition or CanvasToolKind.ControlFlow)
                 && !Kind.IsMessageTool() && !Kind.IsUseCaseConnectionTool()))
+            return false;
+
+        // Az interfész megvalósítása osztálytól interfész felé húzható.
+        if (Kind == CanvasToolKind.Realization
+            && !(_model.Find(source) is UmlClass && _model.Find(target.Value) is UmlInterface))
             return false;
 
         if (Kind.IsMessageTool())

@@ -109,7 +109,15 @@ namespace EclipseUML2Integration
         public List<UmlProperty> Attributes { get; } = new List<UmlProperty>();
         public List<UmlOperation> Operations { get; } = new List<UmlOperation>();
         public List<UmlGeneralization> Generalizations { get; } = new List<UmlGeneralization>();
+        public List<UmlInterfaceRealization> Realizations { get; } = new List<UmlInterfaceRealization>();
         public bool IsAbstract { get; set; }
+    }
+
+    /// <summary>Az osztály interfész-megvalósítása: a megvalósított interfész (contract) azonosítója.</summary>
+    public sealed class UmlInterfaceRealization
+    {
+        public string? Id { get; set; }
+        public string? ContractId { get; set; }
     }
 
     public sealed class UmlEnumeration : UmlElement

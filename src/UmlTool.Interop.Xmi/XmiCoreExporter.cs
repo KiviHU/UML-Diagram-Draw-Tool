@@ -774,6 +774,18 @@ public static class XmiCoreExporter
 
             switch (relationship)
             {
+                case UmlRealization realization:
+                    // Az interfész megvalósítása a megvalósító osztály gyereke (UML2: interfaceRealization).
+                    if (_classifierElements.TryGetValue(realization.Client, out var implementing) && _model.Find(realization.Supplier) is UmlInterface)
+                    {
+                        implementing.Add(new XElement("interfaceRealization",
+                            new XAttribute(Xmi + "id", realization.Id.Value),
+                            new XAttribute("supplier", realization.Supplier.Value),
+                            new XAttribute("client", realization.Client.Value),
+                            new XAttribute("contract", realization.Supplier.Value)));
+                    }
+                    break;
+
                 case UmlInclude include:
                     EmitInclude(include);
                     break;

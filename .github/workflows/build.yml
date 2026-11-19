@@ -2,9 +2,13 @@ name: build
 
 on:
   push:
-    branches: [main]
+    branches: [main, master]
     tags: ['v*']
   pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
   build-test:
@@ -29,9 +33,12 @@ jobs:
       - name: Test
         run: dotnet test UmlTool.slnx -c Release --no-build --verbosity normal
 
+  # Önálló (self-contained) csomag Windowsra és Linuxra; az indulást az --smoke önteszt ellenőrzi a csomagolt alkalmazáson:
+  # a valódi felület néhány képkockát fut, megnyitja az öt diagramtípust, képet, XMI-t és projektet ment, majd kilép.
   publish:
     needs: build-test
     strategy:
+      fail-fast: false
       matrix:
         include:
           - os: windows-latest
@@ -52,7 +59,50 @@ jobs:
           -c Release -r ${{ matrix.rid }} --self-contained
           -o publish/${{ matrix.rid }}
 
+      - name: Smoke test (Windows)
+        if: matrix.rid == 'win-x64'
+        shell: pwsh
+        run: ./publish/win-x64/UmlTool.exe --smoke
+
+      - name: Smoke test (Linux, virtual display)
+        if: matrix.rid == 'linux-x64'
+        env:
+          UMLTOOL_VIDEODRIVER: x11
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb libgl1 libegl1
+          chmod +x publish/linux-x64/UmlTool
+          xvfb-run -a --server-args="-screen 0 1280x800x24" ./publish/linux-x64/UmlTool --smoke
+
+      - name: Package
+        shell: bash
+        run: |
+          mkdir -p dist
+          if [ "${{ matrix.rid }}" = "win-x64" ]; then
+            7z a -tzip dist/UmlTool-${{ matrix.rid }}.zip ./publish/${{ matrix.rid }}/*
+          else
+            (cd publish/${{ matrix.rid }} && zip -r ../../dist/UmlTool-${{ matrix.rid }}.zip .)
+          fi
+
       - uses: actions/upload-artifact@v4
         with:
           name: UmlTool-${{ matrix.rid }}
-          path: publish/${{ matrix.rid }}
+          path: dist/UmlTool-${{ matrix.rid }}.zip
+
+  # A v* címkére GitHub-kiadás készül a két csomaggal.
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: publish
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*.zip
+          generate_release_notes: true

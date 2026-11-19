@@ -120,6 +120,17 @@ namespace EclipseUML2Integration
                 });
             }
 
+            foreach (var realization in element.Elements()
+                         .Where(child => child.Name.LocalName == "interfaceRealization"))
+            {
+                umlClass.Realizations.Add(new UmlInterfaceRealization
+                {
+                    Id = XmiDiagramXml.GetId(realization),
+                    ContractId = XmiDiagramXml.GetAttribute(realization, "contract")
+                                 ?? XmiDiagramXml.GetAttribute(realization, "supplier")
+                });
+            }
+
             return umlClass;
         }
 

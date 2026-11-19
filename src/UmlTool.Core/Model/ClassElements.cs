@@ -122,6 +122,27 @@ public sealed class UmlGeneralization : UmlRelationship
     public override IEnumerable<ElementId> Ends => new[] { Specific, General };
 }
 
+/// <summary>
+/// Interfész megvalósítása (interface realization): az osztály (Client) teljesíti az interfész (Supplier) szerződését. A diagramon
+/// szaggatott vonal üres háromszöggel az interfész végén.
+/// </summary>
+public sealed class UmlRealization : UmlRelationship
+{
+    public UmlRealization(ElementId id, ElementId client, ElementId supplier) : base(id)
+    {
+        Client = client;
+        Supplier = supplier;
+    }
+
+    /// <summary>A megvalósító osztály.</summary>
+    public ElementId Client { get; }
+
+    /// <summary>A megvalósított interfész.</summary>
+    public ElementId Supplier { get; }
+
+    public override IEnumerable<ElementId> Ends => new[] { Client, Supplier };
+}
+
 public sealed class UmlDependency : UmlRelationship
 {
     public UmlDependency(ElementId id, ElementId client, ElementId supplier) : base(id)

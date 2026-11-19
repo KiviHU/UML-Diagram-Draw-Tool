@@ -219,6 +219,8 @@
   "dialog.filter.png": "PNG kép (*.png)",
   "dialog.filter.svg": "SVG vektorgrafika (*.svg)",
   "export.emptyDiagram": "A diagram üres, nincs mit képként menteni.",
+  "tool.realization": "Megvalósítás",
+  "element.realization": "Interfész megvalósítása",
   "menu.diagram.closeTab": "Fül bezárása",
   "menu.diagram.newActivity": "Új aktivitásdiagram",
   "diagram.defaultName.activity": "Aktivitás",
@@ -335,5 +337,6 @@
   "validation.IncludeCycle": "A(z) {1} használati eset (közvetve) önmagát tartalmazza.",
   "validation.MixedGeneralization": "Szereplő és használati eset között nincs általánosítás.",
   "validation.UnknownExtensionPoint": "Az alap használati esetnek nincs \"{1}\" kiterjesztési pontja.",
-  "validation.DanglingSubject": "{0}: a rendszerhatár hiányzik."
+  "validation.DanglingSubject": "{0}: a rendszerhatár hiányzik.",
+  "validation.InvalidRealization": "A megvalósítás osztálytól interfészig vezethet."
 }

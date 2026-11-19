@@ -24,7 +24,7 @@ public sealed class CanvasView
     private static readonly CanvasToolKind[] RelationshipTools =
     {
         CanvasToolKind.Association, CanvasToolKind.Aggregation, CanvasToolKind.Composition,
-        CanvasToolKind.Generalization, CanvasToolKind.Dependency,
+        CanvasToolKind.Generalization, CanvasToolKind.Realization, CanvasToolKind.Dependency,
     };
 
     private static readonly CanvasToolKind[] StateElementTools =
