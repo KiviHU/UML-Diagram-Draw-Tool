@@ -64,9 +64,14 @@ internal static unsafe class Program
         var settings = UserSettings.Load();
         foreach (var broken in Loc.Initialize(settings.Language))
             Console.Error.WriteLine("Hibás nyelvi csomag: " + broken);
-        var state = new AppState();
+        // Az előző munkamenet helyreállítási mentését még a megnyitás előtt megjegyezzük, és amíg a felhasználó nem dönt róla,
+        // érintetlen marad (a megnyitás és az automatikus mentés sem írja felül).
+        var recovery = new UmlTool.Persistence.RecoveryStore(UserSettings.RecoveryDirectory);
+        var pendingRecovery = recovery.TryRead();
+        var state = new AppState(recovery) { RecoveryHold = pendingRecovery is not null };
         if (args.Length > 0) state.OpenFromPath(args[0]); // fájl megnyitása parancssorból (pl. "Megnyitás ezzel")
-        var ui = new MainUi(state, settings);
+        var ui = new MainUi(state, settings, pendingRecovery);
+        string? lastTitle = null;
 
         var running = true;
         var frequency = (double)SDL.SDL_GetPerformanceFrequency();
@@ -83,7 +88,11 @@ internal static unsafe class Program
 
             while (hasEvent)
             {
-                if (ev.type == SDL.SDL_EventType.SDL_QUIT) running = false;
+                if (ev.type == SDL.SDL_EventType.SDL_QUIT)
+                {
+                    ui.RequestQuit(); // mentetlen változtatásoknál a felület megerősítést kér
+                    dirtyFrames = 2;
+                }
                 if (input.ProcessEvent(in ev)) dirtyFrames = 2;
                 hasEvent = SDL.SDL_PollEvent(out ev) == 1;
             }
@@ -96,6 +105,11 @@ internal static unsafe class Program
             ImGui.NewFrame();
             ui.Draw();
             if (ui.QuitRequested) running = false;
+            if (ui.WindowTitle != lastTitle)
+            {
+                lastTitle = ui.WindowTitle;
+                SDL.SDL_SetWindowTitle(window, lastTitle);
+            }
             if (ui.WantsFrame) dirtyFrames = 2;
             ImGui.Render();
 
@@ -106,6 +120,10 @@ internal static unsafe class Program
 
             if (dirtyFrames > 0) dirtyFrames--;
         }
+
+        // Szándékos kilépés (tiszta munka vagy megerősített elvetés): a helyreállítási mentésre nincs szükség. Összeomláskor ez a
+        // sor nem fut le, így a mentés megmarad.
+        if (!state.RecoveryHold) state.DiscardRecovery(); // a még el nem döntött helyreállítást nem töröljük
 
         ImGui.DestroyContext();
         SDL.SDL_DestroyRenderer(renderer);

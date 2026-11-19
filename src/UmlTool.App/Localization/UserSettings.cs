@@ -10,8 +10,24 @@ public sealed class UserSettings
     /// <summary>A legutóbb használt mappa a fájlválasztókhoz (megnyitás, mentés, import, export).</summary>
     public string? LastDirectory { get; set; }
 
-    public static string DataDirectory => Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "UmlTool");
+    /// <summary>Az automatikus mentés (összeomlás utáni helyreállításhoz) be van-e kapcsolva.</summary>
+    public bool AutosaveEnabled { get; set; } = true;
+
+    /// <summary>Az automatikus mentések legkisebb távolsága másodpercben (10 és 600 közé szorítva).</summary>
+    public int AutosaveIntervalSeconds { get; set; } = 30;
+
+    public const int MinAutosaveSeconds = 10;
+    public const int MaxAutosaveSeconds = 600;
+
+    public static string RecoveryDirectory => Path.Combine(DataDirectory, "recovery");
+
+    /// <summary>
+    /// A felhasználói adatmappa (beállítások, nyelvi csomagok, helyreállítási mentés). Az UMLTOOL_DATA környezeti változóval
+    /// áthelyezhető (hordozható használat, kipróbálás); egyébként az alkalmazásadat-mappa UmlTool almappája.
+    /// </summary>
+    public static string DataDirectory => Environment.GetEnvironmentVariable("UMLTOOL_DATA") is { Length: > 0 } custom
+        ? custom
+        : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "UmlTool");
 
     public static string UserLangDirectory => Path.Combine(DataDirectory, "lang");
 

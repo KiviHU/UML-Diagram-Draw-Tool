@@ -4,6 +4,7 @@ using UmlTool.App.Localization;
 using UmlTool.Core.Commands;
 using UmlTool.Core.Model;
 using UmlTool.Core.Syntax;
+using UmlTool.Persistence;
 
 namespace UmlTool.App.Ui;
 
@@ -30,22 +31,59 @@ public sealed class MainUi
     private string? _memberError;
     private string? _errorToShow;
     private bool _resetLayout;
+    private Action? _pendingAction;
+    private bool _openDiscardDialog;
+    private bool _openSettingsDialog;
+    private RecoveryInfo? _pendingRecovery;
+    private bool _openRecoveryDialog;
 
-    public MainUi(AppState state, UserSettings settings)
+    /// <summary>Az indításkor talált helyreállítási mentés adatai: ha van, az első képkockán felkínáljuk a visszaállítását.</summary>
+    public MainUi(AppState state, UserSettings settings, RecoveryInfo? pendingRecovery = null)
     {
         _state = state;
         _settings = settings;
         _files = new FileDialogCoordinator(state, settings);
         _canvas = new CanvasView(state);
+        _pendingRecovery = pendingRecovery;
+        _openRecoveryDialog = pendingRecovery is not null;
     }
 
     public bool QuitRequested { get; private set; }
+
+    /// <summary>Az ablak címe: a fájl neve, mentetlen változtatásnál csillaggal.</summary>
+    public string WindowTitle
+    {
+        get
+        {
+            var name = _state.FilePath is { } path ? Path.GetFileName(path) : Loc.T("model.untitled");
+            return (_state.IsDirty ? "* " : "") + name + " - UML Diagram Draw Tool";
+        }
+    }
+
+    /// <summary>Kilépés kérése (az ablak bezárása vagy a menü): mentetlen változtatásnál előbb megerősítést kér.</summary>
+    public void RequestQuit() => Guard(() => QuitRequested = true);
+
+    /// <summary>
+    /// A művelet mentetlen változtatásoknál csak megerősítés után fut le (a változtatások elvesznek): az új projekt, a megnyitás,
+    /// az import és a kilépés ilyen. Ha nincs mit elveszíteni, azonnal fut.
+    /// </summary>
+    private void Guard(Action action)
+    {
+        if (!_state.IsDirty)
+        {
+            action();
+            return;
+        }
+        _pendingAction = action;
+        _openDiscardDialog = true;
+    }
 
     /// <summary>Igaz, ha a felület a következő képkockát is kéri (például az import utáni illesztés még tart).</summary>
     public bool WantsFrame => _state.NeedsFit;
 
     public void Draw()
     {
+        _state.TryAutosave(DateTime.UtcNow, _settings.AutosaveEnabled, _settings.AutosaveIntervalSeconds);
         HandleShortcuts();
         DrawMenu();
 
@@ -145,8 +183,8 @@ public sealed class MainUi
             return;
         }
 
-        if (ImGui.IsKeyPressed(ImGuiKey.N)) _state.NewProject();
-        if (ImGui.IsKeyPressed(ImGuiKey.O)) _files.Request(PromptKind.Open, "dialog.open.title");
+        if (ImGui.IsKeyPressed(ImGuiKey.N)) Guard(_state.NewProject);
+        if (ImGui.IsKeyPressed(ImGuiKey.O)) Guard(() => _files.Request(PromptKind.Open, "dialog.open.title"));
         if (ImGui.IsKeyPressed(ImGuiKey.S)) Save();
         if (ImGui.IsKeyPressed(ImGuiKey.L)) _state.AutoLayout();
     }
@@ -165,18 +203,18 @@ public sealed class MainUi
 
         if (ImGui.BeginMenu(Loc.Id("menu.file", "menu_file")))
         {
-            if (ImGui.MenuItem(Loc.Id("menu.file.new", "file_new"), "Ctrl+N")) _state.NewProject();
+            if (ImGui.MenuItem(Loc.Id("menu.file.new", "file_new"), "Ctrl+N")) Guard(_state.NewProject);
             if (ImGui.MenuItem(Loc.Id("menu.file.open", "file_open"), "Ctrl+O"))
-                _files.Request(PromptKind.Open, "dialog.open.title");
+                Guard(() => _files.Request(PromptKind.Open, "dialog.open.title"));
             if (ImGui.MenuItem(Loc.Id("menu.file.save", "file_save"), "Ctrl+S")) Save();
             if (ImGui.MenuItem(Loc.Id("menu.file.saveAs", "file_save_as"), "Ctrl+Shift+S")) SaveAs();
             ImGui.Separator();
             if (ImGui.MenuItem(Loc.Id("menu.file.importXmi", "file_import")))
-                _files.Request(PromptKind.ImportXmi, "dialog.import.title");
+                Guard(() => _files.Request(PromptKind.ImportXmi, "dialog.import.title"));
             if (ImGui.MenuItem(Loc.Id("menu.file.exportXmi", "file_export")))
                 _files.Request(PromptKind.ExportXmi, "dialog.exportXmi.title");
             ImGui.Separator();
-            if (ImGui.MenuItem(Loc.Id("menu.file.exit", "file_exit"))) QuitRequested = true;
+            if (ImGui.MenuItem(Loc.Id("menu.file.exit", "file_exit"))) RequestQuit();
             ImGui.EndMenu();
         }
 
@@ -211,6 +249,7 @@ public sealed class MainUi
                 ImGui.EndMenu();
             }
             ImGui.Separator();
+            if (ImGui.MenuItem(Loc.Id("menu.view.settings", "view_settings"))) _openSettingsDialog = true;
             if (ImGui.MenuItem(Loc.Id("menu.view.resetLayout", "view_reset_layout"))) _resetLayout = true;
             ImGui.EndMenu();
         }
@@ -752,6 +791,10 @@ public sealed class MainUi
 
     private void DrawDialogs()
     {
+        DrawRecoveryDialog();
+        DrawDiscardDialog();
+        DrawSettingsDialog();
+
         if (_files.Draw() is { } result)
         {
             switch (result.Kind)
@@ -777,6 +820,122 @@ public sealed class MainUi
             if (ImGui.Button(Loc.Id("dialog.ok", "error_ok"))) ImGui.CloseCurrentPopup();
             ImGui.EndPopup();
         }
+    }
+
+    // ---- mentetlen változtatások, helyreállítás, beállítások ----
+
+    /// <summary>Az automatikusan méretezett párbeszédek szövege: rögzített törési szélesség, hogy ne tördelődjön szűk oszlopba.</summary>
+    private static void WrappedText(string text)
+    {
+        ImGui.PushTextWrapPos(ImGui.GetCursorPosX() + 420f);
+        Txt.Text(text);
+        ImGui.PopTextWrapPos();
+    }
+
+    /// <summary>Mentetlen változtatásoknál a megerősítés: a folytatás a változtatásokat elveti, a mégse visszavisz a munkához.</summary>
+    private void DrawDiscardDialog()
+    {
+        var id = Loc.Id("dialog.discard.title", "dialog_discard");
+        if (_openDiscardDialog)
+        {
+            ImGui.OpenPopup(id);
+            _openDiscardDialog = false;
+        }
+
+        var open = true;
+        if (!ImGui.BeginPopupModal(id, ref open, ImGuiWindowFlags.AlwaysAutoResize))
+        {
+            // Az ablak X gombjával vagy Esc-szel zárva a függő művelet elmarad.
+            if (!ImGui.IsPopupOpen(id) && !_openDiscardDialog) _pendingAction = null;
+            return;
+        }
+
+        WrappedText(Loc.T("dialog.discard.text"));
+        ImGui.Spacing();
+        if (ImGui.Button(Loc.Id("dialog.discard.continue", "discard_continue")))
+        {
+            var action = _pendingAction;
+            _pendingAction = null;
+            ImGui.CloseCurrentPopup();
+            action?.Invoke();
+        }
+        ImGui.SameLine();
+        if (ImGui.Button(Loc.Id("dialog.discard.cancel", "discard_cancel")))
+        {
+            _pendingAction = null;
+            ImGui.CloseCurrentPopup();
+        }
+        ImGui.EndPopup();
+    }
+
+    /// <summary>Az előző munkamenet nem mentett munkájának felkínálása indításkor: visszaállítás vagy elvetés.</summary>
+    private void DrawRecoveryDialog()
+    {
+        var id = Loc.Id("dialog.recovery.title", "dialog_recovery");
+        if (_openRecoveryDialog)
+        {
+            ImGui.OpenPopup(id);
+            _openRecoveryDialog = false;
+        }
+
+        if (!ImGui.BeginPopupModal(id, ImGuiWindowFlags.AlwaysAutoResize)) return;
+
+        var info = _pendingRecovery;
+        var when = info is null ? "" : info.SavedAtUtc.ToLocalTime().ToString("g");
+        var file = info?.OriginalPath is { } path ? Path.GetFileName(path) : Loc.T("dialog.recovery.unsaved");
+        WrappedText(Loc.T("dialog.recovery.text", when, file));
+        ImGui.Spacing();
+
+        if (ImGui.Button(Loc.Id("dialog.recovery.restore", "recovery_restore")))
+        {
+            _state.RestoreRecovery();
+            _pendingRecovery = null;
+            ImGui.CloseCurrentPopup();
+        }
+        ImGui.SameLine();
+        if (ImGui.Button(Loc.Id("dialog.recovery.discard", "recovery_discard")))
+        {
+            _state.DiscardRecovery();
+            _pendingRecovery = null;
+            ImGui.CloseCurrentPopup();
+        }
+        ImGui.EndPopup();
+    }
+
+    /// <summary>Beállítások: az automatikus mentés ki-be kapcsolása és időköze. A változás azonnal mentődik a beállításfájlba.</summary>
+    private void DrawSettingsDialog()
+    {
+        var id = Loc.Id("dialog.settings.title", "dialog_settings");
+        if (_openSettingsDialog)
+        {
+            ImGui.OpenPopup(id);
+            _openSettingsDialog = false;
+        }
+
+        var open = true;
+        if (!ImGui.BeginPopupModal(id, ref open, ImGuiWindowFlags.AlwaysAutoResize)) return;
+
+        var enabled = _settings.AutosaveEnabled;
+        if (ImGui.Checkbox(Loc.T("settings.autosave") + "###set_autosave", ref enabled))
+        {
+            _settings.AutosaveEnabled = enabled;
+            _settings.Save();
+        }
+
+        ImGui.BeginDisabled(!_settings.AutosaveEnabled);
+        var seconds = _settings.AutosaveIntervalSeconds;
+        ImGui.SetNextItemWidth(120f);
+        if (ImGui.InputInt(Loc.T("settings.autosaveInterval") + "###set_interval", ref seconds))
+        {
+            _settings.AutosaveIntervalSeconds = Math.Clamp(seconds, UserSettings.MinAutosaveSeconds, UserSettings.MaxAutosaveSeconds);
+            _settings.Save();
+        }
+        ImGui.EndDisabled();
+
+        Txt.Disabled(Loc.T("settings.recoveryFolder", UserSettings.RecoveryDirectory));
+        ImGui.Spacing();
+        if (ImGui.Button(Loc.Id("dialog.close", "settings_close"))) ImGui.CloseCurrentPopup();
+        ImGui.EndPopup();
     }
 
     private static string TypeName(UmlElement element) => Loc.T(element switch

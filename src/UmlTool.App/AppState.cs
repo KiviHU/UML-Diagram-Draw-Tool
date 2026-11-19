@@ -16,7 +16,21 @@ public sealed class AppState
     private Selection _selection = new();
     private Viewport _viewport = new();
 
-    public AppState() => NewProject();
+    private readonly RecoveryStore? _recovery;
+    private int _revision;
+    private int _savedRevision;
+    private int _autosavedRevision = -1;
+    private DateTime _lastAutosaveUtc = DateTime.MinValue;
+
+    /// <summary>
+    /// A helyreállítási tároló nélkül az automatikus mentés és a helyreállítás kikapcsolt (a tesztek így nem érintik a felhasználó
+    /// adatmappáját). Az alkalmazás a felhasználói adatmappa tárolóját adja át.
+    /// </summary>
+    public AppState(RecoveryStore? recovery = null)
+    {
+        _recovery = recovery;
+        ResetToEmpty();
+    }
 
     public UmlModel Model { get; private set; } = new();
     public CommandStack Stack { get; private set; } = new();
@@ -277,10 +291,77 @@ public sealed class AppState
 
     public void NewProject()
     {
+        ResetToEmpty();
+        ClearRecovery();
+    }
+
+    private void ResetToEmpty()
+    {
         var model = new UmlModel();
         var diagram = new Diagram(ElementId.New(), Localization.Loc.T("diagram.defaultName"), DiagramKind.Class);
         model.Diagrams.Add(diagram);
         Replace(model, diagram, null);
+    }
+
+    // ---- módosítottság, automatikus mentés és helyreállítás ----
+
+    /// <summary>Igaz, ha a modell a legutóbbi mentés (vagy megnyitás) óta változott. Az importált projekt már megnyitáskor módosított (még nincs fájlja).</summary>
+    public bool IsDirty => _revision != _savedRevision;
+
+    /// <summary>
+    /// Amíg igaz, a helyreállítási tároló érintetlen marad: az indításkor felkínált helyreállításról a felhasználó még nem döntött,
+    /// ezért sem az automatikus mentés, sem egy megnyitás nem írhatja felül vagy törölheti.
+    /// </summary>
+    public bool RecoveryHold { get; set; }
+
+    /// <summary>Az előző munkamenet helyreállítási mentésének adatai; null, ha nincs.</summary>
+    public RecoveryInfo? PendingRecovery => _recovery?.TryRead();
+
+    /// <summary>
+    /// Automatikus mentés, ha érdemes: be van kapcsolva, a modell módosított és az utolsó mentés óta változott, és eltelt az időköz.
+    /// Igaz, ha mentett. Az időt a hívó adja (tesztelhető), az időköz legalább 5 másodperc.
+    /// </summary>
+    public bool TryAutosave(DateTime nowUtc, bool enabled, int intervalSeconds)
+    {
+        if (_recovery is null || RecoveryHold || !enabled || !IsDirty || _revision == _autosavedRevision) return false;
+        if ((nowUtc - _lastAutosaveUtc).TotalSeconds < Math.Max(5, intervalSeconds)) return false;
+
+        var saved = _recovery.Write(Model, FilePath, nowUtc);
+        _lastAutosaveUtc = nowUtc; // a sikertelen kísérlet után sem próbálkozunk minden képkockán
+        if (saved) _autosavedRevision = _revision;
+        return saved;
+    }
+
+    /// <summary>A helyreállítási mentés betöltése: a projekt módosítottként nyílik meg, az eredeti fájlnévvel (ha volt), így a Ctrl+S oda ment. Igaz, ha sikerült.</summary>
+    public bool RestoreRecovery()
+    {
+        var loaded = false;
+        if (_recovery?.TryRead() is { } info)
+        {
+            Run(() =>
+            {
+                var project = _recovery.Load();
+                Replace(project.Model, project.Diagrams.FirstOrDefault(), info.OriginalPath);
+                _savedRevision = -1;
+                loaded = true;
+            });
+        }
+
+        RecoveryHold = false;
+        if (!loaded) _recovery?.Clear(); // a sérült mentést nem kínáljuk fel újra
+        return loaded;
+    }
+
+    /// <summary>A helyreállítási mentés elvetése (a felhasználó döntött, vagy szándékos kilépés).</summary>
+    public void DiscardRecovery()
+    {
+        RecoveryHold = false;
+        _recovery?.Clear();
+    }
+
+    private void ClearRecovery()
+    {
+        if (!RecoveryHold) _recovery?.Clear();
     }
 
     public void ImportXmi(string path)
@@ -297,6 +378,8 @@ public sealed class AppState
             };
             Replace(result.Model, result.Diagram, null);
             NeedsFit = true;
+            _savedRevision = -1; // az importált projektnek még nincs fájlja: mentetlen
+            ClearRecovery();
         });
     }
 
@@ -314,6 +397,7 @@ public sealed class AppState
         {
             var project = _store.Load(path);
             Replace(project.Model, project.Diagrams.FirstOrDefault(), path);
+            ClearRecovery();
         });
     }
 
@@ -326,6 +410,8 @@ public sealed class AppState
         {
             _store.Save(new UmlProject { Model = Model }, path);
             FilePath = path;
+            _savedRevision = _revision;
+            ClearRecovery();
         });
     }
 
@@ -361,6 +447,10 @@ public sealed class AppState
         // Visszavonás után a megnyitott diagram eltűnhet (például egy új diagram létrehozásának visszavonása).
         Stack.ModelChanged += RefreshIssues;
         Stack.ModelChanged += PruneTabs;
+        _revision = 0;
+        _savedRevision = 0;
+        _autosavedRevision = -1;
+        Stack.ModelChanged += () => _revision++;
         _tabs.Clear();
         ActiveDiagram = null;
         ActivateDiagram(diagram);
