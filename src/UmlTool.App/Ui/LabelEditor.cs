@@ -33,7 +33,7 @@ public static class LabelEditor
         UmlActivityNode { Kind: ActivityNodeKind.AcceptEvent or ActivityNodeKind.SendSignal or ActivityNodeKind.AcceptTimeEvent } eventNode =>
             new LabelEdit(eventNode.Text ?? "", text => text.Trim() == (eventNode.Text ?? "") ? null : ActivityCommands.SetText(eventNode, text)),
 
-        UmlAssociation or UmlDependency or UmlClassifier or UmlEnumeration or UmlPackage
+        UmlAssociation or UmlDependency or UmlClassifier or UmlEnumeration or UmlPackage or UmlActor or UmlUseCase or UmlSubject
             or UmlState or UmlStateMachine or UmlRegion or UmlActivityNode or UmlPartition
             => Renaming(element),
 

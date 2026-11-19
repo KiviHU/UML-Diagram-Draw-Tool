@@ -48,6 +48,17 @@ public sealed class CanvasView
 
     private static readonly CanvasToolKind[] ActivityRelationshipTools = { CanvasToolKind.ControlFlow };
 
+    private static readonly CanvasToolKind[] UseCaseElementTools =
+    {
+        CanvasToolKind.Select, CanvasToolKind.AddUseCaseActor, CanvasToolKind.AddUseCase, CanvasToolKind.AddSubject,
+    };
+
+    private static readonly CanvasToolKind[] UseCaseConnectionTools =
+    {
+        CanvasToolKind.UseCaseAssociation, CanvasToolKind.UseCaseGeneralization,
+        CanvasToolKind.UseCaseInclude, CanvasToolKind.UseCaseExtend,
+    };
+
     private static readonly CanvasToolKind[] SequenceElementTools =
     {
         CanvasToolKind.Select, CanvasToolKind.AddLifeline, CanvasToolKind.AddActor,
@@ -64,6 +75,7 @@ public sealed class CanvasView
         DiagramKind.StateMachine => StateElementTools,
         DiagramKind.Activity => ActivityElementTools,
         DiagramKind.Sequence => SequenceElementTools,
+        DiagramKind.UseCase => UseCaseElementTools,
         _ => ElementTools,
     };
 
@@ -72,6 +84,7 @@ public sealed class CanvasView
         DiagramKind.StateMachine => StateRelationshipTools,
         DiagramKind.Activity => ActivityRelationshipTools,
         DiagramKind.Sequence => SequenceMessageTools,
+        DiagramKind.UseCase => UseCaseConnectionTools,
         _ => RelationshipTools,
     };
 
@@ -84,6 +97,10 @@ public sealed class CanvasView
     private readonly AppState _state;
 
     private const int SettleFrames = 6;
+
+    private const int RefitWindowFrames = 40;
+    private int _refitFrames;
+    private Vector2 _fitSize;
 
     private bool _arranged;
     private int _settleFrames;
@@ -160,6 +177,18 @@ public sealed class CanvasView
         {
             FitView(diagram, size);
             _state.FitViewRequested = false;
+            _refitFrames = RefitWindowFrames;
+            _fitSize = size;
+        }
+        else if (_refitFrames > 0)
+        {
+            // A dokkolt ablak mérete a megnyitás utáni első képkockákban még változhat: ha a vászon mérete megváltozott, újra illesztünk.
+            _refitFrames--;
+            if (size != _fitSize)
+            {
+                FitView(diagram, size);
+                _fitSize = size;
+            }
         }
 
         HandleInput(diagram, origin, size, hovered);
@@ -175,6 +204,7 @@ public sealed class CanvasView
                     DiagramKind.StateMachine => "canvas.hint.state",
                     DiagramKind.Activity => "canvas.hint.activity",
                     DiagramKind.Sequence => "canvas.hint.sequence",
+                    DiagramKind.UseCase => "canvas.hint.useCase",
                     _ => "canvas.hint",
                 }));
         list.PopClipRect();
@@ -557,6 +587,11 @@ public sealed class CanvasView
             PlaceLifeline(diagram, kind, world);
             return;
         }
+        if (kind.IsUseCaseElement())
+        {
+            PlaceUseCaseElement(diagram, kind, world);
+            return;
+        }
 
         var baseName = Loc.T("new." + kind.ToString().Substring(3).ToLowerInvariant());
         var element = CanvasTools.CreateElement(kind, _state.NewName(baseName));
@@ -570,6 +605,54 @@ public sealed class CanvasView
         _state.Stack.Execute(UmlTool.Core.Commands.ClassDiagramCommands.CreateElement(
             _state.Model, diagram, element, node, Loc.T("command.create")));
         _state.Selection.SelectNode(element.Id);
+    }
+
+    /// <summary>
+    /// Szereplő, használati eset vagy rendszerhatár a kattintás helyén. A használati eset a tartalmához mért méretet kapja, és a
+    /// pont alatti rendszerhatárba kerül; a rendszerhatár a mögötte álló használati eseteket magába foglalja.
+    /// </summary>
+    private void PlaceUseCaseElement(Diagram diagram, CanvasToolKind kind, Vector2 world)
+    {
+        var position = Viewport.SnapToGrid(world);
+        var name = _state.NewName(Loc.T("new." + kind.ToString().Substring(3).ToLowerInvariant()));
+
+        switch (kind)
+        {
+            case CanvasToolKind.AddSubject:
+                var frame = UseCaseCommands.CreateSubject(_state.Model, diagram, position, name);
+                _state.Stack.Execute(frame.Command);
+                _state.Selection.SelectNode(frame.Subject.Id);
+                break;
+
+            case CanvasToolKind.AddUseCaseActor:
+                var created = UseCaseCommands.CreateActor(_state.Model, diagram, position, name);
+                _state.Stack.Execute(created.Command);
+                // A szereplő szélessége a nevéhez igazodik.
+                var probe = new UmlActor(created.Actor.Id) { Name = name };
+                var measuring = new UmlModel();
+                measuring.Add(probe);
+                var surface = new ImGuiDrawSurface(ImGui.GetWindowDrawList(), _state.Viewport, Vector2.Zero);
+                diagram.Nodes.First(n => n.ElementId == created.Actor.Id).Size = Notations.For(diagram.Kind).Measure(
+                    new DiagramNode(probe.Id, position, UseCaseGeometry.ActorSize), measuring, surface);
+                _state.Selection.SelectNode(created.Actor.Id);
+                break;
+
+            default:
+                var size = MeasureUseCase(diagram, name);
+                var useCase = UseCaseCommands.CreateUseCase(_state.Model, diagram, position, name, size);
+                _state.Stack.Execute(useCase.Command);
+                _state.Selection.SelectNode(useCase.UseCase.Id);
+                break;
+        }
+    }
+
+    private Vector2 MeasureUseCase(Diagram diagram, string name)
+    {
+        var probe = new UmlUseCase(ElementId.New()) { Name = name };
+        var measuring = new UmlModel();
+        measuring.Add(probe);
+        var surface = new ImGuiDrawSurface(ImGui.GetWindowDrawList(), _state.Viewport, Vector2.Zero);
+        return Notations.For(diagram.Kind).Measure(new DiagramNode(probe.Id, Vector2.Zero, UseCaseGeometry.UseCaseSize), measuring, surface);
     }
 
     /// <summary>
@@ -706,6 +789,7 @@ public sealed class CanvasView
             DiagramKind.StateMachine => StateElementTools.Where(t => t != CanvasToolKind.Select).ToArray(),
             DiagramKind.Activity => ActivityElementTools.Where(t => t != CanvasToolKind.Select).ToArray(),
             DiagramKind.Sequence => SequenceElementTools.Where(t => t != CanvasToolKind.Select).ToArray(),
+            DiagramKind.UseCase => UseCaseElementTools.Where(t => t != CanvasToolKind.Select).ToArray(),
             _ => new[] { CanvasToolKind.AddClass, CanvasToolKind.AddInterface, CanvasToolKind.AddEnumeration, CanvasToolKind.AddPackage },
         };
         foreach (var kind in contextTools)
@@ -824,7 +908,7 @@ public sealed class CanvasView
 
         // Az osztálydiagramon az élek a dobozok alatt futnak. Az állapotgépen az összetett állapot kitöltése
         // eltakarná a belsejében futó átmeneteket, ezért ott az élek a csomópontok fölé kerülnek.
-        var edgesOnTop = diagram.Kind is DiagramKind.StateMachine or DiagramKind.Activity or DiagramKind.Sequence;
+        var edgesOnTop = diagram.Kind is DiagramKind.StateMachine or DiagramKind.Activity or DiagramKind.Sequence or DiagramKind.UseCase;
         void DrawEdges()
         {
             foreach (var edge in preview.Edges)
