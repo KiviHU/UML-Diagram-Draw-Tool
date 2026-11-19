@@ -78,6 +78,8 @@ public static class XmiCoreExporter
         private readonly Dictionary<string, XElement> _containers = new();
         private readonly Dictionary<string, ElementId> _localTypes = new(StringComparer.Ordinal);
         private readonly List<XElement> _localTypeElements = new();
+        private readonly Dictionary<ElementId, XElement> _useCaseElements = new();
+        private readonly Dictionary<(ElementId UseCase, string Name), ElementId> _extensionPointIds = new();
         private Dictionary<ElementId, ElementId> _sendIds = new();
         private Dictionary<ElementId, ElementId> _receiveIds = new();
 
@@ -175,6 +177,18 @@ public static class XmiCoreExporter
                         parent.Add(WriteInteraction(interaction, parent));
                         break;
 
+                    case UmlActor actor:
+                        parent.Add(WriteActor(actor));
+                        break;
+
+                    case UmlUseCase useCase:
+                        parent.Add(WriteUseCase(useCase));
+                        break;
+
+                    case UmlSubject subject:
+                        parent.Add(WriteSubject(subject));
+                        break;
+
                     case UmlEnumeration enumeration:
                         var enumerationElement = NewPackaged("uml:Enumeration", enumeration);
                         var index = 0;
@@ -186,6 +200,94 @@ public static class XmiCoreExporter
                         break;
                 }
             }
+        }
+
+        // ---- használati eset ----
+
+        /// <summary>
+        /// Szereplő (uml:Actor), használati eset (uml:UseCase kiterjesztési pontokkal és a rendszerhatárra mutató subject
+        /// attribútummal) és rendszerhatár (uml:Component, UmlTool jegyzettel). A szereplő szerepe (elsődleges, másodlagos) az
+        /// UmlTool forrású jegyzetben utazik, amelyet a Modelio figyelmen kívül hagy.
+        /// </summary>
+        private XElement WriteActor(UmlActor actor)
+        {
+            var element = NewPackaged("uml:Actor", actor);
+            if (actor.Role != ActorRole.None) element.Add(Annotation(actor.Id, "role", actor.Role.ToString().ToLowerInvariant()));
+            _useCaseElements[actor.Id] = element;
+            return element;
+        }
+
+        private XElement WriteUseCase(UmlUseCase useCase)
+        {
+            var element = NewPackaged("uml:UseCase", useCase);
+            if (useCase.SubjectId is { } subject && _model.Find(subject) is UmlSubject)
+                element.SetAttributeValue("subject", subject.Value);
+
+            for (var i = 0; i < useCase.ExtensionPoints.Count; i++)
+            {
+                var pointId = Derive(useCase.Id, "xp" + i);
+                _extensionPointIds[(useCase.Id, useCase.ExtensionPoints[i])] = pointId;
+                element.Add(new XElement("extensionPoint",
+                    new XAttribute(Xmi + "id", pointId.Value),
+                    new XAttribute("name", useCase.ExtensionPoints[i])));
+            }
+            _useCaseElements[useCase.Id] = element;
+            return element;
+        }
+
+        private XElement WriteSubject(UmlSubject subject)
+        {
+            var element = NewPackaged("uml:Component", subject);
+            element.Add(Annotation(subject.Id, "kind", "subject"));
+            return element;
+        }
+
+        /// <summary>UmlTool forrású jegyzet egy kulcs-érték párral: a saját információnk, amelyet más eszköz átugorhat.</summary>
+        private XElement Annotation(ElementId owner, string key, string value) =>
+            new("eAnnotations",
+                new XAttribute(Xmi + "id", Derive(owner, "an_" + key).Value),
+                new XAttribute("source", "UmlTool"),
+                new XElement("details",
+                    new XAttribute(Xmi + "id", Derive(owner, "dt_" + key).Value),
+                    new XAttribute("key", key),
+                    new XAttribute("value", value)));
+
+        private void EmitInclude(UmlInclude include)
+        {
+            if (!_useCaseElements.TryGetValue(include.Including, out var owner) || _model.Find(include.Included) is not UmlUseCase) return;
+            owner.Add(new XElement("include",
+                new XAttribute(Xmi + "id", include.Id.Value),
+                new XAttribute("addition", include.Included.Value)));
+        }
+
+        private void EmitExtend(UmlExtend extend)
+        {
+            if (!_useCaseElements.TryGetValue(extend.Extension, out var owner) || _model.Find(extend.Base) is not UmlUseCase) return;
+
+            var result = new XElement("extend",
+                new XAttribute(Xmi + "id", extend.Id.Value),
+                new XAttribute("extendedCase", extend.Base.Value));
+
+            if (!string.IsNullOrWhiteSpace(extend.ExtensionPoint))
+            {
+                var point = extend.ExtensionPoint!.Trim();
+                if (_extensionPointIds.TryGetValue((extend.Base, point), out var pointId))
+                    result.SetAttributeValue("extensionLocation", pointId.Value);
+                else
+                    result.Add(Annotation(extend.Id, "extensionPoint", point)); // a pont nem az alap kiterjesztési pontja: a név így sem vész el
+            }
+
+            if (!string.IsNullOrWhiteSpace(extend.Condition))
+            {
+                result.Add(new XElement("condition",
+                    new XAttribute(Xmi + "type", "uml:Constraint"),
+                    new XAttribute(Xmi + "id", Derive(extend.Id, "cond").Value),
+                    new XElement("specification",
+                        new XAttribute(Xmi + "type", "uml:LiteralString"),
+                        new XAttribute(Xmi + "id", Derive(extend.Id, "condspec").Value),
+                        new XAttribute("value", extend.Condition!.Trim()))));
+            }
+            owner.Add(result);
         }
 
         // ---- szekvencia ----
@@ -672,9 +774,18 @@ public static class XmiCoreExporter
 
             switch (relationship)
             {
+                case UmlInclude include:
+                    EmitInclude(include);
+                    break;
+
+                case UmlExtend extend:
+                    EmitExtend(extend);
+                    break;
+
                 case UmlGeneralization generalization:
-                    // Az általánosítás a leszármazott osztály gyereke.
-                    if (_classifierElements.TryGetValue(generalization.Specific, out var specific)
+                    // Az általánosítás a leszármazott osztály (szereplő, használati eset) gyereke.
+                    if ((_classifierElements.TryGetValue(generalization.Specific, out var specific)
+                         || _useCaseElements.TryGetValue(generalization.Specific, out specific))
                         && _model.Find(generalization.General) is not null)
                     {
                         specific.AddFirst(new XElement("generalization",

@@ -292,6 +292,7 @@ public sealed class AppState
                 XmiDiagramKind.StateMachine => XmiStateMachineMapper.Map(new EclipseUML2Integration.XmiStateMachineDiagramImporter().Import(path)),
                 XmiDiagramKind.Activity => XmiActivityMapper.Map(new EclipseUML2Integration.XmiActivityDiagramImporter().Import(path)),
                 XmiDiagramKind.Sequence => XmiSequenceMapper.Map(new EclipseUML2Integration.XmiSequenceDiagramImporter().Import(path)),
+                XmiDiagramKind.UseCase => XmiUseCaseMapper.Map(new EclipseUML2Integration.XmiUseCaseDiagramImporter().Import(path)),
                 _ => XmiToCoreMapper.Map(new EclipseUML2Integration.XmiClassDiagramImporter().Import(path)),
             };
             Replace(result.Model, result.Diagram, null);
