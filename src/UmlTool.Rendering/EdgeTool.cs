@@ -25,6 +25,10 @@ public enum CanvasToolKind
     // szekvenciadiagram
     AddLifeline, AddActor,
     MessageSync, MessageAsync, MessageReply, MessageCreate, MessageDestroy,
+
+    // használati eset diagram
+    AddUseCaseActor, AddUseCase, AddSubject,
+    UseCaseAssociation, UseCaseGeneralization, UseCaseInclude, UseCaseExtend,
 }
 
 public static class CanvasTools
@@ -32,7 +36,25 @@ public static class CanvasTools
     public static bool IsPlacement(this CanvasToolKind kind) =>
         kind is CanvasToolKind.AddClass or CanvasToolKind.AddInterface
              or CanvasToolKind.AddEnumeration or CanvasToolKind.AddPackage
-             || kind.IsStateElement() || kind.IsActivityElement() || kind.IsSequenceElement();
+             || kind.IsStateElement() || kind.IsActivityElement() || kind.IsSequenceElement() || kind.IsUseCaseElement();
+
+    /// <summary>A használati eset diagram szereplőjét, használati esetét és rendszerhatárát létrehozó eszközök.</summary>
+    public static bool IsUseCaseElement(this CanvasToolKind kind) =>
+        kind is >= CanvasToolKind.AddUseCaseActor and <= CanvasToolKind.AddSubject;
+
+    /// <summary>A használati eset diagram kapcsolat-eszközei.</summary>
+    public static bool IsUseCaseConnectionTool(this CanvasToolKind kind) =>
+        kind is >= CanvasToolKind.UseCaseAssociation and <= CanvasToolKind.UseCaseExtend;
+
+    /// <summary>A kapcsolat fajtája a használati eset diagram eszközéből; null a többi eszköznél.</summary>
+    public static UseCaseConnection? UseCaseConnectionOf(this CanvasToolKind kind) => kind switch
+    {
+        CanvasToolKind.UseCaseAssociation => UseCaseConnection.Association,
+        CanvasToolKind.UseCaseGeneralization => UseCaseConnection.Generalization,
+        CanvasToolKind.UseCaseInclude => UseCaseConnection.Include,
+        CanvasToolKind.UseCaseExtend => UseCaseConnection.Extend,
+        _ => null,
+    };
 
     /// <summary>A szekvenciadiagram életvonalát vagy aktorát létrehozó eszközök.</summary>
     public static bool IsSequenceElement(this CanvasToolKind kind) =>
@@ -83,7 +105,7 @@ public static class CanvasTools
     public static bool IsRelationship(this CanvasToolKind kind) =>
         kind is CanvasToolKind.Association or CanvasToolKind.Aggregation or CanvasToolKind.Composition
              or CanvasToolKind.Generalization or CanvasToolKind.Dependency or CanvasToolKind.Transition
-             or CanvasToolKind.ControlFlow || kind.IsMessageTool();
+             or CanvasToolKind.ControlFlow || kind.IsMessageTool() || kind.IsUseCaseConnectionTool();
 
     /// <summary>Az új modellelem az eszköz fajtája szerint. Az elnevezés a hívó dolga (a Core nem tartalmaz szöveget).</summary>
     public static UmlElement CreateElement(CanvasToolKind kind, string name)
@@ -179,6 +201,9 @@ public sealed class EdgeTool
     /// <summary>Az utolsó elutasított aktivitásél oka; None, ha az utolsó sikerült.</summary>
     public ActivityEdgeIssue LastActivityIssue { get; private set; }
 
+    /// <summary>Az utolsó elutasított használati eset-kapcsolat oka; None, ha az utolsó sikerült.</summary>
+    public UseCaseConnectionIssue LastUseCaseIssue { get; private set; }
+
     /// <summary>Az előnézeti vonal: a forrás doboz határától az egérig. Null, ha nincs húzás.</summary>
     public (Vector2 From, Vector2 To)? PreviewLine
     {
@@ -221,7 +246,7 @@ public sealed class EdgeTool
         // Az asszociáció és az átmenet visszahurkolhat az elemre, a többi kapcsolat önmagára nem értelmes.
         if (target is null
             || (target == source && Kind is not (CanvasToolKind.Association or CanvasToolKind.Transition or CanvasToolKind.ControlFlow)
-                && !Kind.IsMessageTool()))
+                && !Kind.IsMessageTool() && !Kind.IsUseCaseConnectionTool()))
             return false;
 
         if (Kind.IsMessageTool())
@@ -230,6 +255,16 @@ public sealed class EdgeTool
             if (MessageFactory?.Invoke(Kind, source, target.Value, world) is not { } created) return false;
             _stack.Execute(created.Command);
             _selection.SelectEdge(created.EdgeId);
+            return true;
+        }
+
+        if (Kind.UseCaseConnectionOf() is { } connection)
+        {
+            LastUseCaseIssue = UseCaseCommands.CheckConnection(_model, connection, source, target.Value);
+            if (LastUseCaseIssue != UseCaseConnectionIssue.None) return false;
+            var created = UseCaseCommands.Connect(_model, _diagram, connection, source, target.Value);
+            _stack.Execute(created.Command);
+            _selection.SelectEdge(created.Relationship.Id);
             return true;
         }
 

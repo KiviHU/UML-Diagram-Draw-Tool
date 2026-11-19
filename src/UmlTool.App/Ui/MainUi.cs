@@ -222,6 +222,7 @@ public sealed class MainUi
                 _state.NewDiagram(DiagramKind.StateMachine);
             if (ImGui.MenuItem(Loc.Id("menu.diagram.newActivity", "diagram_new_activity"))) _state.NewDiagram(DiagramKind.Activity);
             if (ImGui.MenuItem(Loc.Id("menu.diagram.newSequence", "diagram_new_sequence"))) _state.NewDiagram(DiagramKind.Sequence);
+            if (ImGui.MenuItem(Loc.Id("menu.diagram.newUseCase", "diagram_new_usecase"))) _state.NewDiagram(DiagramKind.UseCase);
             ImGui.Separator();
             if (ImGui.MenuItem(Loc.Id("menu.diagram.closeTab", "diagram_close_tab"), "Ctrl+W", false, _state.ActiveDiagram is not null))
                 _state.CloseDiagram(_state.ActiveDiagram!);
@@ -385,8 +386,20 @@ public sealed class MainUi
                 case UmlTransition transition:
                     DrawTransitionProperties(transition);
                     break;
+                case UmlAssociation association when IsUseCaseAssociation(association):
+                    DrawUseCaseAssociation(association);
+                    break;
                 case UmlAssociation association:
                     DrawAssociation(association);
+                    break;
+                case UmlActor actor:
+                    DrawActorProperties(actor);
+                    break;
+                case UmlUseCase useCase:
+                    DrawUseCaseProperties(useCase);
+                    break;
+                case UmlExtend extend:
+                    DrawExtendProperties(extend);
                     break;
                 case UmlRelationship relationship:
                     var ends = relationship.Ends.Select(id => _state.Model.Find(id)?.Name ?? "?").ToList();
@@ -395,6 +408,71 @@ public sealed class MainUi
             }
         }
         ImGui.End();
+    }
+
+    // ---- használati eset tulajdonságai ----
+
+    private bool IsUseCaseAssociation(UmlAssociation association) =>
+        _state.Model.Find(association.End1) is UmlActor || _state.Model.Find(association.End2) is UmlUseCase;
+
+    /// <summary>A szereplő szerepe: nincs, elsődleges vagy másodlagos (a sztereotípia a diagramon jelenik meg).</summary>
+    private void DrawActorProperties(UmlActor actor)
+    {
+        Txt.Disabled(Loc.T("props.actorRole"));
+        var roles = new[] { ActorRole.None, ActorRole.Primary, ActorRole.Secondary };
+        var names = new[] { Loc.T("props.actorRole.none"), Loc.T("props.actorRole.primary"), Loc.T("props.actorRole.secondary") };
+        var current = Array.IndexOf(roles, actor.Role);
+        ImGui.SetNextItemWidth(-1);
+        if (ImGui.BeginCombo("###actor_role", names[current]))
+        {
+            for (var i = 0; i < roles.Length; i++)
+                if (ImGui.Selectable(names[i] + "###role_" + i, i == current) && i != current)
+                    _state.Stack.Execute(UseCaseCommands.SetRole(actor, roles[i]));
+            ImGui.EndCombo();
+        }
+    }
+
+    /// <summary>A használati eset kiterjesztési pontjai vesszővel elválasztva; az extend ezekre hivatkozhat.</summary>
+    private void DrawUseCaseProperties(UmlUseCase useCase)
+    {
+        TextField("xpoints", Loc.T("props.extensionPoints"), useCase, string.Join(", ", useCase.ExtensionPoints),
+            text => UseCaseCommands.SetExtensionPoints(useCase, text.Split(',')), Loc.T("props.extensionPointsHint"));
+
+        var subject = useCase.SubjectId is { } id ? _state.Model.Find(id)?.Name : null;
+        Txt.Disabled(Loc.T("props.subject", subject ?? Loc.T("props.noSubject")));
+    }
+
+    private void DrawExtendProperties(UmlExtend extend)
+    {
+        Txt.Wrapped(Loc.T("props.extendRelation",
+            _state.Model.Find(extend.Extension)?.Name ?? "?", _state.Model.Find(extend.Base)?.Name ?? "?"));
+        ImGui.Spacing();
+        TextField("xpoint", Loc.T("props.extensionPoint"), extend, extend.ExtensionPoint,
+            text => UseCaseCommands.SetExtensionPoint(extend, text));
+        TextField("xcond", Loc.T("props.condition"), extend, extend.Condition, text => UseCaseCommands.SetCondition(extend, text));
+    }
+
+    /// <summary>A szereplő és a használati eset közti asszociáció: a két vég multiplicitása (üresen az alapértelmezett 1..1).</summary>
+    private void DrawUseCaseAssociation(UmlAssociation association)
+    {
+        var first = _state.Model.Find(association.End1)?.Name ?? "?";
+        var second = _state.Model.Find(association.End2)?.Name ?? "?";
+        Txt.Wrapped(Loc.T("props.relation", first, second));
+        ImGui.Spacing();
+
+        foreach (var (actorEnd, name) in new[] { (true, first), (false, second) })
+        {
+            Txt.Disabled(Loc.T("props.end", name));
+            TextField("ucmult" + (actorEnd ? "1" : "2"), Loc.T("props.multiplicity"), association,
+                actorEnd ? association.Multiplicity1 : association.Multiplicity2,
+                text =>
+                {
+                    var command = UseCaseCommands.SetMultiplicity(association, actorEnd, text);
+                    _memberError = command is null ? Loc.T("syntax.InvalidMultiplicity") : null;
+                    return command;
+                }, UseCases.DefaultMultiplicity);
+        }
+        if (_memberError is not null) Txt.Wrapped(_memberError);
     }
 
     // ---- asszociáció tulajdonságai ----
@@ -719,6 +797,20 @@ public sealed class MainUi
         UmlFinalState => "element.finalState",
         UmlPseudostate p => "pseudo." + char.ToLowerInvariant(p.Kind.ToString()[0]) + p.Kind.ToString()[1..],
         UmlTransition => "element.transition",
+        UmlActivity => "element.activity",
+        UmlActivityNode => "element.activityNode",
+        UmlActivityEdge => "element.activityEdge",
+        UmlPartition => "element.partition",
+        UmlInteraction => "element.interaction",
+        UmlLifeline => "element.lifeline",
+        UmlMessage => "element.message",
+        UmlCombinedFragment => "element.combinedFragment",
+        UmlOperand => "element.operand",
+        UmlActor => "element.actor",
+        UmlUseCase => "element.useCase",
+        UmlSubject => "element.subject",
+        UmlInclude => "element.include",
+        UmlExtend => "element.extend",
         _ => "model.untitled",
     });
 }

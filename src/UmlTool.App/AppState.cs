@@ -146,6 +146,7 @@ public sealed class AppState
             DiagramKind.StateMachine => "diagram.defaultName.stateMachine",
             DiagramKind.Activity => "diagram.defaultName.activity",
             DiagramKind.Sequence => "diagram.defaultName.sequence",
+            DiagramKind.UseCase => "diagram.defaultName.useCase",
             _ => "diagram.defaultName.class",
         };
         var baseName = Localization.Loc.T(key);
@@ -225,6 +226,8 @@ public sealed class AppState
                 Localization.Loc.T("model.stateMachineRegion"));
         else if (diagram.Kind == DiagramKind.Activity)
             select.AfterMove = (roots, delta) => ActivityCommands.ReassignPartitions(Model, diagram, roots, delta);
+        else if (diagram.Kind == DiagramKind.UseCase)
+            select.AfterMove = (roots, delta) => UseCaseCommands.ReassignSubjects(Model, diagram, roots, delta);
 
         var edges = new EdgeTool(diagram, Model, Stack, selection, viewport)
         {

@@ -236,6 +236,7 @@ public static class DiagramLayouts
         DiagramKind.StateMachine => new StateMachineLayout(),
         DiagramKind.Activity => new ActivityLayout(),
         DiagramKind.Sequence => new SequenceLayout(),
+        DiagramKind.UseCase => new UseCaseLayout(),
         _ => new LayeredLayout(),
     };
 }
