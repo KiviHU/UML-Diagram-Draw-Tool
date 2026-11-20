@@ -228,6 +228,7 @@ public sealed class AppState
         var viewport = new Viewport { DpiScale = 1f }; // az ImGui koordinátái logikai pontok, a HiDPI-t a backend kezeli
 
         var notation = Notations.For(diagram.Kind);
+        diagram.PortStyleOf = node => notation.PortStyleOf(node, Model);
         var select = new SelectTool(diagram, Stack, selection, viewport)
         {
             Sizing = node => notation.SizingOf(node, Model),

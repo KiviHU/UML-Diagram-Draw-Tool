@@ -252,7 +252,7 @@ public sealed class EdgeTool
     {
         if (nodeId is not { } id || !EdgeGeometry.IsOrthogonal(_diagram)) return null;
         var node = _diagram.Nodes.FirstOrDefault(n => n.ElementId == id);
-        return node is null ? null : EdgeRouter.NearestPort(node, world, PortSnapPixels / _viewport.Scale);
+        return node is null ? null : EdgeRouter.NearestPort(node, world, PortSnapPixels / _viewport.Scale, _diagram.IsCenterOnly(node));
     }
 
     public void MouseDown(Vector2 world)

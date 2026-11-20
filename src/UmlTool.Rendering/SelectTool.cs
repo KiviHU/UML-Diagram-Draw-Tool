@@ -224,7 +224,7 @@ public sealed class SelectTool
             case SelectState.DragEdgeEnd:
                 var endNodeId = _routeEnd == 0 ? _routeEdge!.SourceNodeId : _routeEdge!.TargetNodeId;
                 if (_diagram.Nodes.FirstOrDefault(n => n.ElementId == endNodeId) is { } endNode
-                    && EdgeRouter.NearestPort(endNode, world) is { } port)
+                    && EdgeRouter.NearestPort(endNode, world, centerOnly: _diagram.IsCenterOnly(endNode)) is { } port)
                 {
                     if (_routeEnd == 0) _routeSource = port; else _routeTarget = port;
                 }

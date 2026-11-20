@@ -22,6 +22,9 @@ public sealed class DiagramNode
 /// <summary>A doboz négy oldala, ahol egy kapcsolat csatlakozhat.</summary>
 public enum NodeSide { Top, Right, Bottom, Left }
 
+/// <summary>A doboz rögzítési pontjainak kínálata: a téglalap alakú elemeknél az oldalak mentén mindenhol, a kör és rombusz alakúaknál csak az oldalak közepén.</summary>
+public enum PortStyle { Full, CenterOnly }
+
 /// <summary>
 /// Egy kapcsolat rögzítési pontja a doboz szélén: az oldal és a pozíció az oldal mentén (0 = bal/felső vége, 1 = jobb/alsó vége).
 /// </summary>
@@ -68,4 +71,13 @@ public sealed class Diagram
     public DiagramKind Kind { get; }
     public List<DiagramNode> Nodes { get; } = new();
     public List<DiagramEdge> Edges { get; } = new();
+
+    /// <summary>
+    /// A csomópont rögzítési pontjainak fajtája (a jelölés dönti el az elem alakja szerint); nem mentődik.
+    /// Null: minden csomópont téglalap, teljes kínálattal.
+    /// </summary>
+    public Func<DiagramNode, PortStyle>? PortStyleOf { get; set; }
+
+    /// <summary>Igaz, ha a csomópontnak csak az oldalak közepén van rögzítési pontja (kör, rombusz).</summary>
+    public bool IsCenterOnly(DiagramNode node) => PortStyleOf?.Invoke(node) == PortStyle.CenterOnly;
 }

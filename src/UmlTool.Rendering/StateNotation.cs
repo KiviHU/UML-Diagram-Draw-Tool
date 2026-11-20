@@ -35,6 +35,18 @@ public sealed class StateNotation : INotationRenderer
         return new Vector2(Math.Max(StateMachineGeometry.StateSize.X, width), Math.Max(minHeight, height));
     }
 
+    /// <summary>Az állapotgép élei derékszögűek, rögzítési pontokkal: nincsenek szabad töréspontok.</summary>
+    public bool AllowsWaypoints => false;
+
+    /// <summary>A végállapot, a kezdő- és a többi kis alakzat (kör, rombusz) csak az oldalak közepén fogad élt; az állapot és a vonal (fork/join) bárhol.</summary>
+    public PortStyle PortStyleOf(DiagramNode node, UmlModel model) => model.Find(node.ElementId) switch
+    {
+        UmlFinalState => PortStyle.CenterOnly,
+        UmlPseudostate { Kind: PseudostateKind.Fork or PseudostateKind.Join } => PortStyle.Full,
+        UmlPseudostate => PortStyle.CenterOnly,
+        _ => PortStyle.Full,
+    };
+
     public NodeSizing SizingOf(DiagramNode node, UmlModel model) => model.Find(node.ElementId) switch
     {
         UmlState => NodeSizing.Default,

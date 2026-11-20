@@ -42,6 +42,12 @@ public interface INotationRenderer
     bool AllowsWaypoints => true;
 
     /// <summary>
+    /// A csomópont rögzítési pontjainak kínálata (derékszögű diagramon): a kör és rombusz alakú elemeknél csak az oldalak közepe,
+    /// mert a téglalap szélének többi pontja nem esik az alakra. Alapértelmezés: minden pont.
+    /// </summary>
+    PortStyle PortStyleOf(DiagramNode node, UmlModel model) => PortStyle.Full;
+
+    /// <summary>
     /// A csomópontok és élek alatt álló háttér (például a fragmenskeretek): a rajzoló a diagram minden rajzolása elején hívja.
     /// </summary>
     void DrawBackdrop(Diagram diagram, UmlModel model, IDrawSurface surface) { }

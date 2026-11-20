@@ -95,8 +95,12 @@ public static class EdgeGeometry
             : Route(edge, diagram);
     }
 
-    /// <summary>Derékszögű, rögzítési pontos élvezetésű-e a diagram (jelenleg az osztálydiagram).</summary>
-    public static bool IsOrthogonal(Diagram diagram) => diagram.Kind == DiagramKind.Class;
+    /// <summary>
+    /// Derékszögű, rögzítési pontos élvezetésű-e a diagram: az osztály-, az aktivitás- és az állapotgép-diagram. A használati eset
+    /// diagram átlós vonalai (szereplő és használati eset között) megszokottak, a szekvenciadiagram üzenetei pedig vízszintesek.
+    /// </summary>
+    public static bool IsOrthogonal(Diagram diagram) =>
+        diagram.Kind is DiagramKind.Class or DiagramKind.Activity or DiagramKind.StateMachine;
 
     /// <summary>Derékszögű hurok a doboz tetejéről a jobb oldalára; a méret a doboz méretéhez igazodik.</summary>
     public static List<Vector2> SelfLoop(DiagramNode node)

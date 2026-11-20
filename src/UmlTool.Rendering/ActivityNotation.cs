@@ -36,6 +36,19 @@ public sealed class ActivityNotation : INotationRenderer
         return new Vector2(Math.Max(size.X, width), size.Y);
     }
 
+    /// <summary>Az aktivitásdiagram élei derékszögűek, rögzítési pontokkal: nincsenek szabad töréspontok.</summary>
+    public bool AllowsWaypoints => false;
+
+    /// <summary>A kezdő- és végpontok (kör) és a döntés/összevonás (rombusz) csak az oldalak közepén fogad élt.</summary>
+    public PortStyle PortStyleOf(DiagramNode node, UmlModel model) =>
+        model.Find(node.ElementId) is UmlActivityNode
+        {
+            Kind: ActivityNodeKind.Initial or ActivityNodeKind.ActivityFinal or ActivityNodeKind.FlowFinal
+                or ActivityNodeKind.Decision or ActivityNodeKind.Merge,
+        }
+            ? PortStyle.CenterOnly
+            : PortStyle.Full;
+
     public NodeSizing SizingOf(DiagramNode node, UmlModel model) => model.Find(node.ElementId) switch
     {
         UmlPartition => new NodeSizing(new Vector2(100, 120), true),
@@ -219,7 +232,8 @@ public sealed class ActivityNotation : INotationRenderer
     {
         var route = EdgeGeometry.Route(edge, diagram);
         if (route.Count < 2) return;
-        FitEndsToShapes(route, edge, diagram, model);
+        // A derékszögű élek a kör és a rombusz oldalfelezőjéből indulnak, ami már az alakon van: nincs mit utánuk igazítani.
+        if (!EdgeGeometry.IsOrthogonal(diagram)) FitEndsToShapes(route, edge, diagram, model);
 
         var color = selected ? NotationStyle.Accent : NotationStyle.EdgeStroke;
         var thickness = selected ? 2f : 1f;
