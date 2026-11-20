@@ -205,6 +205,8 @@
   "quick.theme": "Téma váltása",
   "theme.light": "Világos",
   "theme.dark": "Sötét",
+  "theme.paper": "Rajzlap",
+  "theme.neon": "Neon",
   "settings.exportWithTheme": "A képexport az aktuális téma színeivel készül (egyébként világos, fehér háttérrel)",
   "dialog.settings.title": "Beállítások",
   "settings.autosave": "Automatikus mentés (helyreállításhoz)",

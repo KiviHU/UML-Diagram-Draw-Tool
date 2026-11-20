@@ -21,5 +21,6 @@ public static class Icons
     public const string Grid = "";      // grid-3x3
     public const string Error = "";     // circle-alert
     public const string Warning = "";   // triangle-alert
+    public const string Palette = "";  // palette
     public const string Pointer = "";   // mouse-pointer-2
 }

@@ -34,7 +34,7 @@ A munkád **automatikusan mentődik** (alapértelmezés szerint 30 másodpercenk
 összeomlik, a következő indításkor felajánlja a visszaállítást. Új projekt, megnyitás és kilépés előtt a mentetlen
 változtatásokról megerősítést kér.
 
-A **téma** (Világos, Sötét) a Nézet → Téma menüben váltható, és megmarad a következő indításra. A képexport alapból mindig a
+A **téma** (Világos, Sötét, Rajzlap, Neon) a Nézet → Téma menüben vagy az eszköztár palettaikonjával váltható, és megmarad a következő indításra. A képexport alapból mindig a
 világos témával, fehér háttérrel készül; a Nézet → Beállítások alatt átállítható az aktuális téma színeire.
 
 ### Diagramtípusok
