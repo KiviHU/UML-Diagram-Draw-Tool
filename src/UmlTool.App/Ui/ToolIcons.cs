@@ -1,5 +1,6 @@
 using System.Numerics;
 using Hexa.NET.ImGui;
+using UmlTool.Core.Model;
 using UmlTool.Rendering;
 
 namespace UmlTool.App.Ui;
@@ -16,9 +17,10 @@ internal static class ToolIcons
     private const float Thin = 1.3f;
     private const float MidY = Height / 2f;
 
-    public static void Draw(ImDrawListPtr list, CanvasToolKind tool, Vector2 origin, uint color)
+    /// <summary>Az ábra a megadott kicsinyítéssel (1 = eszköztár-méret); a vonalvastagság nem változik.</summary>
+    public static void Draw(ImDrawListPtr list, CanvasToolKind tool, Vector2 origin, uint color, float scale = 1f)
     {
-        var d = new Painter(list, origin, color);
+        var d = new Painter(list, origin, color, scale);
         switch (tool)
         {
             case CanvasToolKind.Select:
@@ -232,7 +234,89 @@ internal static class ToolIcons
     }
 
     /// <summary>Az eszköz gombján a rajz mellett a címke is megjelenik: ennyi szóköz foglal helyet a rajznak.</summary>
-    public static string LabelPadding(float spaceWidth) => new(' ', (int)MathF.Ceiling((Width + 6f) / Math.Max(1f, spaceWidth)));
+    public static string LabelPadding(float spaceWidth, float scale = 1f) =>
+        new(' ', (int)MathF.Ceiling((Width * scale + 6f) / Math.Max(1f, spaceWidth)));
+
+    /// <summary>A modellböngészőben az elem típusát jelző ábra eszközneve; null, ha az elemnek nincs ábrája (tulajdonság, művelet, régió, ...).</summary>
+    public static CanvasToolKind? ForElement(UmlElement element) => element switch
+    {
+        UmlClass => CanvasToolKind.AddClass,
+        UmlInterface => CanvasToolKind.AddInterface,
+        UmlEnumeration => CanvasToolKind.AddEnumeration,
+        UmlPackage => CanvasToolKind.AddPackage,
+        UmlAssociation a => a.Aggregation switch
+        {
+            AggregationKind.Shared => CanvasToolKind.Aggregation,
+            AggregationKind.Composite => CanvasToolKind.Composition,
+            _ => CanvasToolKind.Association,
+        },
+        UmlGeneralization => CanvasToolKind.Generalization,
+        UmlRealization => CanvasToolKind.Realization,
+        UmlDependency => CanvasToolKind.Dependency,
+        UmlStateMachine => CanvasToolKind.AddCompositeState,
+        UmlSubmachineState => CanvasToolKind.AddSubmachineState,
+        UmlState => CanvasToolKind.AddState,
+        UmlFinalState => CanvasToolKind.AddFinal,
+        UmlPseudostate p => p.Kind switch
+        {
+            PseudostateKind.Initial => CanvasToolKind.AddInitial,
+            PseudostateKind.Choice => CanvasToolKind.AddChoice,
+            PseudostateKind.Junction => CanvasToolKind.AddJunction,
+            PseudostateKind.Fork => CanvasToolKind.AddFork,
+            PseudostateKind.Join => CanvasToolKind.AddJoin,
+            PseudostateKind.Terminate => CanvasToolKind.AddTerminate,
+            PseudostateKind.ShallowHistory => CanvasToolKind.AddShallowHistory,
+            PseudostateKind.DeepHistory => CanvasToolKind.AddDeepHistory,
+            PseudostateKind.EntryPoint => CanvasToolKind.AddEntryPoint,
+            _ => CanvasToolKind.AddExitPoint,
+        },
+        UmlTransition => CanvasToolKind.Transition,
+        UmlActivity => CanvasToolKind.AddAction,
+        UmlActivityNode n => n.Kind switch
+        {
+            ActivityNodeKind.Action => CanvasToolKind.AddAction,
+            ActivityNodeKind.CallActivity => CanvasToolKind.AddCallActivity,
+            ActivityNodeKind.Initial => CanvasToolKind.AddActivityInitial,
+            ActivityNodeKind.ActivityFinal => CanvasToolKind.AddActivityFinal,
+            ActivityNodeKind.FlowFinal => CanvasToolKind.AddFlowFinal,
+            ActivityNodeKind.Decision => CanvasToolKind.AddDecision,
+            ActivityNodeKind.Merge => CanvasToolKind.AddMerge,
+            ActivityNodeKind.Fork => CanvasToolKind.AddActivityFork,
+            ActivityNodeKind.Join => CanvasToolKind.AddActivityJoin,
+            ActivityNodeKind.Object => CanvasToolKind.AddObject,
+            ActivityNodeKind.AcceptEvent => CanvasToolKind.AddAcceptEvent,
+            ActivityNodeKind.SendSignal => CanvasToolKind.AddSendSignal,
+            _ => CanvasToolKind.AddAcceptTime,
+        },
+        UmlPartition => CanvasToolKind.AddPartition,
+        UmlActivityEdge => CanvasToolKind.ControlFlow,
+        UmlInteraction => CanvasToolKind.AddLifeline,
+        UmlLifeline => CanvasToolKind.AddLifeline,
+        UmlMessage m => m.Kind switch
+        {
+            MessageKind.Async => CanvasToolKind.MessageAsync,
+            MessageKind.Reply => CanvasToolKind.MessageReply,
+            MessageKind.Create => CanvasToolKind.MessageCreate,
+            MessageKind.Destroy => CanvasToolKind.MessageDestroy,
+            _ => CanvasToolKind.MessageSync,
+        },
+        UmlActor => CanvasToolKind.AddUseCaseActor,
+        UmlUseCase => CanvasToolKind.AddUseCase,
+        UmlSubject => CanvasToolKind.AddSubject,
+        UmlInclude => CanvasToolKind.UseCaseInclude,
+        UmlExtend => CanvasToolKind.UseCaseExtend,
+        _ => null,
+    };
+
+    /// <summary>A diagram fajtáját jelző ábra eszközneve.</summary>
+    public static CanvasToolKind ForDiagram(DiagramKind kind) => kind switch
+    {
+        DiagramKind.StateMachine => CanvasToolKind.AddState,
+        DiagramKind.Activity => CanvasToolKind.AddAction,
+        DiagramKind.Sequence => CanvasToolKind.AddLifeline,
+        DiagramKind.UseCase => CanvasToolKind.AddUseCase,
+        _ => CanvasToolKind.AddClass,
+    };
 
     /// <summary>Kis rajzoló segéd: a koordináták az ikonmező bal felső sarkához viszonyítottak.</summary>
     private readonly struct Painter
@@ -240,29 +324,31 @@ internal static class ToolIcons
         private readonly ImDrawListPtr _list;
         private readonly Vector2 _origin;
         private readonly uint _color;
+        private readonly float _scale;
 
-        public Painter(ImDrawListPtr list, Vector2 origin, uint color)
+        public Painter(ImDrawListPtr list, Vector2 origin, uint color, float scale)
         {
             _list = list;
             _origin = origin;
             _color = color;
+            _scale = scale;
         }
 
-        private Vector2 P(float x, float y) => _origin + new Vector2(x, y);
+        private Vector2 P(float x, float y) => _origin + new Vector2(x, y) * _scale;
 
         public void Line(float x1, float y1, float x2, float y2) => _list.AddLine(P(x1, y1), P(x2, y2), _color, Thin);
 
         public void Rect(float x1, float y1, float x2, float y2) => _list.AddRect(P(x1, y1), P(x2, y2), _color, 0f, ImDrawFlags.None, Thin);
 
         public void RoundRect(float x1, float y1, float x2, float y2, float rounding = 4f) =>
-            _list.AddRect(P(x1, y1), P(x2, y2), _color, rounding, ImDrawFlags.None, Thin);
+            _list.AddRect(P(x1, y1), P(x2, y2), _color, rounding * _scale, ImDrawFlags.None, Thin);
 
         public void Bar(float x1, float y1, float x2, float y2) => _list.AddRectFilled(P(x1, y1), P(x2, y2), _color, 1f);
 
         public void Circle(float cx, float cy, float r, bool filled = false)
         {
-            if (filled) _list.AddCircleFilled(P(cx, cy), r, _color, 24);
-            else _list.AddCircle(P(cx, cy), r, _color, 24, Thin);
+            if (filled) _list.AddCircleFilled(P(cx, cy), r * _scale, _color, 24);
+            else _list.AddCircle(P(cx, cy), r * _scale, _color, 24, Thin);
         }
 
         public void Ellipse(float cx, float cy, float rx, float ry)
