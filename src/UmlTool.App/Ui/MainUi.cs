@@ -410,7 +410,9 @@ public sealed class MainUi
                 {
                     var flags = ImGuiTreeNodeFlags.Leaf | ImGuiTreeNodeFlags.NoTreePushOnOpen;
                     if (diagram == _state.ActiveDiagram) flags |= ImGuiTreeNodeFlags.Selected;
-                    ImGui.TreeNodeEx(diagram.Name + "###diagram_" + diagram.Id.Value, flags);
+                    var diagramIcon = ToolIcons.ForDiagram(diagram.Kind);
+                    ImGui.TreeNodeEx(TreePadding() + diagram.Name + "###diagram_" + diagram.Id.Value, flags);
+                    DrawTreeIcon(diagramIcon);
                     if (diagram.Kind == DiagramKind.StateMachine) MachineDragSource(diagram.Id, diagram.Name);
 
                     // A váltás felengedéskor történik és csak húzás nélkül: a húzott állapotgép diagramja nem cserélődhet ki
@@ -426,6 +428,20 @@ public sealed class MainUi
         ImGui.End();
     }
 
+    private const float TreeIconScale = 0.8f;
+
+    /// <summary>A modellfa sorában az ábra helyét kitöltő szóközök (a címke előtt).</summary>
+    private static string TreePadding() => ToolIcons.LabelPadding(ImGui.CalcTextSize(" ").X, TreeIconScale);
+
+    /// <summary>A most kirajzolt faelem címkéje elé, a nyíl után, függőlegesen középre rajzolja az elem ábráját.</summary>
+    private static void DrawTreeIcon(UmlTool.Rendering.CanvasToolKind tool)
+    {
+        var min = ImGui.GetItemRectMin();
+        var height = ImGui.GetItemRectSize().Y;
+        var origin = new Vector2(min.X + ImGui.GetTreeNodeToLabelSpacing(), min.Y + (height - ToolIcons.Height * TreeIconScale) / 2f);
+        ToolIcons.Draw(ImGui.GetWindowDrawList(), tool, origin, ImGui.GetColorU32(ImGuiCol.Text), TreeIconScale);
+    }
+
     private void DrawChildren(string ownerKey, ILookup<string, UmlElement> children)
     {
         foreach (var element in children[ownerKey])
@@ -437,7 +453,9 @@ public sealed class MainUi
             if (!hasChildren) flags |= ImGuiTreeNodeFlags.Leaf | ImGuiTreeNodeFlags.NoTreePushOnOpen;
             if (IsHighlighted(element.Id)) flags |= ImGuiTreeNodeFlags.Selected;
 
-            var open = ImGui.TreeNodeEx(Label(element) + "###el_" + element.Id.Value, flags);
+            var icon = ToolIcons.ForElement(element);
+            var open = ImGui.TreeNodeEx((icon is null ? "" : TreePadding()) + Label(element) + "###el_" + element.Id.Value, flags);
+            if (icon is { } elementIcon) DrawTreeIcon(elementIcon);
             if (element is UmlStateMachine) MachineDragSource(element.Id, element.Name ?? "");
             if (ImGui.IsItemClicked() && !ImGui.IsItemToggledOpen()) SelectFromBrowser(element);
 
@@ -854,14 +872,18 @@ public sealed class MainUi
             var text = Loc.T("validation." + issue.Code, string.IsNullOrEmpty(name) ? Loc.T("model.untitled") : name, issue.Detail ?? "");
 
             var error = issue.Severity == UmlTool.Core.Validation.ValidationSeverity.Error;
-            ImGui.PushStyleColor(ImGuiCol.Text, error ? new Vector4(0.80f, 0.12f, 0.12f, 1f) : new Vector4(0.60f, 0.38f, 0.00f, 1f));
-            var clicked = ImGui.Selectable(text + "###issue_" + i);
+            ImGui.PushStyleColor(ImGuiCol.Text, error ? ErrorColor : WarningColor);
+            var clicked = ImGui.Selectable((error ? Icons.Error : Icons.Warning) + "  " + text + "###issue_" + i);
             ImGui.PopStyleColor();
 
             if (clicked && issue.ElementId is { } target) SelectIssueTarget(target);
         }
         ImGui.End();
     }
+
+    // Mindkét szín világos és sötét háttéren is jól olvasható.
+    private static readonly Vector4 ErrorColor = new(0.95f, 0.32f, 0.30f, 1f);
+    private static readonly Vector4 WarningColor = new(0.93f, 0.66f, 0.12f, 1f);
 
     private void SelectIssueTarget(ElementId id)
     {
@@ -882,11 +904,18 @@ public sealed class MainUi
         ImGui.Begin("###statusbar", flags);
 
         var selected = _state.Selection.Nodes.Count + _state.Selection.Edges.Count;
-        Txt.Text(Loc.T("status.zoom", (int)MathF.Round(_state.Viewport.Zoom * 100)));
+        Txt.Text(Icons.ZoomIn + " " + Loc.T("status.zoom", (int)MathF.Round(_state.Viewport.Zoom * 100)));
         ImGui.SameLine(0, 24);
-        Txt.Text(Loc.T("status.selection", selected));
+        Txt.Text(Icons.Pointer + " " + Loc.T("status.selection", selected));
         ImGui.SameLine(0, 24);
-        Txt.Text(Loc.T("status.warnings", _state.Issues.Count));
+
+        // A figyelmeztetések száma színes jelzést kap, ha van hiba vagy figyelmeztetés.
+        var issues = _state.Issues;
+        var hasError = issues.Any(i => i.Severity == UmlTool.Core.Validation.ValidationSeverity.Error);
+        if (issues.Count == 0) ImGui.PushStyleColor(ImGuiCol.Text, ImGui.GetColorU32(ImGuiCol.TextDisabled));
+        else ImGui.PushStyleColor(ImGuiCol.Text, hasError ? ErrorColor : WarningColor);
+        Txt.Text((hasError ? Icons.Error : Icons.Warning) + " " + Loc.T("status.warnings", issues.Count));
+        ImGui.PopStyleColor();
         ImGui.End();
     }
 
