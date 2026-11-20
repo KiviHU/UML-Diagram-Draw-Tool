@@ -24,6 +24,7 @@ public sealed class ActivityNotation : INotationRenderer
     {
         var element = model.Find(node.ElementId);
         if (element is UmlPartition) return ActivityGeometry.PartitionSize;
+        if (element is UmlInterruptibleRegion) return node.Size;
         if (element is not UmlActivityNode activityNode) return ActivityGeometry.ActionSize;
 
         var size = ActivityGeometry.DefaultSize(activityNode.Kind);
@@ -52,6 +53,7 @@ public sealed class ActivityNotation : INotationRenderer
     public NodeSizing SizingOf(DiagramNode node, UmlModel model) => model.Find(node.ElementId) switch
     {
         UmlPartition => new NodeSizing(new Vector2(100, 120), true),
+        UmlInterruptibleRegion => new NodeSizing(new Vector2(80, 60), true),
         UmlActivityNode { Kind: ActivityNodeKind.Fork or ActivityNodeKind.Join } => new NodeSizing(new Vector2(8, 8), true),
         UmlActivityNode { IsControl: true } or UmlActivityNode { Kind: ActivityNodeKind.AcceptTimeEvent } =>
             new NodeSizing(ActivityGeometry.DefaultSize(((UmlActivityNode)model.Find(node.ElementId)!).Kind), false),
@@ -64,6 +66,14 @@ public sealed class ActivityNotation : INotationRenderer
     public bool HitsNode(DiagramNode node, UmlModel model, Vector2 point)
     {
         if (!HitTester.Contains(node, point)) return false;
+
+        // A megszakítható régió is a háttérben áll: csak a szegélye és a felirata találja el az egeret, a belseje átengedi.
+        if (model.Find(node.ElementId) is UmlInterruptibleRegion)
+        {
+            var inside = point - node.Position;
+            const float frame = 8f;
+            return inside.X <= frame || inside.Y <= frame || inside.X >= node.Size.X - frame || inside.Y >= node.Size.Y - frame;
+        }
         if (model.Find(node.ElementId) is not UmlPartition) return true;
 
         var local = point - node.Position;
@@ -83,6 +93,10 @@ public sealed class ActivityNotation : INotationRenderer
                 DrawLane(partition, node, surface, stroke, thickness);
                 return;
 
+            case UmlInterruptibleRegion region:
+                DrawRegion(region, node, surface, selected ? NotationStyle.Accent : NotationStyle.EdgeStroke, thickness);
+                return;
+
             case UmlActivityNode activityNode:
                 DrawActivityNode(activityNode, node, model, surface, stroke, thickness);
                 break;
@@ -98,6 +112,66 @@ public sealed class ActivityNotation : INotationRenderer
             && control.Kind is not (ActivityNodeKind.Fork or ActivityNodeKind.Join))
             surface.Rect(node.Position - new Vector2(3), node.Position + node.Size + new Vector2(3),
                 NotationStyle.Accent, Color.Transparent, 1.5f);
+    }
+
+    /// <summary>A megszakítható régió: szaggatott, lekerekített sarkú keret, bal felső sarkában a névvel.</summary>
+    private static void DrawRegion(UmlInterruptibleRegion region, DiagramNode node, IDrawSurface s, Color stroke, float thickness)
+    {
+        var min = node.Position;
+        var max = node.Position + node.Size;
+        var r = MathF.Min(10f, MathF.Min(node.Size.X, node.Size.Y) / 4f);
+        const int arcSteps = 4;
+
+        // A keret útvonala: négy oldal és a sarkok negyedkörívei.
+        var path = new List<Vector2>();
+        void Arc(Vector2 center, float from)
+        {
+            for (var i = 0; i <= arcSteps; i++)
+            {
+                var angle = (from + 90f * i / arcSteps) * MathF.PI / 180f;
+                path.Add(center + new Vector2(MathF.Cos(angle), MathF.Sin(angle)) * r);
+            }
+        }
+        Arc(new Vector2(min.X + r, min.Y + r), 180f);
+        Arc(new Vector2(max.X - r, min.Y + r), 270f);
+        Arc(new Vector2(max.X - r, max.Y - r), 0f);
+        Arc(new Vector2(min.X + r, max.Y - r), 90f);
+        path.Add(path[0]);
+
+        // A szaggatás az egész keret mentén folytonos (a szakaszhatárokon sem indul újra).
+        const float dash = 8f, gap = 5f, period = dash + gap;
+        var travelled = 0f;
+        for (var i = 0; i + 1 < path.Count; i++)
+        {
+            var a = path[i];
+            var b = path[i + 1];
+            var length = Vector2.Distance(a, b);
+            if (length < 0.001f) continue;
+            var direction = (b - a) / length;
+            var t = 0f;
+            while (t < length)
+            {
+                var phase = (travelled + t) % period;
+                if (phase < dash)
+                {
+                    var end = MathF.Min(length, t + (dash - phase));
+                    s.Line(a + direction * t, a + direction * end, stroke, thickness);
+                    t = end;
+                }
+                else
+                {
+                    t += period - phase;
+                }
+            }
+            travelled += length;
+        }
+
+        if (!string.IsNullOrWhiteSpace(region.Name))
+        {
+            s.PushClip(min, max);
+            s.Text(new Vector2(min.X + r + 2, min.Y + 4), region.Name!, NotationStyle.TextMuted, NotationStyle.LabelSize);
+            s.PopClip();
+        }
     }
 
     private static void DrawLane(UmlPartition partition, DiagramNode node, IDrawSurface s, Color stroke, float thickness)
@@ -228,6 +302,18 @@ public sealed class ActivityNotation : INotationRenderer
 
     // ---- élek ----
 
+    /// <summary>A megszakító él jele: villám az él felezőpontján, kis üres háttéren, hogy a vonal ne zavarja.</summary>
+    private static void DrawLightning(IDrawSurface s, List<Vector2> route, Color color, float thickness)
+    {
+        var (middle, _) = EdgeGeometry.PointAlong(route, 0.5f);
+        var half = new Vector2(7f, 10f);
+        s.Rect(middle - half, middle + half, Color.Transparent, NotationStyle.Background, 0f);
+        s.Polyline(new[]
+        {
+            middle + new Vector2(3f, -9f), middle + new Vector2(-4f, 0.5f), middle + new Vector2(3f, -0.5f), middle + new Vector2(-3f, 9f),
+        }, color, MathF.Max(thickness, 1.5f));
+    }
+
     public void DrawEdge(DiagramEdge edge, Diagram diagram, UmlModel model, IDrawSurface surface, bool selected)
     {
         var route = EdgeGeometry.Route(edge, diagram);
@@ -243,6 +329,7 @@ public sealed class ActivityNotation : INotationRenderer
 
         if (model.Find(edge.ElementId) is UmlActivityEdge activityEdge)
         {
+            if (activityEdge.IsInterrupting) DrawLightning(surface, route, color, thickness);
             var label = EdgeLabel(activityEdge);
             if (label.Length > 0) DrawLabel(surface, route, label);
         }

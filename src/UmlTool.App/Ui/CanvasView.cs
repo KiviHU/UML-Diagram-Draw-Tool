@@ -43,10 +43,10 @@ public sealed class CanvasView
         CanvasToolKind.AddActivityInitial, CanvasToolKind.AddActivityFinal, CanvasToolKind.AddFlowFinal,
         CanvasToolKind.AddDecision, CanvasToolKind.AddMerge, CanvasToolKind.AddActivityFork, CanvasToolKind.AddActivityJoin,
         CanvasToolKind.AddObject, CanvasToolKind.AddAcceptEvent, CanvasToolKind.AddSendSignal, CanvasToolKind.AddAcceptTime,
-        CanvasToolKind.AddPartition,
+        CanvasToolKind.AddPartition, CanvasToolKind.AddInterruptibleRegion,
     };
 
-    private static readonly CanvasToolKind[] ActivityRelationshipTools = { CanvasToolKind.ControlFlow };
+    private static readonly CanvasToolKind[] ActivityRelationshipTools = { CanvasToolKind.ControlFlow, CanvasToolKind.InterruptingFlow };
 
     private static readonly CanvasToolKind[] UseCaseElementTools =
     {
@@ -723,6 +723,14 @@ public sealed class CanvasView
             var lane = ActivityCommands.CreatePartition(_state.Model, diagram, activity, _state.NewName(Loc.T(key)), position);
             _state.Stack.Execute(lane.Command);
             _state.Selection.SelectNode(lane.Partition.Id);
+            return;
+        }
+
+        if (kind == CanvasToolKind.AddInterruptibleRegion)
+        {
+            var frame = ActivityCommands.CreateRegion(_state.Model, diagram, activity, "", position);
+            _state.Stack.Execute(frame.Command);
+            _state.Selection.SelectNode(frame.Region.Id);
             return;
         }
 

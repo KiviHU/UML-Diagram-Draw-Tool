@@ -38,7 +38,7 @@ public static class LabelEditor
             new LabelEdit(eventNode.Text ?? "", text => text.Trim() == (eventNode.Text ?? "") ? null : ActivityCommands.SetText(eventNode, text)),
 
         UmlAssociation or UmlDependency or UmlClassifier or UmlEnumeration or UmlPackage or UmlActor or UmlUseCase or UmlSubject
-            or UmlState or UmlStateMachine or UmlRegion or UmlActivityNode or UmlPartition
+            or UmlState or UmlStateMachine or UmlRegion or UmlActivityNode or UmlPartition or UmlInterruptibleRegion
             => Renaming(element),
 
         _ => null,

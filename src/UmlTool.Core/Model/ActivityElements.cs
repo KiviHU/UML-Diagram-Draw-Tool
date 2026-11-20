@@ -69,6 +69,16 @@ public sealed class UmlPartition : UmlElement
     public UmlPartition(ElementId id) : base(id) { }
 }
 
+/// <summary>
+/// Megszakítható régió (interruptible activity region): szaggatott keret az aktivitás egy része körül. Ha a
+/// <see cref="UmlActivityEdge.IsInterrupting"/> élen a vezérlés elhagyja, a régióban futó összes tevékenység megszakad.
+/// A régióhoz tartozást a csomópontok helye adja (a középpontjuk a kereten belül van).
+/// </summary>
+public sealed class UmlInterruptibleRegion : UmlElement
+{
+    public UmlInterruptibleRegion(ElementId id) : base(id) { }
+}
+
 /// <summary>Vezérlési vagy objektumfolyam két csomópont között, opcionális őrfeltétellel és súllyal.</summary>
 public sealed class UmlActivityEdge : UmlRelationship
 {
@@ -90,6 +100,12 @@ public sealed class UmlActivityEdge : UmlRelationship
     /// <summary>Objektumfolyam (adatátadás) igaz; vezérlési folyam hamis.</summary>
     public bool IsObjectFlow { get; set; }
 
+    /// <summary>
+    /// Megszakító él (villám jelzéssel): a régióból kilépve megszakítja a régióban folyó tevékenységeket. A forrása a régióban
+    /// álló csomópont vagy maga a régió.
+    /// </summary>
+    public bool IsInterrupting { get; set; }
+
     public override IEnumerable<ElementId> Ends => new[] { Source, Target };
 }
 
@@ -97,7 +113,7 @@ public sealed class UmlActivityEdge : UmlRelationship
 public static class Activities
 {
     public static bool IsActivityElement(UmlElement element) =>
-        element is UmlActivityNode or UmlActivityEdge or UmlPartition;
+        element is UmlActivityNode or UmlActivityEdge or UmlPartition or UmlInterruptibleRegion;
 
     /// <summary>A diagramhoz tartozó aktivitás (azonos azonosítójú elem); null, ha nincs.</summary>
     public static UmlActivity? Of(UmlModel model, Diagram diagram) =>

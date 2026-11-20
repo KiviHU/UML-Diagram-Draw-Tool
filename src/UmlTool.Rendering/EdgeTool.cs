@@ -35,6 +35,9 @@ public enum CanvasToolKind
 
     // jegyzet és megszorítás: minden diagramtípuson
     AddNote, AddConstraint, NoteLink,
+
+    // aktivitásdiagram: megszakítható régió és megszakító él
+    AddInterruptibleRegion, InterruptingFlow,
 }
 
 public static class CanvasTools
@@ -84,7 +87,7 @@ public static class CanvasTools
 
     /// <summary>Az aktivitásdiagram csomópontjait és sávját létrehozó eszközök.</summary>
     public static bool IsActivityElement(this CanvasToolKind kind) =>
-        kind is >= CanvasToolKind.AddAction and <= CanvasToolKind.AddPartition;
+        kind is >= CanvasToolKind.AddAction and <= CanvasToolKind.AddPartition or CanvasToolKind.AddInterruptibleRegion;
 
     /// <summary>Az aktivitás-csomópont fajtája az eszközből; null a partíciónál és a nem aktivitás-eszközöknél.</summary>
     public static ActivityNodeKind? ActivityKindOf(this CanvasToolKind kind) => kind switch
@@ -112,7 +115,7 @@ public static class CanvasTools
     public static bool IsRelationship(this CanvasToolKind kind) =>
         kind is CanvasToolKind.Association or CanvasToolKind.Aggregation or CanvasToolKind.Composition
              or CanvasToolKind.Generalization or CanvasToolKind.Dependency or CanvasToolKind.Transition or CanvasToolKind.Realization
-             or CanvasToolKind.ControlFlow or CanvasToolKind.NoteLink || kind.IsMessageTool() || kind.IsUseCaseConnectionTool();
+             or CanvasToolKind.ControlFlow or CanvasToolKind.InterruptingFlow or CanvasToolKind.NoteLink || kind.IsMessageTool() || kind.IsUseCaseConnectionTool();
 
     /// <summary>Az új modellelem az eszköz fajtája szerint. Az elnevezés a hívó dolga (a Core nem tartalmaz szöveget).</summary>
     public static UmlElement CreateElement(CanvasToolKind kind, string name)
@@ -326,6 +329,15 @@ public sealed class EdgeTool
             var created = UseCaseCommands.Connect(_model, _diagram, connection, source, target.Value);
             _stack.Execute(created.Command);
             _selection.SelectEdge(created.Relationship.Id);
+            return true;
+        }
+
+        if (Kind == CanvasToolKind.InterruptingFlow)
+        {
+            LastActivityIssue = ActivityCommands.CheckInterruptingEdge(_model, _diagram, source, target.Value);
+            if (LastActivityIssue != ActivityEdgeIssue.None) return false;
+            _stack.Execute(ActivityCommands.ConnectInterrupting(_model, _diagram, source, target.Value));
+            _selection.SelectEdge(_diagram.Edges[^1].ElementId);
             return true;
         }
 

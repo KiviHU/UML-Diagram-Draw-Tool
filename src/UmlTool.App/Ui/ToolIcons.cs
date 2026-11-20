@@ -221,6 +221,20 @@ internal static class ToolIcons
                 d.Line(25, 4, 17, 14);
                 break;
 
+            // ---- megszakítható régió és megszakító él ----
+            case CanvasToolKind.AddInterruptibleRegion:
+                d.RoundRect(3, 1, 25, 17, 4f);
+                d.Dashed(3, 9, 25, 9);
+                break;
+            case CanvasToolKind.InterruptingFlow:
+                d.Line(2, MidY, 10, MidY);
+                d.Line(10, MidY, 13, 4);
+                d.Line(13, 4, 15, 14);
+                d.Line(15, 14, 18, MidY);
+                d.Line(18, MidY, 26, MidY);
+                d.OpenArrow(26, MidY, 1);
+                break;
+
             // ---- jegyzet és megszorítás ----
             case CanvasToolKind.AddNote:
             case CanvasToolKind.AddConstraint:
@@ -315,7 +329,9 @@ internal static class ToolIcons
             _ => CanvasToolKind.AddAcceptTime,
         },
         UmlPartition => CanvasToolKind.AddPartition,
+        UmlActivityEdge { IsInterrupting: true } => CanvasToolKind.InterruptingFlow,
         UmlActivityEdge => CanvasToolKind.ControlFlow,
+        UmlInterruptibleRegion => CanvasToolKind.AddInterruptibleRegion,
         UmlInteraction => CanvasToolKind.AddLifeline,
         UmlLifeline => CanvasToolKind.AddLifeline,
         UmlMessage m => m.Kind switch
