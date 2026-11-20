@@ -408,7 +408,7 @@ public sealed class AppState
     /// Az aktív diagram képként: .svg kiterjesztésnél vektoros SVG, egyébként PNG (kétszeres nagyítással, élesebben). A rajz
     /// ugyanaz, mint a vásznon, kijelölés nélkül. Üres diagramnál a hiba a LastError-ban jelenik meg. Atomi írás.
     /// </summary>
-    public void ExportImage(string path) => Run(() =>
+    public void ExportImage(string path, Theme? theme = null) => Run(() =>
     {
         var diagram = ActiveDiagram;
         if (diagram is null || diagram.Nodes.Count == 0) throw new InvalidDataException(Localization.Loc.T("export.emptyDiagram"));
@@ -417,9 +417,9 @@ public sealed class AppState
         var font = AppFont.Get();
         var temp = path + ".tmp";
         if (string.Equals(Path.GetExtension(path), ".svg", StringComparison.OrdinalIgnoreCase))
-            File.WriteAllText(temp, DiagramExporter.ToSvg(diagram, Model, notation, font), new System.Text.UTF8Encoding(false));
+            File.WriteAllText(temp, DiagramExporter.ToSvg(diagram, Model, notation, font, theme), new System.Text.UTF8Encoding(false));
         else
-            File.WriteAllBytes(temp, DiagramExporter.ToPng(diagram, Model, notation, font));
+            File.WriteAllBytes(temp, DiagramExporter.ToPng(diagram, Model, notation, font, DiagramExporter.DefaultPngScale, theme));
         File.Move(temp, path, overwrite: true);
     });
 

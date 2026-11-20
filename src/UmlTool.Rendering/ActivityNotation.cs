@@ -14,7 +14,7 @@ public sealed class ActivityNotation : INotationRenderer
 {
     private const float CornerRadius = 12f;
     private const float LaneHeaderHeight = 26f;
-    private static readonly Color LaneFill = new(250, 251, 253);
+    private static Color LaneFill => NotationStyle.LaneFill;
 
     public DiagramKind Kind => DiagramKind.Activity;
 
@@ -125,13 +125,13 @@ public sealed class ActivityNotation : INotationRenderer
 
             case ActivityNodeKind.ActivityFinal:
                 var outer = Math.Min(node.Size.X, node.Size.Y) / 2f;
-                s.Ellipse(center, new Vector2(outer), stroke, Color.White, thickness);
+                s.Ellipse(center, new Vector2(outer), stroke, NotationStyle.Surface, thickness);
                 s.Ellipse(center, new Vector2(Math.Max(2f, outer - 5f)), ink, ink, 1f);
                 break;
 
             case ActivityNodeKind.FlowFinal:
                 var radius = Math.Min(node.Size.X, node.Size.Y) / 2f;
-                s.Ellipse(center, new Vector2(radius), stroke, Color.White, thickness);
+                s.Ellipse(center, new Vector2(radius), stroke, NotationStyle.Surface, thickness);
                 var arm = radius * 0.7f;
                 s.Line(center - new Vector2(arm), center + new Vector2(arm), ink, 1.5f);
                 s.Line(center + new Vector2(-arm, arm), center + new Vector2(arm, -arm), ink, 1.5f);
@@ -142,7 +142,7 @@ public sealed class ActivityNotation : INotationRenderer
                 {
                     new Vector2(center.X, min.Y), new Vector2(max.X, center.Y),
                     new Vector2(center.X, max.Y), new Vector2(min.X, center.Y),
-                }, stroke, Color.White, thickness);
+                }, stroke, NotationStyle.Surface, thickness);
                 break;
 
             case ActivityNodeKind.Fork or ActivityNodeKind.Join:
@@ -210,7 +210,7 @@ public sealed class ActivityNotation : INotationRenderer
         {
             center + new Vector2(-halfW, -halfH), center + new Vector2(halfW, -halfH),
             center, center + new Vector2(halfW, halfH), center + new Vector2(-halfW, halfH), center,
-        }, stroke, Color.White, thickness);
+        }, stroke, NotationStyle.Surface, thickness);
     }
 
     // ---- élek ----

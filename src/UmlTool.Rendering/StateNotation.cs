@@ -14,7 +14,7 @@ public sealed class StateNotation : INotationRenderer
 {
     private const float CornerRadius = 10f;
     private const float BehaviorTextSize = 11f;
-    private static readonly Color CompositeFill = new(252, 252, 244);
+    private static Color CompositeFill => NotationStyle.CompositeFill;
 
     public DiagramKind Kind => DiagramKind.StateMachine;
 
@@ -62,7 +62,7 @@ public sealed class StateNotation : INotationRenderer
             case UmlFinalState:
                 var radius = Math.Min(node.Size.X, node.Size.Y) / 2f;
                 var center = (min + max) / 2f;
-                surface.Ellipse(center, new Vector2(radius), stroke, Color.White, thickness);
+                surface.Ellipse(center, new Vector2(radius), stroke, NotationStyle.Surface, thickness);
                 surface.Ellipse(center, new Vector2(Math.Max(2f, radius - 4f)), NotationStyle.NodeStroke, NotationStyle.NodeStroke, 1f);
                 break;
 
@@ -133,8 +133,8 @@ public sealed class StateNotation : INotationRenderer
     {
         // A két összekötött kis téglalap az alállapotgép jele (a jobb alsó sarokban).
         var origin = max - new Vector2(30, 14);
-        s.Rect(origin, origin + new Vector2(10, 7), stroke, Color.White, 1f);
-        s.Rect(origin + new Vector2(16, 0), origin + new Vector2(26, 7), stroke, Color.White, 1f);
+        s.Rect(origin, origin + new Vector2(10, 7), stroke, NotationStyle.Surface, 1f);
+        s.Rect(origin + new Vector2(16, 0), origin + new Vector2(26, 7), stroke, NotationStyle.Surface, 1f);
         s.Line(origin + new Vector2(10, 3.5f), origin + new Vector2(16, 3.5f), stroke, 1f);
     }
 
@@ -161,7 +161,7 @@ public sealed class StateNotation : INotationRenderer
                 {
                     new Vector2(center.X, min.Y), new Vector2(max.X, center.Y),
                     new Vector2(center.X, max.Y), new Vector2(min.X, center.Y),
-                }, stroke, Color.White, thickness);
+                }, stroke, NotationStyle.Surface, thickness);
                 break;
 
             case PseudostateKind.Fork or PseudostateKind.Join:
@@ -175,14 +175,14 @@ public sealed class StateNotation : INotationRenderer
                 break;
 
             case PseudostateKind.ShallowHistory or PseudostateKind.DeepHistory:
-                s.Ellipse(center, new Vector2(radius), stroke, Color.White, thickness);
+                s.Ellipse(center, new Vector2(radius), stroke, NotationStyle.Surface, thickness);
                 var letter = pseudostate.Kind == PseudostateKind.DeepHistory ? "H*" : "H";
                 var size = s.MeasureText(letter, 12f);
                 s.Text(center - size / 2f, letter, NotationStyle.Text, 12f);
                 break;
 
             case PseudostateKind.EntryPoint or PseudostateKind.ExitPoint:
-                s.Ellipse(center, new Vector2(radius), stroke, Color.White, thickness);
+                s.Ellipse(center, new Vector2(radius), stroke, NotationStyle.Surface, thickness);
                 if (pseudostate.Kind == PseudostateKind.ExitPoint)
                 {
                     var a = radius * 0.55f;

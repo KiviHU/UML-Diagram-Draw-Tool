@@ -229,7 +229,7 @@ public sealed class ClassNotation : INotationRenderer
             var diamond = DiamondPoints(route[0], route[1]);
             drawn[0] = diamond[3]; // a vonal a rombusz túlsó csúcsától indul
             s.Polygon(diamond, color,
-                a.Aggregation == AggregationKind.Composite ? color : NotationStyle.White,
+                a.Aggregation == AggregationKind.Composite ? color : NotationStyle.Surface,
                 thickness);
         }
         s.Polyline(drawn.ToArray(), color, thickness);
@@ -268,7 +268,7 @@ public sealed class ClassNotation : INotationRenderer
         var normal = new Vector2(-direction.Y, direction.X);
         var back = tip - direction * NotationStyle.ArrowSize;
         s.Polygon(new[] { tip, back + normal * (NotationStyle.ArrowSize / 2.2f), back - normal * (NotationStyle.ArrowSize / 2.2f) },
-            color, NotationStyle.White, thickness);
+            color, NotationStyle.Surface, thickness);
     }
 
     private static void OpenArrow(IDrawSurface s, Vector2 from, Vector2 tip, Color color, float thickness)

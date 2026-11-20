@@ -64,12 +64,12 @@ internal static unsafe class Program
         // Önálló OS-ablakok (ViewportsEnable) nincsenek bekapcsolva: az ablakok az alkalmazáson belül maradnak.
         io.ConfigFlags |= ImGuiConfigFlags.DockingEnable;
         FontSetup.Load(io);
-        ImGui.StyleColorsLight();
 
         using var imguiRenderer = new ImGuiSdlRenderer(renderer);
         var input = new ImGuiSdlInput();
 
         var settings = UserSettings.Load();
+        UmlTool.App.Ui.ThemeStyle.Apply(UmlTool.Rendering.Themes.ById(settings.Theme));
         foreach (var broken in Loc.Initialize(settings.Language))
             Console.Error.WriteLine("Hibás nyelvi csomag: " + broken);
         // Az előző munkamenet helyreállítási mentését még a megnyitás előtt megjegyezzük, és amíg a felhasználó nem dönt róla,
@@ -130,7 +130,8 @@ internal static unsafe class Program
             if (ui.WantsFrame) dirtyFrames = 2;
             ImGui.Render();
 
-            SDL.SDL_SetRenderDrawColor(renderer, 236, 236, 236, 255);
+            var clear = UmlTool.Rendering.NotationStyle.Current.UiWindow;
+            SDL.SDL_SetRenderDrawColor(renderer, clear.R, clear.G, clear.B, 255);
             SDL.SDL_RenderClear(renderer);
             imguiRenderer.Render(ImGui.GetDrawData());
             SDL.SDL_RenderPresent(renderer);

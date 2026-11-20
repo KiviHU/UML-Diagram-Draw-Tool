@@ -15,7 +15,7 @@ public sealed class UseCaseNotation : INotationRenderer
 {
     private const float BorderHit = 6f;
     private const float ExtensionRowHeight = 15f;
-    private static readonly Color SubjectFill = new(250, 251, 253, 90);
+    private static Color SubjectFill => NotationStyle.SubjectFill;
 
     public DiagramKind Kind => DiagramKind.UseCase;
 
@@ -128,7 +128,7 @@ public sealed class UseCaseNotation : INotationRenderer
         var top = min.Y + 4f;
 
         // Emberalak: fej, törzs, kar és láb.
-        s.Ellipse(new Vector2(x, top + 8f), new Vector2(8f), stroke, Color.White, thickness);
+        s.Ellipse(new Vector2(x, top + 8f), new Vector2(8f), stroke, NotationStyle.Surface, thickness);
         s.Line(new Vector2(x, top + 16f), new Vector2(x, top + 40f), stroke, thickness);
         s.Line(new Vector2(x - 15f, top + 25f), new Vector2(x + 15f, top + 25f), stroke, thickness);
         s.Line(new Vector2(x, top + 40f), new Vector2(x - 12f, top + 58f), stroke, thickness);
@@ -324,7 +324,7 @@ public sealed class UseCaseNotation : INotationRenderer
         var normal = new Vector2(-direction.Y, direction.X);
         var back = tip - direction * (NotationStyle.ArrowSize + 2f);
         s.Polygon(new[] { tip, back + normal * (NotationStyle.ArrowSize / 1.8f), back - normal * (NotationStyle.ArrowSize / 1.8f) },
-            color, Color.White, thickness);
+            color, NotationStyle.Surface, thickness);
     }
 
     private static Vector2 Direction(Vector2 from, Vector2 tip)

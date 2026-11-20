@@ -39,11 +39,13 @@ public static class DiagramExporter
     }
 
     /// <summary>A diagram SVG-je. Üres diagramnál <see cref="InvalidOperationException"/>.</summary>
-    public static string ToSvg(Diagram diagram, UmlModel model, INotationRenderer notation, FontMetrics? font)
+    public static string ToSvg(Diagram diagram, UmlModel model, INotationRenderer notation, FontMetrics? font, Theme? theme = null)
     {
         var (min, max) = Bounds(diagram, model, notation) ?? throw new InvalidOperationException("A diagram üres.");
 
-        var surface = new SvgDrawSurface(min, max - min, font, Color.White);
+        theme ??= Themes.Light;
+        using var _ = NotationStyle.Use(theme);
+        var surface = new SvgDrawSurface(min, max - min, font, theme.ExportBackground);
         DiagramPainter.Paint(diagram, model, notation, surface);
         return surface.ToSvg();
     }
@@ -53,7 +55,7 @@ public static class DiagramExporter
     /// kap (oldalanként legfeljebb 8192 képpont), a szuperminta pedig a kép méretéhez igazodik. Üres diagramnál
     /// <see cref="InvalidOperationException"/>.
     /// </summary>
-    public static byte[] ToPng(Diagram diagram, UmlModel model, INotationRenderer notation, FontMetrics? font, float scale = DefaultPngScale)
+    public static byte[] ToPng(Diagram diagram, UmlModel model, INotationRenderer notation, FontMetrics? font, float scale = DefaultPngScale, Theme? theme = null)
     {
         var (min, max) = Bounds(diagram, model, notation) ?? throw new InvalidOperationException("A diagram üres.");
         var size = max - min;
@@ -66,7 +68,9 @@ public static class DiagramExporter
         var supersample = 3;
         while (supersample > 1 && (long)width * height * supersample * supersample > SupersampleBudget) supersample--;
 
-        var surface = new RasterDrawSurface(width, height, min, scale, font, Color.White, supersample);
+        theme ??= Themes.Light;
+        using var _ = NotationStyle.Use(theme);
+        var surface = new RasterDrawSurface(width, height, min, scale, font, theme.ExportBackground, supersample);
         DiagramPainter.Paint(diagram, model, notation, surface);
         return surface.ToPng();
     }
