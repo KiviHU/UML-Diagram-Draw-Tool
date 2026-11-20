@@ -19,6 +19,7 @@ public static class DiagramPainter
     public static void Paint(Diagram diagram, UmlModel model, INotationRenderer notation, IDrawSurface surface,
         Func<ElementId, bool>? nodeSelected = null, Func<ElementId, bool>? edgeSelected = null)
     {
+        if (NotationStyle.Current.Glow) surface = new GlowDrawSurface(surface);
         notation.DrawBackdrop(diagram, model, surface);
 
         var edgesOnTop = EdgesOnTop(diagram.Kind);

@@ -33,6 +33,9 @@ public sealed record Theme
     public required Color CompositeFill { get; init; }
     public required Color SubjectFill { get; init; }
 
+    /// <summary>Igaz: a körvonalak alá fényudvar kerül (neon téma), lásd <see cref="GlowDrawSurface"/>.</summary>
+    public bool Glow { get; init; }
+
     /// <summary>A képexport háttere, ha az export ezt a témát használja.</summary>
     public required Color ExportBackground { get; init; }
 
@@ -77,7 +80,35 @@ public static class Themes
         UiText = new(228, 230, 236), UiTextMuted = new(140, 146, 160), UiBorder = new(62, 66, 76), UiAccent = new(90, 160, 255),
     };
 
-    public static IReadOnlyList<Theme> All { get; } = new[] { Light, Dark };
+    public static readonly Theme Paper = new()
+    {
+        Id = "paper", IsDark = false,
+        Background = new(247, 241, 224), GridMinor = new(218, 228, 232), GridMajor = new(190, 208, 220),
+        Surface = new(252, 248, 236), NodeFill = new(253, 250, 238), NodeStroke = new(36, 52, 100), HeaderFill = new(255, 236, 160),
+        Text = new(30, 40, 80), TextMuted = new(110, 112, 132), EdgeStroke = new(36, 52, 100),
+        Accent = new(196, 58, 48), AccentFill = new(196, 58, 48, 40), HandleFill = new(252, 248, 236),
+        LaneFill = new(243, 238, 222), FrameFill = new(250, 246, 232, 120), BarFill = new(255, 236, 160),
+        CompositeFill = new(246, 240, 222), SubjectFill = new(246, 240, 222, 90),
+        ExportBackground = new(250, 246, 232),
+        UiWindow = new(232, 224, 204), UiPanel = new(244, 238, 222), UiFrame = new(222, 212, 188),
+        UiText = new(40, 36, 30), UiTextMuted = new(120, 110, 90), UiBorder = new(200, 188, 160), UiAccent = new(196, 58, 48),
+    };
+
+    public static readonly Theme Neon = new()
+    {
+        Id = "neon", IsDark = true, Glow = true,
+        Background = new(10, 10, 20), GridMinor = new(22, 20, 40), GridMajor = new(40, 32, 70),
+        Surface = new(16, 14, 30), NodeFill = new(20, 18, 38), NodeStroke = new(0, 229, 255), HeaderFill = new(44, 18, 70),
+        Text = new(230, 245, 255), TextMuted = new(130, 150, 190), EdgeStroke = new(255, 43, 214),
+        Accent = new(255, 230, 0), AccentFill = new(255, 230, 0, 40), HandleFill = new(10, 10, 20),
+        LaneFill = new(14, 12, 28), FrameFill = new(20, 18, 38, 120), BarFill = new(64, 22, 96),
+        CompositeFill = new(16, 14, 32), SubjectFill = new(16, 14, 32, 90),
+        ExportBackground = new(10, 10, 20),
+        UiWindow = new(12, 11, 24), UiPanel = new(20, 18, 36), UiFrame = new(36, 30, 64),
+        UiText = new(225, 240, 255), UiTextMuted = new(125, 140, 185), UiBorder = new(70, 44, 120), UiAccent = new(0, 229, 255),
+    };
+
+    public static IReadOnlyList<Theme> All { get; } = new[] { Light, Dark, Paper, Neon };
 
     /// <summary>A téma azonosító szerint; ismeretlen vagy üres azonosítónál a világos.</summary>
     public static Theme ById(string? id) =>

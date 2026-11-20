@@ -242,7 +242,12 @@ public sealed class MainUi
 
         // A téma váltója a sor jobb szélén: az ikon azt a témát mutatja, amelyre váltana.
         ImGui.SameLine(width - QuickButton - 10f);
-        if (IconButton("theme", theme.IsDark ? Icons.Sun : Icons.Moon, Loc.T("quick.theme"))) NextTheme();
+        if (IconButton("theme", Icons.Palette, Loc.T("quick.theme"))) ImGui.OpenPopup("quick_theme");
+        if (ImGui.BeginPopup("quick_theme"))
+        {
+            DrawThemeItems();
+            ImGui.EndPopup();
+        }
 
         ImGui.End();
     }
@@ -271,13 +276,14 @@ public sealed class MainUi
         ImGui.SameLine(0f, 10f);
     }
 
-    private void NextTheme()
+    /// <summary>A témák listája (a Nézet menüben és a gyorselérési sáv előugró menüjében): a kiválasztott pipával.</summary>
+    private void DrawThemeItems()
     {
-        var all = UmlTool.Rendering.Themes.All;
-        var index = 0;
-        for (var i = 0; i < all.Count; i++)
-            if (ReferenceEquals(all[i], UmlTool.Rendering.NotationStyle.Current)) index = i;
-        SetTheme(all[(index + 1) % all.Count]);
+        foreach (var theme in UmlTool.Rendering.Themes.All)
+        {
+            var selected = ReferenceEquals(theme, UmlTool.Rendering.NotationStyle.Current);
+            if (ImGui.MenuItem(Loc.T("theme." + theme.Id) + "###theme_" + theme.Id, (string?)null, selected, true)) SetTheme(theme);
+        }
     }
 
     private void SetTheme(UmlTool.Rendering.Theme theme)
@@ -342,12 +348,7 @@ public sealed class MainUi
             }
             if (ImGui.BeginMenu(Loc.Id("menu.view.theme", "view_theme")))
             {
-                foreach (var theme in UmlTool.Rendering.Themes.All)
-                {
-                    var selected = ReferenceEquals(theme, UmlTool.Rendering.NotationStyle.Current);
-                    if (ImGui.MenuItem(Loc.T("theme." + theme.Id) + "###theme_" + theme.Id, (string?)null, selected, true))
-                        SetTheme(theme);
-                }
+                DrawThemeItems();
                 ImGui.EndMenu();
             }
             ImGui.Separator();

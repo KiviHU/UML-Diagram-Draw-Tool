@@ -205,6 +205,8 @@
   "quick.theme": "Switch theme",
   "theme.light": "Light",
   "theme.dark": "Dark",
+  "theme.paper": "Paper",
+  "theme.neon": "Neon",
   "settings.exportWithTheme": "Image export uses the current theme colors (otherwise light with a white background)",
   "dialog.settings.title": "Settings",
   "settings.autosave": "Autosave (for recovery)",
