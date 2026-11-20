@@ -165,6 +165,9 @@ public sealed class UmlProjectStore : IProjectStore
             case UmlActivity:
                 dto.Kind = "activity";
                 break;
+            case UmlInterruptibleRegion:
+                dto.Kind = "interruptibleRegion";
+                break;
             case UmlPartition:
                 dto.Kind = "partition";
                 break;
@@ -180,6 +183,7 @@ public sealed class UmlProjectStore : IProjectStore
                 dto.From = activityEdge.Source.Value; dto.To = activityEdge.Target.Value;
                 dto.Guard = activityEdge.Guard; dto.Weight = activityEdge.Weight;
                 dto.ObjectFlow = activityEdge.IsObjectFlow ? true : null;
+                dto.Interrupting = activityEdge.IsInterrupting ? true : null;
                 break;
             case UmlInteraction:
                 dto.Kind = "interaction";
@@ -373,10 +377,13 @@ public sealed class UmlProjectStore : IProjectStore
                     PartitionId = dto.PartitionId is null ? null : new ElementId(dto.PartitionId),
                 };
                 break;
+            case "interruptibleRegion":
+                element = new UmlInterruptibleRegion(id);
+                break;
             case "activityEdge":
                 element = new UmlActivityEdge(id, End(dto.From), End(dto.To))
                 {
-                    Guard = dto.Guard, Weight = dto.Weight, IsObjectFlow = dto.ObjectFlow ?? false,
+                    Guard = dto.Guard, Weight = dto.Weight, IsObjectFlow = dto.ObjectFlow ?? false, IsInterrupting = dto.Interrupting ?? false,
                 };
                 break;
             case "interaction":

@@ -4,7 +4,7 @@ using UmlTool.Core.Model;
 namespace UmlTool.Core.Commands;
 
 /// <summary>Miért nem húzható egy él két aktivitás-csomópont között.</summary>
-public enum ActivityEdgeIssue { None, NotANode, FromFinal, ToInitial, SelfOnControl }
+public enum ActivityEdgeIssue { None, NotANode, FromFinal, ToInitial, SelfOnControl, NotInRegion, TargetInsideRegion }
 
 /// <summary>Az aktivitásdiagram méretei.</summary>
 public static class ActivityGeometry
@@ -19,6 +19,7 @@ public static class ActivityGeometry
     public static readonly Vector2 BarSize = new(96, 8);
     public static readonly Vector2 ObjectSize = new(100, 44);
     public static readonly Vector2 PartitionSize = new(240, 420);
+    public static readonly Vector2 RegionSize = new(260, 180);
 
     public static Vector2 DefaultSize(ActivityNodeKind kind) => kind switch
     {
@@ -89,6 +90,94 @@ public static class ActivityCommands
 
     /// <summary>A partíciók a csomópontok mögött állnak.</summary>
     public const int PartitionZOrder = -1000;
+
+    /// <summary>A megszakítható régiók a partíciók fölött, de a csomópontok mögött állnak.</summary>
+    public const int RegionZOrder = -900;
+
+    /// <summary>Új megszakítható régió a diagramon: a modellelem és a háttérben álló szaggatott keret egy lépésben.</summary>
+    public static (ICommand Command, UmlInterruptibleRegion Region) CreateRegion(UmlModel model, Diagram diagram, UmlActivity activity,
+        string name, Vector2 position, Vector2? size = null)
+    {
+        var region = new UmlInterruptibleRegion(ElementId.New()) { Name = name, OwnerId = activity.Id };
+        var frame = new DiagramNode(region.Id, position, size ?? ActivityGeometry.RegionSize) { ZOrder = RegionZOrder };
+        var command = new CompositeCommand("Megszakítható régió létrehozása", new ICommand[]
+        {
+            new AddElementCommand(model, region),
+            new AddNodeCommand(diagram, frame),
+        });
+        return (command, region);
+    }
+
+    /// <summary>A pontot körülvevő megszakítható régió (a legkisebb területű, ha több is körülveszi); null, ha nincs.</summary>
+    public static DiagramNode? RegionAt(UmlModel model, Diagram diagram, Vector2 point)
+    {
+        DiagramNode? best = null;
+        foreach (var frame in diagram.Nodes)
+        {
+            if (model.Find(frame.ElementId) is not UmlInterruptibleRegion) continue;
+            var max = frame.Position + frame.Size;
+            if (point.X < frame.Position.X || point.X > max.X || point.Y < frame.Position.Y || point.Y > max.Y) continue;
+            if (best is null || frame.Size.X * frame.Size.Y < best.Size.X * best.Size.Y) best = frame;
+        }
+        return best;
+    }
+
+    /// <summary>
+    /// A megszakító él húzhatósága: a forrás a régióban álló csomópont vagy maga a régió, a cél pedig a régión kívül álló
+    /// csomópont. A közönséges folyam szabályai (nem kezdőbe fut, nem végsőből indul) itt is érvényesek.
+    /// </summary>
+    public static ActivityEdgeIssue CheckInterruptingEdge(UmlModel model, Diagram diagram, ElementId source, ElementId target)
+    {
+        if (model.Find(target) is not UmlActivityNode to) return ActivityEdgeIssue.NotANode;
+        if (to.Kind == ActivityNodeKind.Initial) return ActivityEdgeIssue.ToInitial;
+
+        DiagramNode? region;
+        if (model.Find(source) is UmlInterruptibleRegion)
+        {
+            region = diagram.Nodes.FirstOrDefault(n => n.ElementId == source);
+        }
+        else if (model.Find(source) is UmlActivityNode from)
+        {
+            if (from.IsFinal) return ActivityEdgeIssue.FromFinal;
+            var sourceNode = diagram.Nodes.FirstOrDefault(n => n.ElementId == source);
+            region = sourceNode is null ? null : RegionAt(model, diagram, sourceNode.Position + sourceNode.Size / 2f);
+        }
+        else
+        {
+            return ActivityEdgeIssue.NotANode;
+        }
+        if (region is null) return ActivityEdgeIssue.NotInRegion;
+
+        var targetNode = diagram.Nodes.FirstOrDefault(n => n.ElementId == target);
+        if (targetNode is not null)
+        {
+            var center = targetNode.Position + targetNode.Size / 2f;
+            var max = region.Position + region.Size;
+            if (center.X >= region.Position.X && center.X <= max.X && center.Y >= region.Position.Y && center.Y <= max.Y)
+                return ActivityEdgeIssue.TargetInsideRegion;
+        }
+        return ActivityEdgeIssue.None;
+    }
+
+    /// <summary>Megszakító él a régióból (vagy a benne álló csomópontból) a régión kívüli csomópontba. Érvénytelen élre kivételt dob.</summary>
+    public static ICommand ConnectInterrupting(UmlModel model, Diagram diagram, ElementId source, ElementId target, string? guard = null)
+    {
+        var issue = CheckInterruptingEdge(model, diagram, source, target);
+        if (issue != ActivityEdgeIssue.None)
+            throw new InvalidOperationException($"A megszakító él nem húzható: {issue}.");
+
+        var edge = new UmlActivityEdge(ElementId.New(), source, target)
+        {
+            Guard = string.IsNullOrWhiteSpace(guard) ? null : guard,
+            IsInterrupting = true,
+            OwnerId = model.Find(source)?.OwnerId,
+        };
+        return new CompositeCommand("Megszakító él rajzolása", new ICommand[]
+        {
+            new AddElementCommand(model, edge),
+            new AddEdgeCommand(diagram, new DiagramEdge(edge.Id, source, target)),
+        });
+    }
 
     /// <summary>A pont alatti partíció (a diagramon álló sáv); több egymást fedő sávnál a legkisebb területű. Null, ha nincs.</summary>
     public static ElementId? PartitionAt(UmlModel model, Diagram diagram, Vector2 point)
@@ -167,6 +256,10 @@ public static class ActivityCommands
             new AddEdgeCommand(diagram, new DiagramEdge(edge.Id, source, target)),
         });
     }
+
+    /// <summary>A közönséges és a megszakító él közötti váltás.</summary>
+    public static ICommand SetInterrupting(UmlActivityEdge edge, bool value) =>
+        new SetValueCommand<bool>("Megszakító él", edge.IsInterrupting, value, v => edge.IsInterrupting = v);
 
     public static ICommand SetGuard(UmlActivityEdge edge, string? guard)
     {

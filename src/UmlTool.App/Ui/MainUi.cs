@@ -1119,6 +1119,7 @@ public sealed class MainUi
         UmlActivityNode => "element.activityNode",
         UmlActivityEdge => "element.activityEdge",
         UmlPartition => "element.partition",
+        UmlInterruptibleRegion => "element.interruptibleRegion",
         UmlInteraction => "element.interaction",
         UmlLifeline => "element.lifeline",
         UmlMessage => "element.message",
