@@ -982,13 +982,15 @@ public sealed class CanvasView
         {
             if (edges.IsDragging && edges.Source is { } sourceId
                 && preview.Nodes.FirstOrDefault(n => n.ElementId == sourceId) is { } sourceNode)
-                DrawPorts(list, origin, viewport, sourceNode, edges.SourceAnchor);
+                DrawPorts(list, origin, viewport, sourceNode, edges.SourceAnchor, preview.IsCenterOnly(sourceNode));
 
             var under = _canvasHovered || edges.IsDragging
                 ? HitTester.TopToBottom(preview).FirstOrDefault(n => HitTester.Contains(n, world))
                 : null;
             if (under is not null && !(edges.IsDragging && under.ElementId == edges.Source))
-                DrawPorts(list, origin, viewport, under, edges.IsDragging ? edges.TargetAnchor : EdgeRouter.NearestPort(under, world, snap));
+                DrawPorts(list, origin, viewport, under,
+                    edges.IsDragging ? edges.TargetAnchor : EdgeRouter.NearestPort(under, world, snap, preview.IsCenterOnly(under)),
+                    preview.IsCenterOnly(under));
         }
 
         if (selection.Edges.Count != 1 || selection.Nodes.Count != 0) return;
@@ -1003,7 +1005,7 @@ public sealed class CanvasView
             var movedSource = dragged?.Source != original.SourceAnchor;
             var nodeId = movedSource ? edge.SourceNodeId : edge.TargetNodeId;
             if (preview.Nodes.FirstOrDefault(n => n.ElementId == nodeId) is { } node)
-                DrawPorts(list, origin, viewport, node, movedSource ? dragged?.Source : dragged?.Target);
+                DrawPorts(list, origin, viewport, node, movedSource ? dragged?.Source : dragged?.Target, preview.IsCenterOnly(node));
         }
 
         if (select.State is not (SelectState.Idle or SelectState.Pressed or SelectState.DragEdgeEnd or SelectState.DragBend)) return;
@@ -1024,9 +1026,9 @@ public sealed class CanvasView
         }
     }
 
-    private static void DrawPorts(ImDrawListPtr list, Vector2 origin, Viewport viewport, DiagramNode node, EdgeAnchor? highlight)
+    private static void DrawPorts(ImDrawListPtr list, Vector2 origin, Viewport viewport, DiagramNode node, EdgeAnchor? highlight, bool centerOnly)
     {
-        foreach (var port in EdgeRouter.Ports())
+        foreach (var port in EdgeRouter.Ports(centerOnly))
         {
             var center = origin + viewport.WorldToScreen(EdgeRouter.PointOn(node, port));
             if (highlight is { } chosen && chosen == port)

@@ -20,6 +20,12 @@ public static class EdgeRouter
     /// <summary>A párhuzamosan futó élek középső szakaszainak távolsága.</summary>
     public const float BendSpacing = 10f;
 
+    /// <summary>
+    /// Ennyi pixelnyi eltérésnél a két szemben álló pont közötti Z alakú élet egyenesre húzzuk: a pár pixeles jelentéktelen
+    /// lépcső csak zavarná a szemet (a végpontok legfeljebb a fele értékkel csúsznak az oldal mentén).
+    /// </summary>
+    public const float StraightTolerance = 8f;
+
     public const float MinBend = 0.08f;
     public const float MaxBend = 0.92f;
 
@@ -40,19 +46,26 @@ public static class EdgeRouter
     };
 
     /// <summary>A doboz kijelölhető rögzítési pontjai (a hover és a fogópont-húzás kínálja fel).</summary>
-    public static IEnumerable<EdgeAnchor> Ports()
+    public static IEnumerable<EdgeAnchor> Ports(bool centerOnly = false)
     {
         foreach (var side in new[] { NodeSide.Top, NodeSide.Right, NodeSide.Bottom, NodeSide.Left })
+        {
+            if (centerOnly)
+            {
+                yield return new EdgeAnchor(side, 0.5f);
+                continue;
+            }
             for (var k = 1; k < PortSteps; k++)
                 yield return new EdgeAnchor(side, k / (float)PortSteps);
+        }
     }
 
     /// <summary>A világkoordinátához legközelebbi rögzítési pont; ha a legközelebbi is messzebb van a megadott távolságnál, null.</summary>
-    public static EdgeAnchor? NearestPort(DiagramNode node, Vector2 world, float maxDistance = float.PositiveInfinity)
+    public static EdgeAnchor? NearestPort(DiagramNode node, Vector2 world, float maxDistance = float.PositiveInfinity, bool centerOnly = false)
     {
         EdgeAnchor? best = null;
         var bestDistance = maxDistance;
-        foreach (var port in Ports())
+        foreach (var port in Ports(centerOnly))
         {
             var distance = Vector2.Distance(PointOn(node, port), world);
             if (distance <= bestDistance)
@@ -159,6 +172,9 @@ public static class EdgeRouter
             || !context.Nodes.TryGetValue(edge.TargetNodeId, out var target))
             return new List<Vector2>();
 
+        // Az önmagára mutató él (például állapot önátmenete) hurok a doboz sarkánál.
+        if (ReferenceEquals(source, target)) return EdgeGeometry.SelfLoop(source);
+
         var (sourceSide, targetSide) = AutoSides(source, target);
         var sourceAnchor = edge.SourceAnchor ?? context.AutoAnchor(edge, source, sourceSide);
         var targetAnchor = edge.TargetAnchor ?? context.AutoAnchor(edge, target, targetSide);
@@ -177,8 +193,11 @@ public static class EdgeRouter
         private readonly Dictionary<(ElementId Node, NodeSide Side), List<(DiagramEdge Edge, float Key)>> _sharing = new();
         private readonly Dictionary<(string, string), List<DiagramEdge>> _groups = new();
 
+        private readonly Diagram _diagram;
+
         public Context(Diagram diagram)
         {
+            _diagram = diagram;
             foreach (var node in diagram.Nodes) Nodes[node.ElementId] = node;
 
             foreach (var edge in diagram.Edges)
@@ -221,7 +240,8 @@ public static class EdgeRouter
         /// <summary>Az automatikus pont: az oldalra csatlakozó élek között a sorrendjének megfelelő, egyenletesen elosztott hely.</summary>
         public EdgeAnchor AutoAnchor(DiagramEdge edge, DiagramNode node, NodeSide side)
         {
-            if (edge.SourceNodeId == edge.TargetNodeId || !_sharing.TryGetValue((node.ElementId, side), out var list))
+            if (edge.SourceNodeId == edge.TargetNodeId || _diagram.IsCenterOnly(node)
+                || !_sharing.TryGetValue((node.ElementId, side), out var list))
                 return new EdgeAnchor(side, 0.5f);
             var index = list.FindIndex(x => ReferenceEquals(x.Edge, edge));
             return index < 0 ? new EdgeAnchor(side, 0.5f) : new EdgeAnchor(side, (index + 1f) / (list.Count + 1f));
@@ -268,7 +288,12 @@ public static class EdgeRouter
         {
             if (ns == -nd && (d.X - s.X) * ns.X > 0)
             {
-                // Szemben álló oldalak: Z alak.
+                // Szemben álló oldalak: Z alak, vagy egyenes, ha a két pont majdnem egy vonalban van.
+                if (MathF.Abs(d.Y - s.Y) <= StraightTolerance)
+                {
+                    var y = (s.Y + d.Y) / 2f;
+                    return new List<Vector2> { new(s.X, y), new(d.X, y) };
+                }
                 var x = s.X + (d.X - s.X) * bend + offset;
                 points.Add(new Vector2(x, s.Y));
                 points.Add(new Vector2(x, d.Y));
@@ -296,6 +321,11 @@ public static class EdgeRouter
         {
             if (ns == -nd && (d.Y - s.Y) * ns.Y > 0)
             {
+                if (MathF.Abs(d.X - s.X) <= StraightTolerance)
+                {
+                    var x = (s.X + d.X) / 2f;
+                    return new List<Vector2> { new(x, s.Y), new(x, d.Y) };
+                }
                 var y = s.Y + (d.Y - s.Y) * bend + offset;
                 points.Add(new Vector2(s.X, y));
                 points.Add(new Vector2(d.X, y));

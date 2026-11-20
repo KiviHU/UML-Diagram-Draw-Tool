@@ -354,7 +354,7 @@ public class EdgeRoutingTests
     [Fact]
     public void OtherDiagramKinds_KeepStraightRoutes()
     {
-        var diagram = new Diagram(ElementId.New(), "s", DiagramKind.StateMachine);
+        var diagram = new Diagram(ElementId.New(), "s", DiagramKind.UseCase);
         var model = new UmlModel();
         var a = new UmlClass(ElementId.New());
         var b = new UmlClass(ElementId.New());
