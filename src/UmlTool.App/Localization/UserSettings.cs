@@ -7,6 +7,12 @@ public sealed class UserSettings
 {
     public string? Language { get; set; }
 
+    /// <summary>A kezelőfelület témájának azonosítója (light, dark); üres vagy ismeretlen esetén világos.</summary>
+    public string? Theme { get; set; }
+
+    /// <summary>Igaz: a képexport az aktuális téma színeivel készül; hamis (alapérték): mindig a világos témával, fehér háttérrel.</summary>
+    public bool ExportWithTheme { get; set; }
+
     /// <summary>A legutóbb használt mappa a fájlválasztókhoz (megnyitás, mentés, import, export).</summary>
     public string? LastDirectory { get; set; }
 

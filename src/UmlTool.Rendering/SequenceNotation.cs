@@ -13,8 +13,8 @@ namespace UmlTool.Rendering;
 /// </summary>
 public sealed class SequenceNotation : INotationRenderer
 {
-    private static readonly Color FrameFill = new(250, 250, 252, 120);
-    private static readonly Color BarFill = new(255, 255, 224);
+    private static Color FrameFill => NotationStyle.FrameFill;
+    private static Color BarFill => NotationStyle.BarFill;
 
     [ThreadStatic] private static SequenceView? _current;
 
@@ -119,7 +119,7 @@ public sealed class SequenceNotation : INotationRenderer
         {
             min, new Vector2(min.X + tabWidth, min.Y), new Vector2(min.X + tabWidth, min.Y + tabHeight - 6f),
             new Vector2(min.X + tabWidth - 6f, min.Y + tabHeight), new Vector2(min.X, min.Y + tabHeight),
-        }, NotationStyle.NodeStroke, Color.White, 1f);
+        }, NotationStyle.NodeStroke, NotationStyle.Surface, 1f);
         s.Text(new Vector2(min.X + 8f, min.Y + 3f), op, NotationStyle.Text, NotationStyle.LabelSize);
 
         for (var i = 0; i < frame.Operands.Count; i++)
@@ -193,7 +193,7 @@ public sealed class SequenceNotation : INotationRenderer
         // Emberalak: fej, törzs, kar és láb; a felirat alatta.
         var x = (min.X + max.X) / 2f;
         var top = min.Y + 2f;
-        s.Ellipse(new Vector2(x, top + 7f), new Vector2(7f), stroke, Color.White, thickness);
+        s.Ellipse(new Vector2(x, top + 7f), new Vector2(7f), stroke, NotationStyle.Surface, thickness);
         s.Line(new Vector2(x, top + 14f), new Vector2(x, top + 36f), stroke, thickness);
         s.Line(new Vector2(x - 12f, top + 22f), new Vector2(x + 12f, top + 22f), stroke, thickness);
         s.Line(new Vector2(x, top + 36f), new Vector2(x - 10f, top + 50f), stroke, thickness);

@@ -251,6 +251,20 @@ public sealed class MainUi
                 }
                 ImGui.EndMenu();
             }
+            if (ImGui.BeginMenu(Loc.Id("menu.view.theme", "view_theme")))
+            {
+                foreach (var theme in UmlTool.Rendering.Themes.All)
+                {
+                    var selected = ReferenceEquals(theme, UmlTool.Rendering.NotationStyle.Current);
+                    if (ImGui.MenuItem(Loc.T("theme." + theme.Id) + "###theme_" + theme.Id, (string?)null, selected, true))
+                    {
+                        ThemeStyle.Apply(theme);
+                        _settings.Theme = theme.Id;
+                        _settings.Save();
+                    }
+                }
+                ImGui.EndMenu();
+            }
             ImGui.Separator();
             if (ImGui.MenuItem(Loc.Id("menu.view.settings", "view_settings"))) _openSettingsDialog = true;
             if (ImGui.MenuItem(Loc.Id("menu.view.resetLayout", "view_reset_layout"))) _resetLayout = true;
@@ -806,7 +820,8 @@ public sealed class MainUi
                 case PromptKind.Save: _state.Save(result.Path); break;
                 case PromptKind.ImportXmi: _state.ImportXmi(result.Path); break;
                 case PromptKind.ExportXmi: _state.ExportXmi(result.Path); break;
-                case PromptKind.ExportImage: _state.ExportImage(FileDialogRequestFactory.EnsureExtension(PromptKind.ExportImage, result.Path)); break;
+                case PromptKind.ExportImage: _state.ExportImage(FileDialogRequestFactory.EnsureExtension(PromptKind.ExportImage, result.Path),
+                    _settings.ExportWithTheme ? UmlTool.Rendering.NotationStyle.Current : null); break;
             }
         }
 
@@ -935,6 +950,13 @@ public sealed class MainUi
             _settings.Save();
         }
         ImGui.EndDisabled();
+
+        var exportWithTheme = _settings.ExportWithTheme;
+        if (ImGui.Checkbox(Loc.T("settings.exportWithTheme") + "###set_export_theme", ref exportWithTheme))
+        {
+            _settings.ExportWithTheme = exportWithTheme;
+            _settings.Save();
+        }
 
         Txt.Disabled(Loc.T("settings.recoveryFolder", UserSettings.RecoveryDirectory));
         ImGui.Spacing();

@@ -168,7 +168,7 @@ public class ClassNotationTests
 
         var triangle = Assert.Single(surface.Polygons);
         Assert.Equal(3, triangle.Points.Length);
-        Assert.Equal(NotationStyle.White, triangle.Fill);
+        Assert.Equal(NotationStyle.Surface, triangle.Fill);
         Assert.Equal(new Vector2(400, 50), triangle.Points[0]); // a csúcs B bal szélén (az általános osztálynál)
     }
 

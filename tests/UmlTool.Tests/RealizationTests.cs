@@ -54,7 +54,7 @@ public class RealizationTests
         Assert.True(surface.Lines.Count > 3);
         var triangle = Assert.Single(surface.Polygons); // üres háromszög
         Assert.Equal(3, triangle.Points.Length);
-        Assert.Equal(NotationStyle.White, triangle.Fill);
+        Assert.Equal(NotationStyle.Surface, triangle.Fill);
     }
 
     // ---- eszköz ----

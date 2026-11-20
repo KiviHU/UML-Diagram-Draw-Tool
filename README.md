@@ -34,6 +34,9 @@ A munkád **automatikusan mentődik** (alapértelmezés szerint 30 másodpercenk
 összeomlik, a következő indításkor felajánlja a visszaállítást. Új projekt, megnyitás és kilépés előtt a mentetlen
 változtatásokról megerősítést kér.
 
+A **téma** (Világos, Sötét) a Nézet → Téma menüben váltható, és megmarad a következő indításra. A képexport alapból mindig a
+világos témával, fehér háttérrel készül; a Nézet → Beállítások alatt átállítható az aktuális téma színeire.
+
 ### Diagramtípusok
 
 - **Osztálydiagram:** osztály, interfész, felsorolás, csomag; asszociáció (multiplicitás, szerepnév, navigálhatóság), aggregáció,
