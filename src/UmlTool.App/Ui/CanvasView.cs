@@ -106,6 +106,7 @@ public sealed class CanvasView
     private int _settleFrames;
     private bool _panning;
     private bool _leftActive;
+    private bool _canvasHovered;
     private CanvasToolKind _leftTool;
     private Vector2 _contextWorld;
 
@@ -148,6 +149,7 @@ public sealed class CanvasView
         ImGui.InvisibleButton("##canvas", size,
             ImGuiButtonFlags.MouseButtonLeft | ImGuiButtonFlags.MouseButtonRight | ImGuiButtonFlags.MouseButtonMiddle);
         var hovered = ImGui.IsItemHovered();
+        _canvasHovered = hovered;
         AcceptMachineDrop(diagram, origin);
 
         var viewport = _state.Viewport;
@@ -906,13 +908,20 @@ public sealed class CanvasView
         // Töréspont húzása közben a modell nem változik: az él előnézeti töréspontokkal rajzolódik.
         foreach (var edge in diagram.Edges)
         {
-            if (select.PreviewWaypoints(edge) is not { } previewPoints)
+            var previewPoints = select.PreviewWaypoints(edge);
+            var previewRoute = select.PreviewRoute(edge);
+            if (previewPoints is null && previewRoute is null)
             {
                 preview.Edges.Add(edge);
                 continue;
             }
-            var copy = new DiagramEdge(edge.ElementId, edge.SourceNodeId, edge.TargetNodeId);
-            copy.Waypoints.AddRange(previewPoints);
+            var copy = new DiagramEdge(edge.ElementId, edge.SourceNodeId, edge.TargetNodeId)
+            {
+                SourceAnchor = previewRoute?.Source ?? (previewRoute is null ? edge.SourceAnchor : null),
+                TargetAnchor = previewRoute?.Target ?? (previewRoute is null ? edge.TargetAnchor : null),
+                Bend = previewRoute is { } route ? route.Bend : edge.Bend,
+            };
+            copy.Waypoints.AddRange(previewPoints ?? edge.Waypoints);
             preview.Edges.Add(copy);
         }
 
@@ -934,6 +943,10 @@ public sealed class CanvasView
             if (selectedEdge is not null) DrawWaypointHandles(list, origin, viewport, selectedEdge, preview);
         }
 
+        // Derékszögű diagramon (osztálydiagram) a kijelölt él végpont- és törésfogói, illetve a rögzítési pontok.
+        if (EdgeGeometry.IsOrthogonal(diagram))
+            DrawRoutingAids(diagram, preview, select, edges, list, origin, viewport);
+
         // Kapcsolatrajzolás előnézete és a célelem kiemelése.
         if (diagram.Kind == DiagramKind.Sequence && edges.PreviewLine is { } messageLine && edges.Source is { } messageSource)
         {
@@ -951,6 +964,82 @@ public sealed class CanvasView
         // Keretes kijelölés.
         if (select.RubberBand is { } band)
             surface.Rect(band.Min, band.Max, NotationStyle.Accent, NotationStyle.AccentFill, 1f);
+    }
+
+    /// <summary>
+    /// A rögzítési pontok kínálata és a kijelölt él fogói. A pontok akkor jelennek meg, ha kapcsolatot rajzolunk (a
+    /// kurzor alatti és a forrás dobozon) vagy a kijelölt él végét húzzuk; a legközelebbi pont kiemelve mutatja, hová ragad.
+    /// </summary>
+    private void DrawRoutingAids(Diagram diagram, Diagram preview, SelectTool select, EdgeTool edges,
+        ImDrawListPtr list, Vector2 origin, Viewport viewport)
+    {
+        var selection = _state.Selection;
+        var snap = EdgeTool.PortSnapPixels / viewport.Scale;
+        var world = viewport.ScreenToWorld(ImGui.GetIO().MousePos - origin);
+
+        // Kapcsolat rajzolása közben: a forrás doboza és a kurzor alatti doboz pontjai.
+        if (_state.ActiveTool.IsRelationship())
+        {
+            if (edges.IsDragging && edges.Source is { } sourceId
+                && preview.Nodes.FirstOrDefault(n => n.ElementId == sourceId) is { } sourceNode)
+                DrawPorts(list, origin, viewport, sourceNode, edges.SourceAnchor);
+
+            var under = _canvasHovered || edges.IsDragging
+                ? HitTester.TopToBottom(preview).FirstOrDefault(n => HitTester.Contains(n, world))
+                : null;
+            if (under is not null && !(edges.IsDragging && under.ElementId == edges.Source))
+                DrawPorts(list, origin, viewport, under, edges.IsDragging ? edges.TargetAnchor : EdgeRouter.NearestPort(under, world, snap));
+        }
+
+        if (selection.Edges.Count != 1 || selection.Nodes.Count != 0) return;
+        var edge = preview.Edges.FirstOrDefault(e => selection.IsEdgeSelected(e.ElementId));
+        if (edge is null) return;
+
+        // Végpont húzása közben a doboz pontjai látszanak, és a legközelebbi kiemelve.
+        if (select.State == SelectState.DragEdgeEnd)
+        {
+            var dragged = select.PreviewRoute(edge);
+            var original = diagram.Edges.First(e => e.ElementId == edge.ElementId);
+            var movedSource = dragged?.Source != original.SourceAnchor;
+            var nodeId = movedSource ? edge.SourceNodeId : edge.TargetNodeId;
+            if (preview.Nodes.FirstOrDefault(n => n.ElementId == nodeId) is { } node)
+                DrawPorts(list, origin, viewport, node, movedSource ? dragged?.Source : dragged?.Target);
+        }
+
+        if (select.State is not (SelectState.Idle or SelectState.Pressed or SelectState.DragEdgeEnd or SelectState.DragBend)) return;
+
+        var route = EdgeGeometry.Route(edge, preview);
+        if (route.Count < 2) return;
+        foreach (var end in new[] { route[0], route[^1] })
+        {
+            var center = origin + viewport.WorldToScreen(end);
+            list.AddCircleFilled(center, HandleSize * 0.75f, Pack(NotationStyle.Accent));
+            list.AddCircle(center, HandleSize * 0.75f, Pack(NotationStyle.HandleFill), 12, 1.2f);
+        }
+        if (EdgeRouter.BendHandle(route) is { } bend)
+        {
+            var center = origin + viewport.WorldToScreen(bend.Handle);
+            list.AddCircleFilled(center, HandleSize / 2f, Pack(NotationStyle.HandleFill));
+            list.AddCircle(center, HandleSize / 2f, Pack(NotationStyle.Accent), 12, 1.2f);
+        }
+    }
+
+    private static void DrawPorts(ImDrawListPtr list, Vector2 origin, Viewport viewport, DiagramNode node, EdgeAnchor? highlight)
+    {
+        foreach (var port in EdgeRouter.Ports())
+        {
+            var center = origin + viewport.WorldToScreen(EdgeRouter.PointOn(node, port));
+            if (highlight is { } chosen && chosen == port)
+            {
+                list.AddCircleFilled(center, HandleSize * 0.8f, Pack(NotationStyle.Accent));
+                list.AddCircle(center, HandleSize * 0.8f, Pack(NotationStyle.HandleFill), 12, 1.5f);
+            }
+            else
+            {
+                list.AddCircleFilled(center, HandleSize * 0.45f, Pack(NotationStyle.HandleFill));
+                list.AddCircle(center, HandleSize * 0.45f, Pack(NotationStyle.Accent), 10, 1.2f);
+            }
+        }
     }
 
     private static void DrawWaypointHandles(ImDrawListPtr list, Vector2 origin, Viewport viewport, DiagramEdge edge, Diagram diagram)

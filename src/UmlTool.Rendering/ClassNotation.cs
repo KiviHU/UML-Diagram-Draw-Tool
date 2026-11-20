@@ -183,6 +183,9 @@ public sealed class ClassNotation : INotationRenderer
 
     // ---- élek ----
 
+    /// <summary>Az osztálydiagram élei derékszögűek, rögzítési pontokkal: nincsenek szabad töréspontok.</summary>
+    public bool AllowsWaypoints => false;
+
     public void DrawEdge(DiagramEdge edge, Diagram diagram, UmlModel model, IDrawSurface surface, bool selected)
     {
         var route = EdgeGeometry.Route(edge, diagram);
@@ -227,7 +230,7 @@ public sealed class ClassNotation : INotationRenderer
         if (a.Aggregation != AggregationKind.None)
         {
             var diamond = DiamondPoints(route[0], route[1]);
-            drawn[0] = diamond[3]; // a vonal a rombusz túlsó csúcsától indul
+            drawn[0] = diamond[2]; // a vonal a rombusz túlsó csúcsától indul (a [1] és [3] az oldalsó csúcs)
             s.Polygon(diamond, color,
                 a.Aggregation == AggregationKind.Composite ? color : NotationStyle.Surface,
                 thickness);
@@ -322,9 +325,13 @@ public sealed class ClassNotation : INotationRenderer
 
     private static void MidLabel(IDrawSurface s, List<Vector2> route, string text)
     {
-        var middle = (route[0] + route[^1]) / 2;
-        var width = s.MeasureText(text, NotationStyle.LabelSize).X;
-        s.Text(middle - new Vector2(width / 2, NotationStyle.LabelSize + 3), text, NotationStyle.TextMuted, NotationStyle.LabelSize);
+        // A címke a vonal felezőpontján áll: vízszintes szakasznál fölötte, függőlegesnél mellette.
+        var (middle, direction) = EdgeGeometry.PointAlong(route, 0.5f);
+        var size = s.MeasureText(text, NotationStyle.LabelSize);
+        var position = MathF.Abs(direction.X) >= MathF.Abs(direction.Y)
+            ? middle - new Vector2(size.X / 2, NotationStyle.LabelSize + 3)
+            : middle + new Vector2(5, -size.Y / 2);
+        s.Text(position, text, NotationStyle.TextMuted, NotationStyle.LabelSize);
     }
 
     private static Vector2 Normalize(Vector2 v) =>

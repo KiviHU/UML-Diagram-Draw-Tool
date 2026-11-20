@@ -138,6 +138,18 @@ public static class CanvasTools
     }
 
     /// <summary>
+    /// Az újonnan rajzolt asszociáció a célvég felé navigálható, ezért a célvégén nyílhegy áll: papíron és a
+    /// Modelióban is így derül ki egyértelműen, hogy honnan hová kötöttük. Az iránytalan változat a
+    /// tulajdonságoknál a két végpont navigálhatóságának bekapcsolásával állítható vissza.
+    /// </summary>
+    private static UmlAssociation Directed(UmlAssociation association)
+    {
+        association.Navigable1 = false;
+        association.Navigable2 = true;
+        return association;
+    }
+
+    /// <summary>
     /// Kapcsolat a forrás és a cél elem között. Az aggregáció és kompozíció rombusza a forrás ("egész") oldalán áll,
     /// az általánosításnál a forrás a leszármazott, a függőségnél a kliens.
     /// </summary>
@@ -146,9 +158,9 @@ public static class CanvasTools
         var id = ElementId.New();
         return kind switch
         {
-            CanvasToolKind.Association => new UmlAssociation(id, source, target),
-            CanvasToolKind.Aggregation => new UmlAssociation(id, source, target) { Aggregation = AggregationKind.Shared },
-            CanvasToolKind.Composition => new UmlAssociation(id, source, target) { Aggregation = AggregationKind.Composite },
+            CanvasToolKind.Association => Directed(new UmlAssociation(id, source, target)),
+            CanvasToolKind.Aggregation => Directed(new UmlAssociation(id, source, target) { Aggregation = AggregationKind.Shared }),
+            CanvasToolKind.Composition => Directed(new UmlAssociation(id, source, target) { Aggregation = AggregationKind.Composite }),
             CanvasToolKind.Generalization => new UmlGeneralization(id, source, target),
             CanvasToolKind.Dependency => new UmlDependency(id, source, target),
             CanvasToolKind.Realization => new UmlRealization(id, source, target),
@@ -171,6 +183,11 @@ public sealed class EdgeTool
     private readonly Viewport _viewport;
     private ElementId? _source;
     private Vector2 _current;
+    private EdgeAnchor? _sourceAnchor;
+    private EdgeAnchor? _targetAnchor;
+
+    /// <summary>A rögzítési pontra ragadás távolsága képernyőpixelben.</summary>
+    public const float PortSnapPixels = 14f;
 
     public EdgeTool(Diagram diagram, UmlModel model, CommandStack stack, Selection selection, Viewport viewport)
     {
@@ -215,12 +232,28 @@ public sealed class EdgeTool
         {
             if (_source is not { } id) return null;
             var node = _diagram.Nodes.FirstOrDefault(n => n.ElementId == id);
-            return node is null ? null : (EdgeGeometry.BoxExit(node, _current), _current);
+            if (node is null) return null;
+            var from = _sourceAnchor is { } anchor ? EdgeRouter.PointOn(node, anchor) : EdgeGeometry.BoxExit(node, _current);
+            return (from, _current);
         }
     }
 
     /// <summary>A csomópont, amelyre a felengedéskor a kapcsolat csatlakozna (a vászon kiemelheti).</summary>
     public ElementId? Target { get; private set; }
+
+    /// <summary>A kiválasztott rögzítési pont a forrás dobozán (derékszögű diagramon); null: automatikus.</summary>
+    public EdgeAnchor? SourceAnchor => _sourceAnchor;
+
+    /// <summary>A célnál a kurzorhoz ragadt rögzítési pont (derékszögű diagramon); null: automatikus.</summary>
+    public EdgeAnchor? TargetAnchor => _targetAnchor;
+
+    /// <summary>A kurzor alatti doboz rögzítési pontja, ha elég közel van hozzá; csak derékszögű diagramon.</summary>
+    private EdgeAnchor? PortAt(ElementId? nodeId, Vector2 world)
+    {
+        if (nodeId is not { } id || !EdgeGeometry.IsOrthogonal(_diagram)) return null;
+        var node = _diagram.Nodes.FirstOrDefault(n => n.ElementId == id);
+        return node is null ? null : EdgeRouter.NearestPort(node, world, PortSnapPixels / _viewport.Scale);
+    }
 
     public void MouseDown(Vector2 world)
     {
@@ -229,6 +262,7 @@ public sealed class EdgeTool
         if (hit is null) return;
         _source = hit;
         _current = world;
+        _sourceAnchor = PortAt(hit, world);
         _selection.SelectNode(hit.Value);
     }
 
@@ -237,6 +271,7 @@ public sealed class EdgeTool
         if (_source is null) return;
         _current = world;
         Target = NodeAt(world);
+        _targetAnchor = PortAt(Target, world);
     }
 
     /// <summary>Felengedés: igaz, ha létrejött a kapcsolat.</summary>
@@ -245,6 +280,8 @@ public sealed class EdgeTool
         if (_source is not { } source) return false;
         MouseMove(world);
         var target = Target;
+        var sourceAnchor = _sourceAnchor;
+        var targetAnchor = _targetAnchor;
         Cancel();
 
         // Az asszociáció és az átmenet visszahurkolhat az elemre, a többi kapcsolat önmagára nem értelmes.
@@ -295,7 +332,7 @@ public sealed class EdgeTool
         }
         else
         {
-            _stack.Execute(ClassDiagramCommands.Connect(_model, _diagram, relationship));
+            _stack.Execute(ClassDiagramCommands.Connect(_model, _diagram, relationship, sourceAnchor, targetAnchor));
         }
         _selection.SelectEdge(relationship.Id);
         return true;
@@ -305,6 +342,8 @@ public sealed class EdgeTool
     {
         _source = null;
         Target = null;
+        _sourceAnchor = null;
+        _targetAnchor = null;
     }
 
     private ElementId? NodeAt(Vector2 world)

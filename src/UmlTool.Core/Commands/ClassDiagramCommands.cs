@@ -32,7 +32,8 @@ public static class ClassDiagramCommands
         => CreateElement(model, diagram, created, position, "Osztály létrehozása");
 
     /// <summary>Kapcsolat felvétele két, már a diagramon lévő elem között.</summary>
-    public static ICommand Connect(UmlModel model, Diagram diagram, UmlRelationship relationship)
+    public static ICommand Connect(UmlModel model, Diagram diagram, UmlRelationship relationship,
+        EdgeAnchor? sourceAnchor = null, EdgeAnchor? targetAnchor = null)
     {
         var ends = relationship.Ends.ToList();
         foreach (var end in ends)
@@ -42,7 +43,10 @@ public static class ClassDiagramCommands
         return new CompositeCommand("Kapcsolat rajzolása", new ICommand[]
         {
             new AddElementCommand(model, relationship),
-            new AddEdgeCommand(diagram, new DiagramEdge(relationship.Id, ends[0], ends[1])),
+            new AddEdgeCommand(diagram, new DiagramEdge(relationship.Id, ends[0], ends[1])
+            {
+                SourceAnchor = sourceAnchor, TargetAnchor = targetAnchor,
+            }),
         });
     }
 

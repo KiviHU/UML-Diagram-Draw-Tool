@@ -356,6 +356,35 @@ public sealed class ApplyLayoutCommand : ICommand
     }
 }
 
+/// <summary>Egy él rögzítési pontjainak és törésének beállítása: egy visszavonási lépés.</summary>
+public sealed class SetEdgeRouteCommand : ICommand
+{
+    private readonly DiagramEdge _edge;
+    private readonly (EdgeAnchor? Source, EdgeAnchor? Target, float? Bend) _old;
+    private readonly (EdgeAnchor? Source, EdgeAnchor? Target, float? Bend) _new;
+
+    public SetEdgeRouteCommand(DiagramEdge edge, EdgeAnchor? source, EdgeAnchor? target, float? bend, string name = "Él útvonala")
+    {
+        _edge = edge;
+        _old = (edge.SourceAnchor, edge.TargetAnchor, edge.Bend);
+        _new = (source, target, bend);
+        Name = name;
+    }
+
+    public string Name { get; }
+
+    public void Execute() => Set(_new);
+
+    public void Undo() => Set(_old);
+
+    private void Set((EdgeAnchor? Source, EdgeAnchor? Target, float? Bend) value)
+    {
+        _edge.SourceAnchor = value.Source;
+        _edge.TargetAnchor = value.Target;
+        _edge.Bend = value.Bend;
+    }
+}
+
 /// <summary>Egy él töréspontjainak cseréje (hozzáadás, mozgatás, törlés): egy visszavonási lépés. A régi pontokat létrehozáskor rögzíti.</summary>
 public sealed class SetWaypointsCommand : ICommand
 {
