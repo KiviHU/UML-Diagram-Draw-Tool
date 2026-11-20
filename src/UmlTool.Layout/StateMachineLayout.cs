@@ -231,7 +231,10 @@ public sealed class StateMachineLayout : IDiagramLayout
 /// <summary>A diagramtípushoz tartozó automatikus elrendezés.</summary>
 public static class DiagramLayouts
 {
-    public static IDiagramLayout For(DiagramKind kind) => kind switch
+    /// <summary>A diagramtípus elrendezése; a jegyzeteket külön kezeli (<see cref="NoteAwareLayout"/>).</summary>
+    public static IDiagramLayout For(DiagramKind kind) => new NoteAwareLayout(Plain(kind));
+
+    private static IDiagramLayout Plain(DiagramKind kind) => kind switch
     {
         DiagramKind.StateMachine => new StateMachineLayout(),
         DiagramKind.Activity => new ActivityLayout(),

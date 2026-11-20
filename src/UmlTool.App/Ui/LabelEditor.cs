@@ -6,7 +6,8 @@ namespace UmlTool.App.Ui;
 
 /// <summary>A helyben szerkesztés tartalma: a kiinduló szöveg és a parancs, amelyet a megerősített szövegből kell készíteni.</summary>
 /// <param name="Commit">A szövegből parancsot készít; null, ha a szöveg érvénytelen (ilyenkor nem változik semmi).</param>
-public sealed record LabelEdit(string Text, Func<string, ICommand?> Commit);
+/// <param name="Multiline">Igaz: többsoros a szerkesztő (jegyzet); az Enter megerősít, a Ctrl+Enter új sort kezd.</param>
+public sealed record LabelEdit(string Text, Func<string, ICommand?> Commit, bool Multiline = false);
 
 /// <summary>
 /// Eldönti, mi szerkeszthető helyben (dupla kattintás vagy F2) egy elemen: a nevek, az átmenet címkéje
@@ -23,6 +24,9 @@ public static class LabelEditor
                 : StateMachineCommands.SetTransitionLabel(transition, text)),
 
         UmlActivityEdge edge => new LabelEdit(edge.Guard ?? "", text => ActivityCommands.SetGuard(edge, text)),
+
+        // A jegyzet és a megszorítás szövege több soros lehet.
+        UmlNote note => new LabelEdit(note.Text, text => NoteCommands.SetText(note, text), Multiline: true),
 
         // Szekvenciadiagram: az üzenet neve, az életvonal "név : típus" felirata.
         UmlMessage message => new LabelEdit(message.Name ?? "",

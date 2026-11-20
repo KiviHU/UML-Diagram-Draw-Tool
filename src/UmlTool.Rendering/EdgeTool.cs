@@ -32,6 +32,9 @@ public enum CanvasToolKind
 
     // osztálydiagram (a sorrend számít: a korábbi tartományokat nem bontja meg)
     Realization,
+
+    // jegyzet és megszorítás: minden diagramtípuson
+    AddNote, AddConstraint, NoteLink,
 }
 
 public static class CanvasTools
@@ -39,6 +42,7 @@ public static class CanvasTools
     public static bool IsPlacement(this CanvasToolKind kind) =>
         kind is CanvasToolKind.AddClass or CanvasToolKind.AddInterface
              or CanvasToolKind.AddEnumeration or CanvasToolKind.AddPackage
+             or CanvasToolKind.AddNote or CanvasToolKind.AddConstraint
              || kind.IsStateElement() || kind.IsActivityElement() || kind.IsSequenceElement() || kind.IsUseCaseElement();
 
     /// <summary>A használati eset diagram szereplőjét, használati esetét és rendszerhatárát létrehozó eszközök.</summary>
@@ -108,7 +112,7 @@ public static class CanvasTools
     public static bool IsRelationship(this CanvasToolKind kind) =>
         kind is CanvasToolKind.Association or CanvasToolKind.Aggregation or CanvasToolKind.Composition
              or CanvasToolKind.Generalization or CanvasToolKind.Dependency or CanvasToolKind.Transition or CanvasToolKind.Realization
-             or CanvasToolKind.ControlFlow || kind.IsMessageTool() || kind.IsUseCaseConnectionTool();
+             or CanvasToolKind.ControlFlow or CanvasToolKind.NoteLink || kind.IsMessageTool() || kind.IsUseCaseConnectionTool();
 
     /// <summary>Az új modellelem az eszköz fajtája szerint. Az elnevezés a hívó dolga (a Core nem tartalmaz szöveget).</summary>
     public static UmlElement CreateElement(CanvasToolKind kind, string name)
@@ -120,6 +124,8 @@ public static class CanvasTools
             CanvasToolKind.AddInterface => new UmlInterface(id) { Name = name },
             CanvasToolKind.AddEnumeration => new UmlEnumeration(id) { Name = name },
             CanvasToolKind.AddPackage => new UmlPackage(id) { Name = name },
+            CanvasToolKind.AddNote => new UmlNote(id) { Text = name },
+            CanvasToolKind.AddConstraint => new UmlNote(id) { Text = name, IsConstraint = true },
             CanvasToolKind.AddState or CanvasToolKind.AddCompositeState => new UmlState(id) { Name = name },
             CanvasToolKind.AddSubmachineState => new UmlSubmachineState(id) { Name = name },
             CanvasToolKind.AddFinal => new UmlFinalState(id) { Name = name },
@@ -289,6 +295,15 @@ public sealed class EdgeTool
             || (target == source && Kind is not (CanvasToolKind.Association or CanvasToolKind.Transition or CanvasToolKind.ControlFlow)
                 && !Kind.IsMessageTool() && !Kind.IsUseCaseConnectionTool()))
             return false;
+
+        // A jegyzet és bármely más elem összekötése (a jegyzetek egymással nem köthetők).
+        if (Kind == CanvasToolKind.NoteLink)
+        {
+            if (NoteCommands.Link(_model, _diagram, source, target.Value) is not { } linked) return false;
+            _stack.Execute(linked.Command);
+            _selection.SelectEdge(linked.Link.Id);
+            return true;
+        }
 
         // Az interfész megvalósítása osztálytól interfész felé húzható.
         if (Kind == CanvasToolKind.Realization

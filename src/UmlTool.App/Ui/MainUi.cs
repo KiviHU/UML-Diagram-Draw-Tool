@@ -529,11 +529,14 @@ public sealed class MainUi
         else
         {
             Txt.Text(Loc.T("props.type", TypeName(element)));
-            DrawNameField(element);
+            if (element is not UmlNote) DrawNameField(element);
             ImGui.Separator();
 
             switch (element)
             {
+                case UmlNote note:
+                    DrawNoteProperties(note);
+                    break;
                 case UmlClassifier classifier:
                     DrawMembers(classifier);
                     break;
@@ -568,6 +571,17 @@ public sealed class MainUi
             }
         }
         ImGui.End();
+    }
+
+    // ---- jegyzet tulajdonságai ----
+
+    /// <summary>A jegyzet szövege és a megszorítás-jelölő (a szöveg a diagramon helyben, dupla kattintással is szerkeszthető).</summary>
+    private void DrawNoteProperties(UmlNote note)
+    {
+        TextField("notetext", Loc.T("props.noteText"), note, note.Text, text => NoteCommands.SetText(note, text));
+        var isConstraint = note.IsConstraint;
+        if (ImGui.Checkbox(Loc.Id("props.constraint", "note_constraint"), ref isConstraint))
+            _state.Stack.Execute(NoteCommands.SetConstraint(note, isConstraint));
     }
 
     // ---- használati eset tulajdonságai ----
@@ -1088,6 +1102,9 @@ public sealed class MainUi
         UmlAssociation => "element.association",
         UmlGeneralization => "element.generalization",
         UmlDependency => "element.dependency",
+        UmlNote { IsConstraint: true } => "element.constraint",
+        UmlNote => "element.note",
+        UmlNoteLink => "element.noteLink",
         UmlRealization => "element.realization",
         UmlProperty => "element.property",
         UmlOperation => "element.operation",

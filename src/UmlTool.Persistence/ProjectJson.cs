@@ -53,6 +53,9 @@ internal sealed class ElementDto
     // aktivitás: activityNode (activityKind, text, calledId, partitionId), activityEdge (from/to + guard, weight, objectFlow)
     public string? ActivityKind { get; set; }
     public string? Text { get; set; }
+
+    // jegyzet: note (text, isConstraint), noteLink (from = jegyzet, to = magyarázott elem)
+    public bool? IsConstraint { get; set; }
     public string? CalledId { get; set; }
     public string? PartitionId { get; set; }
     public string? Weight { get; set; }
