@@ -131,6 +131,15 @@ public sealed class UmlProjectStore : IProjectStore
                 dto.Kind = "dependency";
                 dto.From = dep.Client.Value; dto.To = dep.Supplier.Value;
                 break;
+            case UmlNote note:
+                dto.Kind = "note";
+                dto.Text = note.Text;
+                dto.IsConstraint = note.IsConstraint ? true : null;
+                break;
+            case UmlNoteLink noteLink:
+                dto.Kind = "noteLink";
+                dto.From = noteLink.Note.Value; dto.To = noteLink.Annotated.Value;
+                break;
             case UmlStateMachine:
                 dto.Kind = "stateMachine";
                 break;
@@ -321,6 +330,12 @@ public sealed class UmlProjectStore : IProjectStore
                 break;
             case "realization":
                 element = new UmlRealization(id, End(dto.From), End(dto.To));
+                break;
+            case "note":
+                element = new UmlNote(id) { Text = dto.Text ?? "", IsConstraint = dto.IsConstraint ?? false };
+                break;
+            case "noteLink":
+                element = new UmlNoteLink(id, End(dto.From), End(dto.To));
                 break;
             case "stateMachine":
                 element = new UmlStateMachine(id);

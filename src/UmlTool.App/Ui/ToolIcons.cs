@@ -221,6 +221,29 @@ internal static class ToolIcons
                 d.Line(25, 4, 17, 14);
                 break;
 
+            // ---- jegyzet és megszorítás ----
+            case CanvasToolKind.AddNote:
+            case CanvasToolKind.AddConstraint:
+                d.Polygon(4, 1, 19, 1, 24, 6, 24, 17, 4, 17);
+                d.Line(19, 1, 19, 6);
+                d.Line(19, 6, 24, 6);
+                if (tool == CanvasToolKind.AddConstraint)
+                {
+                    d.Line(9, 8, 8, 9.5f);
+                    d.Line(8, 9.5f, 9, 11);
+                    d.Line(19, 8, 20, 9.5f);
+                    d.Line(20, 9.5f, 19, 11);
+                }
+                else
+                {
+                    d.Line(8, 9, 20, 9);
+                    d.Line(8, 12.5f, 16, 12.5f);
+                }
+                break;
+            case CanvasToolKind.NoteLink:
+                d.Dashed(2, MidY, 26, MidY);
+                break;
+
             // ---- használati eset ----
             case CanvasToolKind.AddUseCase:
                 d.Ellipse(14, MidY, 11, 7);
@@ -253,6 +276,9 @@ internal static class ToolIcons
         UmlGeneralization => CanvasToolKind.Generalization,
         UmlRealization => CanvasToolKind.Realization,
         UmlDependency => CanvasToolKind.Dependency,
+        UmlNote { IsConstraint: true } => CanvasToolKind.AddConstraint,
+        UmlNote => CanvasToolKind.AddNote,
+        UmlNoteLink => CanvasToolKind.NoteLink,
         UmlStateMachine => CanvasToolKind.AddCompositeState,
         UmlSubmachineState => CanvasToolKind.AddSubmachineState,
         UmlState => CanvasToolKind.AddState,

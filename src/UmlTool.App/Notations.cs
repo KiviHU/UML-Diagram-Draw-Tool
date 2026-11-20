@@ -6,12 +6,13 @@ namespace UmlTool.App;
 /// <summary>A diagramtípushoz tartozó jelölésrajzoló. A rajzolók állapotmentesek, ezért egy példány elég.</summary>
 internal static class Notations
 {
-    private static readonly ClassNotation Class = new();
-    private static readonly StateNotation State = new();
+    // Mindegyik köré kerül a jegyzetkezelő: a jegyzet minden diagramtípuson ugyanúgy működik.
+    private static readonly INotationRenderer Class = new NoteAwareNotation(new ClassNotation());
+    private static readonly INotationRenderer State = new NoteAwareNotation(new StateNotation());
 
-    private static readonly ActivityNotation Activity = new();
-    private static readonly SequenceNotation Sequence = new();
-    private static readonly UseCaseNotation UseCase = new();
+    private static readonly INotationRenderer Activity = new NoteAwareNotation(new ActivityNotation());
+    private static readonly INotationRenderer Sequence = new NoteAwareNotation(new SequenceNotation());
+    private static readonly INotationRenderer UseCase = new NoteAwareNotation(new UseCaseNotation());
 
     public static INotationRenderer For(DiagramKind kind) => kind switch
     {

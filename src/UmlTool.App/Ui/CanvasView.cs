@@ -70,7 +70,20 @@ public sealed class CanvasView
         CanvasToolKind.MessageCreate, CanvasToolKind.MessageDestroy,
     };
 
-    private static CanvasToolKind[] ElementToolsOf(DiagramKind kind) => kind switch
+    // A jegyzet és a megszorítás minden diagramtípuson elérhető; a kapcsolatuk az eszköztár végén áll.
+    private static readonly CanvasToolKind[] NoteElementTools = { CanvasToolKind.AddNote, CanvasToolKind.AddConstraint };
+
+    private static readonly Dictionary<DiagramKind, CanvasToolKind[]> ElementToolsByKind = Enum.GetValues<DiagramKind>()
+        .ToDictionary(kind => kind, kind => PlainElementToolsOf(kind).Concat(NoteElementTools).ToArray());
+
+    private static readonly Dictionary<DiagramKind, CanvasToolKind[]> RelationshipToolsByKind = Enum.GetValues<DiagramKind>()
+        .ToDictionary(kind => kind, kind => PlainRelationshipToolsOf(kind).Append(CanvasToolKind.NoteLink).ToArray());
+
+    private static CanvasToolKind[] ElementToolsOf(DiagramKind kind) => ElementToolsByKind[kind];
+
+    private static CanvasToolKind[] RelationshipToolsOf(DiagramKind kind) => RelationshipToolsByKind[kind];
+
+    private static CanvasToolKind[] PlainElementToolsOf(DiagramKind kind) => kind switch
     {
         DiagramKind.StateMachine => StateElementTools,
         DiagramKind.Activity => ActivityElementTools,
@@ -79,7 +92,7 @@ public sealed class CanvasView
         _ => ElementTools,
     };
 
-    private static CanvasToolKind[] RelationshipToolsOf(DiagramKind kind) => kind switch
+    private static CanvasToolKind[] PlainRelationshipToolsOf(DiagramKind kind) => kind switch
     {
         DiagramKind.StateMachine => StateRelationshipTools,
         DiagramKind.Activity => ActivityRelationshipTools,
@@ -543,7 +556,8 @@ public sealed class CanvasView
         var viewport = _state.Viewport;
         var topLeft = origin + viewport.WorldToScreen(_editAnchor);
         var width = Math.Max(_editWidth * viewport.Zoom, 120f);
-        var height = ImGui.GetFrameHeight();
+        var multiline = _edit.Multiline;
+        var height = multiline ? ImGui.GetTextLineHeight() * 5f + 2 * ImGui.GetStyle().FramePadding.Y : ImGui.GetFrameHeight();
         _editorScreenRect = (topLeft, topLeft + new Vector2(width, height));
 
         ImGui.SetCursorScreenPos(topLeft);
@@ -554,8 +568,11 @@ public sealed class CanvasView
             _editFocus = false;
         }
 
-        var entered = ImGui.InputText("###inplace_edit", ref _editBuffer, 512,
-            ImGuiInputTextFlags.EnterReturnsTrue | ImGuiInputTextFlags.AutoSelectAll);
+        var entered = multiline
+            ? ImGui.InputTextMultiline("###inplace_edit", ref _editBuffer, 2048, new Vector2(width, height),
+                ImGuiInputTextFlags.EnterReturnsTrue | ImGuiInputTextFlags.CtrlEnterForNewLine)
+            : ImGui.InputText("###inplace_edit", ref _editBuffer, 512,
+                ImGuiInputTextFlags.EnterReturnsTrue | ImGuiInputTextFlags.AutoSelectAll);
         var deactivated = ImGui.IsItemDeactivated();
 
         if (ImGui.IsKeyPressed(ImGuiKey.Escape))
@@ -948,7 +965,8 @@ public sealed class CanvasView
             DrawRoutingAids(diagram, preview, select, edges, list, origin, viewport);
 
         // Kapcsolatrajzolás előnézete és a célelem kiemelése.
-        if (diagram.Kind == DiagramKind.Sequence && edges.PreviewLine is { } messageLine && edges.Source is { } messageSource)
+        if (diagram.Kind == DiagramKind.Sequence && _state.ActiveTool.IsMessageTool()
+            && edges.PreviewLine is { } messageLine && edges.Source is { } messageSource)
         {
             // Az üzenet vízszintes: az egér magasságában indul a forrás életvonaláról.
             var sourceX = SequenceView.Of(diagram, model).LifelineX(messageSource);
