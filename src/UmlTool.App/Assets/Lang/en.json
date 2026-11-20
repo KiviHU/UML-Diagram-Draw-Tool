@@ -201,6 +201,8 @@
   "element.extend": "Extend",
   "menu.view.settings": "Settings…",
   "menu.view.theme": "Theme",
+  "quick.fit": "Fit view to the diagram",
+  "quick.theme": "Switch theme",
   "theme.light": "Light",
   "theme.dark": "Dark",
   "settings.exportWithTheme": "Image export uses the current theme colors (otherwise light with a white background)",

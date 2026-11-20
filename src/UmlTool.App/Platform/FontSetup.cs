@@ -27,5 +27,28 @@ internal static class FontSetup
         }
 
         io.Fonts.AddFontFromFileTTF(path, BaseSize);
+        MergeIcons(io);
     }
+
+    /// <summary>
+    /// A Lucide ikonfontot az alapbetűbe olvasztja (a privát használatú Unicode-tartományban vannak a jelei), így az ikon
+    /// és a szöveg egyetlen karakterláncban keverhető. Hiányzó fájlnál az ikonok üres négyzetként látszanak, de az app működik.
+    /// </summary>
+    private static unsafe void MergeIcons(ImGuiIOPtr io)
+    {
+        var path = Path.Combine(AppContext.BaseDirectory, "Assets", "lucide.ttf");
+        if (!File.Exists(path))
+        {
+            Console.Error.WriteLine("Figyelem: hiányzik az Assets/lucide.ttf, az ikonok nem fognak látszani.");
+            return;
+        }
+
+        var config = ImGui.ImFontConfig();
+        config.MergeMode = true;
+        config.PixelSnapH = true;
+        io.Fonts.AddFontFromFileTTF(path, BaseSize * IconScale, config);
+    }
+
+    /// <summary>Az ikonok mérete az alapbetűhöz képest (a Lucide jelei kicsit kisebbek, mint a szöveg magassága).</summary>
+    private const float IconScale = 1.0f;
 }

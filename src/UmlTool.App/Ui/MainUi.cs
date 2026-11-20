@@ -91,8 +91,9 @@ public sealed class MainUi
         var viewport = ImGui.GetMainViewport();
         // A WorkPos a menüsor első képkockája után frissül, ezért a magasságot magunk vesszük figyelembe.
         var menuHeight = ImGui.GetFrameHeight();
-        var area = viewport.Pos + new Vector2(0, menuHeight);
-        var size = viewport.Size - new Vector2(0, menuHeight + StatusBarHeight);
+        DrawQuickBar(viewport.Pos + new Vector2(0, menuHeight), viewport.Size.X);
+        var area = viewport.Pos + new Vector2(0, menuHeight + QuickBarHeight);
+        var size = viewport.Size - new Vector2(0, menuHeight + QuickBarHeight + StatusBarHeight);
 
         DrawDockHost(area, size);
         DrawModelBrowser();
@@ -198,6 +199,94 @@ public sealed class MainUi
 
     private void SaveAs() => _files.Request(PromptKind.Save, "dialog.save.title");
 
+    // ---- gyorselérési sáv ----
+
+    private const float QuickBarHeight = 40f;
+    private const float QuickButton = 30f;
+
+    /// <summary>A menü alatti ikonsor: a leggyakoribb műveletek egy kattintásra (új, megnyitás, mentés, visszavonás, nézet, export, téma).</summary>
+    private void DrawQuickBar(Vector2 position, float width)
+    {
+        ImGui.SetNextWindowPos(position);
+        ImGui.SetNextWindowSize(new Vector2(width, QuickBarHeight));
+        const ImGuiWindowFlags flags = ImGuiWindowFlags.NoDecoration | ImGuiWindowFlags.NoMove | ImGuiWindowFlags.NoDocking
+                                       | ImGuiWindowFlags.NoSavedSettings | ImGuiWindowFlags.NoBringToFrontOnFocus
+                                       | ImGuiWindowFlags.NoNavFocus | ImGuiWindowFlags.NoScrollbar;
+        var theme = UmlTool.Rendering.NotationStyle.Current;
+        ImGui.PushStyleColor(ImGuiCol.WindowBg, new Vector4(theme.UiPanel.R / 255f, theme.UiPanel.G / 255f, theme.UiPanel.B / 255f, 1f));
+        ImGui.PushStyleVar(ImGuiStyleVar.WindowRounding, 0f);
+        ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, new Vector2(10f, 5f));
+        ImGui.Begin("###quickbar", flags);
+        ImGui.PopStyleVar(2);
+        ImGui.PopStyleColor();
+
+        if (IconButton("new", Icons.NewFile, Loc.T("menu.file.new") + "  Ctrl+N")) Guard(_state.NewProject);
+        ImGui.SameLine();
+        if (IconButton("open", Icons.Open, Loc.T("menu.file.open") + "  Ctrl+O")) Guard(() => _files.Request(PromptKind.Open, "dialog.open.title"));
+        ImGui.SameLine();
+        if (IconButton("save", Icons.Save, Loc.T("menu.file.save") + "  Ctrl+S")) Save();
+
+        QuickSeparator();
+        var undoTip = _state.Stack.NextUndoName is { } undo ? Loc.T("menu.edit.undoNamed", undo) : Loc.T("menu.edit.undo");
+        var redoTip = _state.Stack.NextRedoName is { } redo ? Loc.T("menu.edit.redoNamed", redo) : Loc.T("menu.edit.redo");
+        if (IconButton("undo", Icons.Undo, undoTip + "  Ctrl+Z", _state.Stack.CanUndo)) _state.Stack.Undo();
+        ImGui.SameLine();
+        if (IconButton("redo", Icons.Redo, redoTip + "  Ctrl+Y", _state.Stack.CanRedo)) _state.Stack.Redo();
+
+        QuickSeparator();
+        var hasDiagram = _state.ActiveDiagram is { Nodes.Count: > 0 };
+        if (IconButton("fit", Icons.FitView, Loc.T("quick.fit") + "  Ctrl+0", hasDiagram)) _state.FitViewRequested = true;
+        ImGui.SameLine();
+        if (IconButton("image", Icons.ExportImage, Loc.T("menu.file.exportImage"), hasDiagram))
+            _files.Request(PromptKind.ExportImage, "dialog.exportImage.title", _state.ActiveDiagram!.Name);
+
+        // A téma váltója a sor jobb szélén: az ikon azt a témát mutatja, amelyre váltana.
+        ImGui.SameLine(width - QuickButton - 10f);
+        if (IconButton("theme", theme.IsDark ? Icons.Sun : Icons.Moon, Loc.T("quick.theme"))) NextTheme();
+
+        ImGui.End();
+    }
+
+    private bool IconButton(string id, string icon, string tooltip, bool enabled = true)
+    {
+        ImGui.BeginDisabled(!enabled);
+        var clicked = ImGui.Button(icon + "###qb_" + id, new Vector2(QuickButton, QuickButton));
+        ImGui.EndDisabled();
+        if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled | ImGuiHoveredFlags.DelayNormal))
+        {
+            ImGui.BeginTooltip();
+            Txt.Text(tooltip);
+            ImGui.EndTooltip();
+        }
+        return clicked && enabled;
+    }
+
+    private static void QuickSeparator()
+    {
+        ImGui.SameLine(0f, 10f);
+        var start = ImGui.GetCursorScreenPos();
+        ImGui.GetWindowDrawList().AddLine(start + new Vector2(0, 2), start + new Vector2(0, QuickButton - 2),
+            ImGui.GetColorU32(ImGuiCol.Separator), 1f);
+        ImGui.Dummy(new Vector2(1f, QuickButton));
+        ImGui.SameLine(0f, 10f);
+    }
+
+    private void NextTheme()
+    {
+        var all = UmlTool.Rendering.Themes.All;
+        var index = 0;
+        for (var i = 0; i < all.Count; i++)
+            if (ReferenceEquals(all[i], UmlTool.Rendering.NotationStyle.Current)) index = i;
+        SetTheme(all[(index + 1) % all.Count]);
+    }
+
+    private void SetTheme(UmlTool.Rendering.Theme theme)
+    {
+        ThemeStyle.Apply(theme);
+        _settings.Theme = theme.Id;
+        _settings.Save();
+    }
+
     private void DrawMenu()
     {
         if (!ImGui.BeginMainMenuBar()) return;
@@ -257,11 +346,7 @@ public sealed class MainUi
                 {
                     var selected = ReferenceEquals(theme, UmlTool.Rendering.NotationStyle.Current);
                     if (ImGui.MenuItem(Loc.T("theme." + theme.Id) + "###theme_" + theme.Id, (string?)null, selected, true))
-                    {
-                        ThemeStyle.Apply(theme);
-                        _settings.Theme = theme.Id;
-                        _settings.Save();
-                    }
+                        SetTheme(theme);
                 }
                 ImGui.EndMenu();
             }

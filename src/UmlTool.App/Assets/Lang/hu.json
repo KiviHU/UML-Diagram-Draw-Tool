@@ -201,6 +201,8 @@
   "element.extend": "Extend",
   "menu.view.settings": "Beállítások…",
   "menu.view.theme": "Téma",
+  "quick.fit": "Nézet illesztése a diagramhoz",
+  "quick.theme": "Téma váltása",
   "theme.light": "Világos",
   "theme.dark": "Sötét",
   "settings.exportWithTheme": "A képexport az aktuális téma színeivel készül (egyébként világos, fehér háttérrel)",
