@@ -74,6 +74,9 @@ public sealed class UmlProjectStore : IProjectStore
                 {
                     ElementId = e.ElementId.Value, Source = e.SourceNodeId.Value, Target = e.TargetNodeId.Value,
                     Waypoints = e.Waypoints.Select(w => new[] { w.X, w.Y }).ToList(),
+                    SourceSide = e.SourceAnchor is { } sa ? (int)sa.Side : null, SourceT = e.SourceAnchor?.T,
+                    TargetSide = e.TargetAnchor is { } ta ? (int)ta.Side : null, TargetT = e.TargetAnchor?.T,
+                    Bend = e.Bend,
                 });
             dto.Diagrams.Add(d);
         }
@@ -251,6 +254,11 @@ public sealed class UmlProjectStore : IProjectStore
             {
                 var edge = new DiagramEdge(new ElementId(e.ElementId), new ElementId(e.Source), new ElementId(e.Target));
                 edge.Waypoints.AddRange(e.Waypoints.Select(w => new Vector2(w[0], w[1])));
+                if (e.SourceSide is { } sourceSide && e.SourceT is { } sourceT && Enum.IsDefined((NodeSide)sourceSide))
+                    edge.SourceAnchor = new EdgeAnchor((NodeSide)sourceSide, Math.Clamp(sourceT, 0f, 1f));
+                if (e.TargetSide is { } targetSide && e.TargetT is { } targetT && Enum.IsDefined((NodeSide)targetSide))
+                    edge.TargetAnchor = new EdgeAnchor((NodeSide)targetSide, Math.Clamp(targetT, 0f, 1f));
+                edge.Bend = e.Bend is { } bend ? Math.Clamp(bend, 0f, 1f) : null;
                 diagram.Edges.Add(edge);
             }
             project.Model.Diagrams.Add(diagram);

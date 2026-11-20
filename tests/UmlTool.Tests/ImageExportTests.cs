@@ -341,7 +341,7 @@ public class ImageExportTests
     {
         var (model, diagram) = ClassScene();
         var notation = NotationFor(diagram.Kind);
-        diagram.Edges[0].Waypoints.Add(new Vector2(900, -300)); // egy töréspont a csomópontokon túl
+        diagram.Nodes[1].Position = new Vector2(900 - diagram.Nodes[1].Size.X, -300); // egy csomópont a többin túl
 
         var (min, max) = DiagramExporter.Bounds(diagram, model, notation)!.Value;
 

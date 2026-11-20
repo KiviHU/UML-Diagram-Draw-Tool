@@ -19,6 +19,14 @@ public sealed class DiagramNode
     public ElementId? ParentNodeId { get; set; }
 }
 
+/// <summary>A doboz négy oldala, ahol egy kapcsolat csatlakozhat.</summary>
+public enum NodeSide { Top, Right, Bottom, Left }
+
+/// <summary>
+/// Egy kapcsolat rögzítési pontja a doboz szélén: az oldal és a pozíció az oldal mentén (0 = bal/felső vége, 1 = jobb/alsó vége).
+/// </summary>
+public readonly record struct EdgeAnchor(NodeSide Side, float T);
+
 /// <summary>Kapcsolat megjelenése: két csomópont között, opcionális töréspontokkal.</summary>
 public sealed class DiagramEdge
 {
@@ -33,6 +41,17 @@ public sealed class DiagramEdge
     public ElementId SourceNodeId { get; }
     public ElementId TargetNodeId { get; }
     public List<Vector2> Waypoints { get; } = new();
+
+    /// <summary>
+    /// A kapcsolat rögzítési pontja a forrás, illetve a cél dobozán. Null: automatikus, a másik doboz helyzete szerint.
+    /// Csak a derékszögű útvonalú diagramokon (osztálydiagram) számít.
+    /// </summary>
+    public EdgeAnchor? SourceAnchor { get; set; }
+
+    public EdgeAnchor? TargetAnchor { get; set; }
+
+    /// <summary>A derékszögű útvonal középső szakaszának helye a két vég között (0..1). Null: középen.</summary>
+    public float? Bend { get; set; }
 }
 
 public sealed class Diagram

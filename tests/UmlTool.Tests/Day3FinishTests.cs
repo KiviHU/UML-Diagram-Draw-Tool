@@ -16,7 +16,8 @@ public class WaypointTests
     private sealed class Scene
     {
         public UmlModel Model = new();
-        public Diagram Diagram = new(ElementId.New(), "d", DiagramKind.Class);
+        // A szabad töréspontok a nem derékszögű diagramokon élnek (az osztálydiagram élei rögzítési pontokkal futnak).
+        public Diagram Diagram = new(ElementId.New(), "d", DiagramKind.UseCase);
         public CommandStack Stack = new();
         public Selection Selection = new();
         public Viewport Viewport = new();

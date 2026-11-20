@@ -3,7 +3,7 @@ using UmlTool.Core.Model;
 
 namespace UmlTool.Rendering;
 
-public enum HitKind { None, Handle, Waypoint, SegmentMidpoint, Edge, Node }
+public enum HitKind { None, Handle, Waypoint, SegmentMidpoint, Edge, Node, EdgeEnd, EdgeBend }
 
 public enum ResizeHandle
 {
@@ -13,7 +13,7 @@ public enum ResizeHandle
     BottomLeft, Bottom, BottomRight,
 }
 
-/// <param name="Index">Töréspontnál a töréspont sorszáma; szakaszfelezőnél a szakasz sorszáma (ide kerülne az új töréspont).</param>
+/// <param name="Index">Töréspontnál a töréspont sorszáma; szakaszfelezőnél a szakasz sorszáma (ide kerülne az új töréspont); élvégnél 0 a forrás, 1 a cél.</param>
 public readonly record struct HitResult(HitKind Kind, ElementId? Id = null, ResizeHandle Handle = ResizeHandle.None, int Index = -1)
 {
     public static readonly HitResult Nothing = new(HitKind.None);
@@ -45,18 +45,24 @@ public static class HitTester
             }
         }
 
-        // Töréspontok és szakaszfelezők: csak pontosan egy kijelölt él esetén kezelhetők.
+        // Töréspontok és szakaszfelezők (derékszögű diagramon a végpont- és törésfogók): csak pontosan egy kijelölt él esetén kezelhetők.
         if (selectedEdges is { Count: 1 }
-            && diagram.Edges.FirstOrDefault(e => e.ElementId == selectedEdges.First()) is { } selectedEdge
-            && WaypointHit(diagram, selectedEdge, world, WaypointRadiusPixels * worldPerPixel, routeOf) is { } waypointHit)
-            return waypointHit;
+            && diagram.Edges.FirstOrDefault(e => e.ElementId == selectedEdges.First()) is { } selectedEdge)
+        {
+            var radius = WaypointRadiusPixels * worldPerPixel;
+            var handleHit = EdgeGeometry.IsOrthogonal(diagram)
+                ? OrthogonalHit(diagram, selectedEdge, world, radius, routeOf)
+                : WaypointHit(diagram, selectedEdge, world, radius, routeOf);
+            if (handleHit is { } found) return found;
+        }
 
         var edgeTolerance = EdgeTolerancePixels * worldPerPixel;
+        var routeFor = EdgeGeometry.RouteProvider(diagram);
         DiagramEdge? bestEdge = null;
         var bestDistance = float.PositiveInfinity;
         foreach (var edge in diagram.Edges)
         {
-            var distance = EdgeGeometry.DistanceToPolyline(world, routeOf?.Invoke(edge) ?? EdgeGeometry.Route(edge, diagram));
+            var distance = EdgeGeometry.DistanceToPolyline(world, routeOf?.Invoke(edge) ?? routeFor(edge));
             if (distance <= edgeTolerance && distance < bestDistance)
             {
                 bestEdge = edge;
@@ -69,6 +75,19 @@ public static class HitTester
             if (hitArea?.Invoke(node, world) ?? Contains(node, world)) return new HitResult(HitKind.Node, node.ElementId);
 
         return HitResult.Nothing;
+    }
+
+    /// <summary>A derékszögű él végpontjának vagy törésfogójának találata: a végpont előnyt élvez.</summary>
+    private static HitResult? OrthogonalHit(Diagram diagram, DiagramEdge edge, Vector2 world, float radius,
+        Func<DiagramEdge, List<Vector2>?>? routeOf)
+    {
+        var route = routeOf?.Invoke(edge) ?? EdgeGeometry.Route(edge, diagram);
+        if (route.Count < 2) return null;
+        if (Vector2.Distance(world, route[0]) <= radius) return new HitResult(HitKind.EdgeEnd, edge.ElementId, Index: 0);
+        if (Vector2.Distance(world, route[^1]) <= radius) return new HitResult(HitKind.EdgeEnd, edge.ElementId, Index: 1);
+        if (EdgeRouter.BendHandle(route) is { } bend && Vector2.Distance(world, bend.Handle) <= radius)
+            return new HitResult(HitKind.EdgeBend, edge.ElementId);
+        return null;
     }
 
     /// <summary>A kijelölt él töréspontja vagy szakaszfelezője a pont közelében; a töréspont előnyt élvez.</summary>
