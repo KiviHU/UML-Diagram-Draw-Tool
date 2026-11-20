@@ -1,0 +1,338 @@
+using System.Numerics;
+using Hexa.NET.ImGui;
+using UmlTool.Rendering;
+
+namespace UmlTool.App.Ui;
+
+/// <summary>
+/// Az eszköztár gombjainak apró ábrái: a diagram jelölésének leegyszerűsített rajza (osztálydoboz, rombusz, nyílhegy, ...). Egy
+/// <see cref="Width"/> x <see cref="Height"/> méretű mezőbe rajzolnak az ImGui rajzlistájára, a megadott színnel, így követik a témát.
+/// </summary>
+internal static class ToolIcons
+{
+    public const float Width = 28f;
+    public const float Height = 18f;
+
+    private const float Thin = 1.3f;
+    private const float MidY = Height / 2f;
+
+    public static void Draw(ImDrawListPtr list, CanvasToolKind tool, Vector2 origin, uint color)
+    {
+        var d = new Painter(list, origin, color);
+        switch (tool)
+        {
+            case CanvasToolKind.Select:
+                list.AddText(origin + new Vector2(6f, 0f), color, Icons.Pointer);
+                break;
+
+            // ---- osztálydiagram ----
+            case CanvasToolKind.AddClass:
+                d.Rect(5, 1, 23, 17);
+                d.Line(5, 6, 23, 6);
+                d.Line(5, 11, 23, 11);
+                break;
+            case CanvasToolKind.AddInterface:
+                d.Circle(17, MidY, 5);
+                d.Line(3, MidY, 12, MidY);
+                break;
+            case CanvasToolKind.AddEnumeration:
+                d.Rect(5, 1, 23, 17);
+                d.Line(5, 6, 23, 6);
+                d.Line(8, 9.5f, 18, 9.5f);
+                d.Line(8, 13, 18, 13);
+                break;
+            case CanvasToolKind.AddPackage:
+                d.Rect(4, 1, 13, 5);
+                d.Rect(4, 5, 24, 17);
+                break;
+            case CanvasToolKind.Association:
+            case CanvasToolKind.UseCaseAssociation:
+                d.Line(2, MidY, 26, MidY);
+                break;
+            case CanvasToolKind.Aggregation:
+                d.Line(10, MidY, 26, MidY);
+                d.Diamond(2, MidY, 8, 4, false);
+                break;
+            case CanvasToolKind.Composition:
+                d.Line(10, MidY, 26, MidY);
+                d.Diamond(2, MidY, 8, 4, true);
+                break;
+            case CanvasToolKind.Generalization:
+            case CanvasToolKind.UseCaseGeneralization:
+                d.Line(2, MidY, 17, MidY);
+                d.Triangle(17, MidY, 9, 5, false);
+                break;
+            case CanvasToolKind.Realization:
+                d.Dashed(2, MidY, 17, MidY);
+                d.Triangle(17, MidY, 9, 5, false);
+                break;
+            case CanvasToolKind.Dependency:
+            case CanvasToolKind.UseCaseInclude:
+            case CanvasToolKind.UseCaseExtend: // a nyíl a céltól a forrás felé nem fordul: a címke különbözteti meg
+                d.Dashed(2, MidY, 25, MidY);
+                d.OpenArrow(26, MidY, 1);
+                break;
+
+            // ---- állapotgép ----
+            case CanvasToolKind.AddState:
+                d.RoundRect(3, 3, 25, 15);
+                break;
+            case CanvasToolKind.AddCompositeState:
+                d.RoundRect(2, 1, 26, 17);
+                d.RoundRect(7, 8, 14, 14);
+                d.RoundRect(16, 8, 23, 14);
+                break;
+            case CanvasToolKind.AddSubmachineState:
+                d.RoundRect(3, 2, 25, 16);
+                d.Rect(15, 10, 19, 13);
+                d.Rect(20, 10, 24, 13);
+                d.Line(19, 11.5f, 20, 11.5f);
+                break;
+            case CanvasToolKind.AddInitial:
+            case CanvasToolKind.AddActivityInitial:
+                d.Circle(14, MidY, 5, true);
+                break;
+            case CanvasToolKind.AddFinal:
+            case CanvasToolKind.AddActivityFinal:
+                d.Circle(14, MidY, 7);
+                d.Circle(14, MidY, 3.6f, true);
+                break;
+            case CanvasToolKind.AddChoice:
+            case CanvasToolKind.AddDecision:
+                d.Diamond(14, MidY, 9, 7, false, centered: true);
+                break;
+            case CanvasToolKind.AddMerge:
+                d.Diamond(14, MidY, 9, 7, false, centered: true);
+                d.Line(14, 0, 14, 2);
+                d.Line(14, 16, 14, 18);
+                break;
+            case CanvasToolKind.AddJunction:
+                d.Circle(14, MidY, 3.5f, true);
+                break;
+            case CanvasToolKind.AddFork:
+            case CanvasToolKind.AddActivityFork:
+                d.Bar(3, 7, 25, 10);
+                d.Line(14, 1, 14, 7);
+                d.Line(8, 10, 8, 17);
+                d.Line(20, 10, 20, 17);
+                break;
+            case CanvasToolKind.AddJoin:
+            case CanvasToolKind.AddActivityJoin:
+                d.Bar(3, 8, 25, 11);
+                d.Line(8, 1, 8, 8);
+                d.Line(20, 1, 20, 8);
+                d.Line(14, 11, 14, 17);
+                break;
+            case CanvasToolKind.AddTerminate:
+            case CanvasToolKind.AddFlowFinal:
+                if (tool == CanvasToolKind.AddFlowFinal) d.Circle(14, MidY, 7);
+                d.Line(9.5f, 4.5f, 18.5f, 13.5f);
+                d.Line(18.5f, 4.5f, 9.5f, 13.5f);
+                break;
+            case CanvasToolKind.AddShallowHistory:
+                d.Circle(14, MidY, 7);
+                list.AddText(origin + new Vector2(10.5f, 0.5f), color, "H");
+                break;
+            case CanvasToolKind.AddDeepHistory:
+                d.Circle(14, MidY, 7);
+                list.AddText(origin + new Vector2(8f, 0.5f), color, "H*");
+                break;
+            case CanvasToolKind.AddEntryPoint:
+                d.Circle(18, MidY, 4);
+                d.Line(2, MidY, 14, MidY);
+                break;
+            case CanvasToolKind.AddExitPoint:
+                d.Circle(10, MidY, 4);
+                d.Line(7.5f, 6.5f, 12.5f, 11.5f);
+                d.Line(12.5f, 6.5f, 7.5f, 11.5f);
+                d.Line(14, MidY, 26, MidY);
+                break;
+            case CanvasToolKind.Transition:
+            case CanvasToolKind.ControlFlow:
+                d.Line(2, MidY, 24, MidY);
+                d.FilledArrow(26, MidY, 1);
+                break;
+
+            // ---- aktivitás ----
+            case CanvasToolKind.AddAction:
+                d.RoundRect(3, 3, 25, 15, 5);
+                break;
+            case CanvasToolKind.AddCallActivity:
+                d.RoundRect(3, 2, 25, 16, 5);
+                d.Line(14, 6, 14, 12);
+                d.Line(11, 8, 11, 12);
+                d.Line(17, 8, 17, 12);
+                d.Line(11, 8, 17, 8);
+                break;
+            case CanvasToolKind.AddObject:
+                d.Rect(4, 3, 24, 15);
+                break;
+            case CanvasToolKind.AddAcceptEvent:
+                d.Polygon(3, 3, 25, 3, 25, 15, 3, 15, 8, MidY);
+                break;
+            case CanvasToolKind.AddSendSignal:
+                d.Polygon(3, 3, 20, 3, 26, MidY, 20, 15, 3, 15);
+                break;
+            case CanvasToolKind.AddAcceptTime:
+                d.Polygon(8, 2, 20, 2, 14, MidY);
+                d.Polygon(8, 16, 20, 16, 14, MidY);
+                break;
+            case CanvasToolKind.AddPartition:
+                d.Rect(2, 1, 26, 17);
+                d.Line(2, 5, 26, 5);
+                d.Line(14, 5, 14, 17);
+                break;
+
+            // ---- szekvencia ----
+            case CanvasToolKind.AddLifeline:
+                d.Rect(6, 1, 22, 6);
+                d.Dashed(14, 6, 14, 17);
+                break;
+            case CanvasToolKind.AddActor:
+            case CanvasToolKind.AddUseCaseActor:
+                d.Circle(14, 3.6f, 2.6f);
+                d.Line(14, 6.2f, 14, 12);
+                d.Line(9, 8.5f, 19, 8.5f);
+                d.Line(14, 12, 10, 17);
+                d.Line(14, 12, 18, 17);
+                break;
+            case CanvasToolKind.MessageSync:
+                d.Line(2, MidY, 22, MidY);
+                d.FilledArrow(26, MidY, 1);
+                break;
+            case CanvasToolKind.MessageAsync:
+                d.Line(2, MidY, 25, MidY);
+                d.OpenArrow(26, MidY, 1);
+                break;
+            case CanvasToolKind.MessageReply:
+                d.Dashed(3, MidY, 26, MidY);
+                d.OpenArrow(2, MidY, -1);
+                break;
+            case CanvasToolKind.MessageCreate:
+                d.Dashed(2, MidY, 20, MidY);
+                d.OpenArrow(21, MidY, 1);
+                d.Rect(21, 4, 27, 14);
+                break;
+            case CanvasToolKind.MessageDestroy:
+                d.Line(2, MidY, 17, MidY);
+                d.Line(17, 4, 25, 14);
+                d.Line(25, 4, 17, 14);
+                break;
+
+            // ---- használati eset ----
+            case CanvasToolKind.AddUseCase:
+                d.Ellipse(14, MidY, 11, 7);
+                break;
+            case CanvasToolKind.AddSubject:
+                d.Rect(3, 1, 25, 17);
+                d.Line(3, 5, 25, 5);
+                d.Ellipse(14, 11.5f, 7, 4);
+                break;
+        }
+    }
+
+    /// <summary>Az eszköz gombján a rajz mellett a címke is megjelenik: ennyi szóköz foglal helyet a rajznak.</summary>
+    public static string LabelPadding(float spaceWidth) => new(' ', (int)MathF.Ceiling((Width + 6f) / Math.Max(1f, spaceWidth)));
+
+    /// <summary>Kis rajzoló segéd: a koordináták az ikonmező bal felső sarkához viszonyítottak.</summary>
+    private readonly struct Painter
+    {
+        private readonly ImDrawListPtr _list;
+        private readonly Vector2 _origin;
+        private readonly uint _color;
+
+        public Painter(ImDrawListPtr list, Vector2 origin, uint color)
+        {
+            _list = list;
+            _origin = origin;
+            _color = color;
+        }
+
+        private Vector2 P(float x, float y) => _origin + new Vector2(x, y);
+
+        public void Line(float x1, float y1, float x2, float y2) => _list.AddLine(P(x1, y1), P(x2, y2), _color, Thin);
+
+        public void Rect(float x1, float y1, float x2, float y2) => _list.AddRect(P(x1, y1), P(x2, y2), _color, 0f, ImDrawFlags.None, Thin);
+
+        public void RoundRect(float x1, float y1, float x2, float y2, float rounding = 4f) =>
+            _list.AddRect(P(x1, y1), P(x2, y2), _color, rounding, ImDrawFlags.None, Thin);
+
+        public void Bar(float x1, float y1, float x2, float y2) => _list.AddRectFilled(P(x1, y1), P(x2, y2), _color, 1f);
+
+        public void Circle(float cx, float cy, float r, bool filled = false)
+        {
+            if (filled) _list.AddCircleFilled(P(cx, cy), r, _color, 24);
+            else _list.AddCircle(P(cx, cy), r, _color, 24, Thin);
+        }
+
+        public void Ellipse(float cx, float cy, float rx, float ry)
+        {
+            const int segments = 28;
+            var previous = P(cx + rx, cy);
+            for (var i = 1; i <= segments; i++)
+            {
+                var angle = i * MathF.Tau / segments;
+                var next = P(cx + rx * MathF.Cos(angle), cy + ry * MathF.Sin(angle));
+                _list.AddLine(previous, next, _color, Thin);
+                previous = next;
+            }
+        }
+
+        public void Dashed(float x1, float y1, float x2, float y2)
+        {
+            var from = new Vector2(x1, y1);
+            var to = new Vector2(x2, y2);
+            var length = Vector2.Distance(from, to);
+            var step = Vector2.Normalize(to - from);
+            for (var at = 0f; at < length; at += 5f)
+                _list.AddLine(P(from.X + step.X * at, from.Y + step.Y * at),
+                    P(from.X + step.X * MathF.Min(at + 3f, length), from.Y + step.Y * MathF.Min(at + 3f, length)), _color, Thin);
+        }
+
+        /// <summary>Rombusz: <paramref name="x"/> a bal csúcs (vagy a közép, ha <paramref name="centered"/>), <paramref name="w"/> a szélesség.</summary>
+        public void Diamond(float x, float y, float w, float halfHeight, bool filled, bool centered = false)
+        {
+            var left = centered ? x - w : x;
+            var right = centered ? x + w : x + w;
+            var mid = centered ? x : x + w / 2f;
+            var a = P(left, y);
+            var b = P(mid, y - halfHeight);
+            var c = P(right, y);
+            var e = P(mid, y + halfHeight);
+            if (filled) _list.AddQuadFilled(a, b, c, e, _color);
+            else _list.AddQuad(a, b, c, e, _color, Thin);
+        }
+
+        /// <summary>Nyílhegy-háromszög: a hegye (tipX, y), balra nyúlik <paramref name="length"/> hosszan.</summary>
+        public void Triangle(float tipX, float y, float length, float halfHeight, bool filled)
+        {
+            var tip = P(tipX, y);
+            var b = P(tipX - length, y - halfHeight);
+            var c = P(tipX - length, y + halfHeight);
+            if (filled) _list.AddTriangleFilled(tip, b, c, _color);
+            else _list.AddTriangle(tip, b, c, _color, Thin);
+        }
+
+        public void FilledArrow(float tipX, float y, int direction)
+        {
+            _list.AddTriangleFilled(P(tipX, y), P(tipX - 7 * direction, y - 3.5f), P(tipX - 7 * direction, y + 3.5f), _color);
+        }
+
+        public void OpenArrow(float tipX, float y, int direction)
+        {
+            _list.AddLine(P(tipX, y), P(tipX - 6 * direction, y - 3.5f), _color, Thin);
+            _list.AddLine(P(tipX, y), P(tipX - 6 * direction, y + 3.5f), _color, Thin);
+        }
+
+        /// <summary>Zárt sokszög a megadott (x, y) csúcspárokból (3, 4 vagy 5 csúcs).</summary>
+        public void Polygon(params float[] xy)
+        {
+            var count = xy.Length / 2;
+            for (var i = 0; i < count; i++)
+            {
+                var j = (i + 1) % count;
+                _list.AddLine(P(xy[2 * i], xy[2 * i + 1]), P(xy[2 * j], xy[2 * j + 1]), _color, Thin);
+            }
+        }
+    }
+}

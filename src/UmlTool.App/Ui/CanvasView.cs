@@ -280,7 +280,7 @@ public sealed class CanvasView
         var first = true;
         foreach (var tool in elements.Concat(relationships))
         {
-            var label = Loc.T("tool." + tool.ToString().ToLowerInvariant());
+            var label = ToolLabel(tool);
             var width = ImGui.CalcTextSize(label).X + 2 * style.FramePadding.X;
 
             if (!first)
@@ -307,10 +307,20 @@ public sealed class CanvasView
         var active = _state.ActiveTool == tool;
         if (active) ImGui.PushStyleColor(ImGuiCol.Button, Pack(NotationStyle.Accent with { A = 150 }));
 
-        if (ImGui.Button(Loc.Id("tool." + tool.ToString().ToLowerInvariant(), "tool_" + tool))) _state.ActiveTool = tool;
+        if (ImGui.Button(ToolLabel(tool) + "###tool_" + tool)) _state.ActiveTool = tool;
+
+        // A gomb bal szélén a jelölés kis ábrája; a címke előtti szóközök hagynak neki helyet.
+        var min = ImGui.GetItemRectMin();
+        var height = ImGui.GetItemRectSize().Y;
+        ToolIcons.Draw(ImGui.GetWindowDrawList(), tool,
+            new Vector2(min.X + ImGui.GetStyle().FramePadding.X, min.Y + (height - ToolIcons.Height) / 2f), ImGui.GetColorU32(ImGuiCol.Text));
 
         if (active) ImGui.PopStyleColor();
     }
+
+    /// <summary>A gomb felirata: az ábra helyét kitöltő szóközök után az eszköz neve.</summary>
+    private static string ToolLabel(CanvasToolKind tool) =>
+        ToolIcons.LabelPadding(ImGui.CalcTextSize(" ").X) + Loc.T("tool." + tool.ToString().ToLowerInvariant());
 
     // ---- bemenet ----
 
