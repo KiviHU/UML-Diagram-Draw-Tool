@@ -105,6 +105,55 @@ public static class SequenceCommands
         return (command, message);
     }
 
+    /// <summary>
+    /// Szinkron hívás a hozzá tartozó válasszal együtt (mint a Modelióban): a hívó megvárja, amíg a művelet befejeződik, ezért a
+    /// hívás után közvetlenül a szaggatott visszatérési nyíl is felkerül a fogadótól a hívó felé. A kettő közti sáv a fogadó
+    /// életvonalán a művelet végrehajtását jelzi; a válasz később lejjebb húzható, ha a művelet tovább tart. Egyetlen lépés.
+    /// </summary>
+    public static (ICommand Command, UmlMessage Call, UmlMessage Reply) AddSyncCall(UmlModel model, Diagram diagram,
+        UmlInteraction interaction, ElementId source, ElementId target, string? name, double order, ElementId? operand = null)
+    {
+        var (callCommand, call) = AddMessage(model, diagram, interaction, source, target, MessageKind.Sync, name, order, operand);
+
+        // A válasz a hívás után, a hívást követő első üzenet előtt áll.
+        double? next = Sequences.Messages(model, interaction.Id).Where(m => m.Order > order).Select(m => (double?)m.Order).Min();
+        var replyOrder = next is null ? order + 1 : (order + next.Value) / 2.0;
+        var (replyCommand, reply) = AddMessage(model, diagram, interaction, target, source, MessageKind.Reply, null, replyOrder, operand);
+
+        return (new CompositeCommand("Szinkron hívás válasszal", new[] { callCommand, replyCommand }), call, reply);
+    }
+
+    /// <summary>
+    /// A szinkron hívás válaszának azonosítója (a sávot záró üzenet); null, ha az üzenet nem szinkron hívás vagy nincs válasza.
+    /// Ennek törlése a hívással együtt jár, hogy ne maradjon árván a visszatérési nyíl.
+    /// </summary>
+    public static ElementId? ReplyOf(UmlModel model, ElementId interaction, ElementId call) =>
+        model.Find(call) is UmlMessage { Kind: MessageKind.Sync }
+            ? Sequences.Activations(model, interaction).Where(a => a.StartMessage == call).Select(a => a.EndMessage).FirstOrDefault()
+            : null;
+
+    /// <summary>
+    /// Az üzenet új helye az időrendben: a megadott üzenet után (null: az elejére), az adott tárolóban. Null, ha a hely nem
+    /// változtat semmit, vagy a sorrend megsértené a hívás–válasz párt (a válasz nem előzheti meg a hívását).
+    /// </summary>
+    public static ICommand? MoveMessageAfter(UmlModel model, ElementId interaction, UmlMessage message, ElementId? after, ElementId container)
+    {
+        if (after == message.Id) return null;
+
+        var order = Sequences.OrderAfter(model, interaction, after);
+        var pair = Sequences.Activations(model, interaction);
+
+        // A válasz csak a hívása után, a hívás csak a válasza előtt állhat.
+        foreach (var activation in pair)
+        {
+            if (activation.EndMessage == message.Id && order <= activation.Start) return null;
+            if (activation.StartMessage == message.Id && activation.EndMessage is not null && order >= activation.End) return null;
+        }
+
+        if (Math.Abs(order - message.Order) < 1e-9 && message.OwnerId == container) return null;
+        return MoveMessage(message, order, container);
+    }
+
     /// <summary>Az üzenet áthelyezése: új időpont és (opcionálisan) új tároló (az interakció vagy egy operandus).</summary>
     public static ICommand MoveMessage(UmlMessage message, double order, ElementId container) =>
         new CompositeCommand("Üzenet áthelyezése", new ICommand[]

@@ -236,6 +236,11 @@ public sealed class AppState
             RouteOf = edge => notation.RouteOf(edge, diagram, Model),
             AllowWaypoints = notation.AllowsWaypoints,
         };
+        if (diagram.Kind == DiagramKind.Sequence)
+        {
+            select.MoveEdgeTo = (edge, world) => MoveMessageTo(diagram, edge, world);
+            select.RelatedEdges = ids => RepliesOf(diagram, ids);
+        }
         if (diagram.Kind == DiagramKind.StateMachine)
             select.AfterMove = (roots, delta) => StateMachineCommands.ReparentOnMove(Model, diagram, roots, delta,
                 Localization.Loc.T("model.stateMachineRegion"));
@@ -268,9 +273,39 @@ public sealed class AppState
         var order = Sequences.OrderAfter(Model, interaction.Id, after?.Id);
         var name = kind is MessageKind.Sync or MessageKind.Async ? Localization.Loc.T("new.message") : null;
 
-        var (command, message) = SequenceCommands.AddMessage(Model, diagram, interaction, source, target, kind, name, order,
-            container == interaction.Id ? null : container);
+        var operand = container == interaction.Id ? null : (ElementId?)container;
+
+        // A szinkron hívás a választ is magával hozza (a hívó megvárja a végrehajtást); a többi üzenet egyedül áll.
+        if (kind == MessageKind.Sync)
+        {
+            var (syncCommand, call, _) = SequenceCommands.AddSyncCall(Model, diagram, interaction, source, target, name, order, operand);
+            return (syncCommand, call.Id);
+        }
+
+        var (command, message) = SequenceCommands.AddMessage(Model, diagram, interaction, source, target, kind, name, order, operand);
         return (command, message.Id);
+    }
+
+    /// <summary>
+    /// Az üzenet áthúzása másik sorba a szekvenciadiagramon: az egér magassága adja az új időrendi helyet (és a tárolót, ha
+    /// fragmensbe vagy onnan ki húzzuk). Null, ha nem változik semmi vagy a hívás–válasz sorrend sérülne.
+    /// </summary>
+    private ICommand? MoveMessageTo(Diagram diagram, DiagramEdge edge, System.Numerics.Vector2 world)
+    {
+        if (Sequences.Of(Model, diagram) is not { } interaction || Model.Find(edge.ElementId) is not UmlMessage message) return null;
+
+        var view = SequenceView.Of(diagram, Model);
+        var (container, after) = view.Timeline.InsertionPoint(view.RowAtY(world.Y));
+        return SequenceCommands.MoveMessageAfter(Model, interaction.Id, message, after?.Id, container);
+    }
+
+    /// <summary>A szinkron hívással együtt törlendő válaszok (a hívás törlése nem hagyhat árva visszatérési nyilat).</summary>
+    private IEnumerable<ElementId> RepliesOf(Diagram diagram, IReadOnlyCollection<ElementId> selectedEdges)
+    {
+        if (Sequences.Of(Model, diagram) is not { } interaction) yield break;
+        foreach (var id in selectedEdges)
+            if (SequenceCommands.ReplyOf(Model, interaction.Id, id) is { } reply)
+                yield return reply;
     }
 
     /// <summary>

@@ -13,6 +13,9 @@ namespace UmlTool.Rendering;
 /// </summary>
 public sealed class SequenceNotation : INotationRenderer
 {
+    /// <summary>A kijelölt életvonal kiemelt oszlopának fél szélessége.</summary>
+    public const float SelectedColumnHalf = 40f;
+
     private static Color FrameFill => NotationStyle.FrameFill;
     private static Color BarFill => NotationStyle.BarFill;
 
@@ -161,6 +164,11 @@ public sealed class SequenceNotation : INotationRenderer
         if (view is not null)
         {
             var (top, bottom) = view.LineExtent(node);
+
+            // A kijelölt életvonal oszlopa kiemelkedik (mint a Modelióban): a fejtől az életvonal aljáig.
+            if (selected)
+                surface.Rect(new Vector2(x - SelectedColumnHalf, min.Y), new Vector2(x + SelectedColumnHalf, bottom),
+                    NotationStyle.Accent, NotationStyle.AccentFill, 1f);
             Dashed(surface, new Vector2(x, top), new Vector2(x, bottom), stroke);
 
             if (view.DestroyRow(node.ElementId) is { } destroyRow)
@@ -214,6 +222,11 @@ public sealed class SequenceNotation : INotationRenderer
         var color = selected ? NotationStyle.Accent : NotationStyle.EdgeStroke;
         var thickness = selected ? 2f : 1f;
         var dashed = message.Kind is MessageKind.Reply or MessageKind.Create;
+
+        // A kijelölt hívás vagy válasz kiemeli a sávot, amelyet nyit vagy zár.
+        if (selected)
+            foreach (var (barMin, barMax) in SequenceView.Of(diagram, model).BarRectsOfMessage(message.Id))
+                surface.Rect(barMin, barMax, NotationStyle.Accent, NotationStyle.AccentFill, 2f);
 
         if (dashed)
             for (var i = 0; i + 1 < route.Count; i++) Dashed(surface, route[i], route[i + 1], color, thickness);
