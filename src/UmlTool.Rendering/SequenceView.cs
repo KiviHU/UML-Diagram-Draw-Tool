@@ -153,6 +153,16 @@ public sealed class SequenceView
     public IEnumerable<(ElementId Lifeline, float Top, float Bottom, int Index)> ActivationBars() =>
         _activations.Select(a => (a.Activation.Lifeline, RowCenter(a.StartRow), RowCenter(a.EndRow), a.Index));
 
+    /// <summary>Az üzenet által nyitott vagy zárt futási specifikáció(k) téglalapja (a kijelölt üzenet kiemeléséhez).</summary>
+    public IEnumerable<(Vector2 Min, Vector2 Max)> BarRectsOfMessage(ElementId message)
+    {
+        foreach (var a in _activations.Where(a => a.Activation.StartMessage == message || a.Activation.EndMessage == message))
+        {
+            var left = LifelineX(a.Activation.Lifeline) - BarHalf + a.Index * BarHalf;
+            yield return (new Vector2(left, RowCenter(a.StartRow)), new Vector2(left + 2 * BarHalf, RowCenter(a.EndRow)));
+        }
+    }
+
     /// <summary>Az életvonalon a sorban nyitott sávok száma (a sáv a hívás és a válasz soráig tart).</summary>
     private int ActivationsAt(ElementId lifeline, int row) =>
         _activations.Count(a => a.Activation.Lifeline == lifeline && a.StartRow <= row && a.EndRow >= row);

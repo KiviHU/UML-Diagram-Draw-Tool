@@ -4,7 +4,7 @@ using UmlTool.Core.Model;
 
 namespace UmlTool.Rendering;
 
-public enum SelectState { Idle, Pressed, DragNodes, Resize, RubberBand, DragWaypoint, DragEdgeEnd, DragBend }
+public enum SelectState { Idle, Pressed, DragNodes, Resize, RubberBand, DragWaypoint, DragEdgeEnd, DragBend, DragEdgeRow }
 
 /// <summary>
 /// A Select eszköz állapotgépe: kijelölés, húzás, átméretezés és keretes kijelölés. Nem függ a grafikától:
@@ -39,6 +39,8 @@ public sealed class SelectTool
     private float? _routeBend;
     private List<Vector2>? _routeStart;
     private int _routeEnd;
+    private DiagramEdge? _movingEdge;
+    private float _edgeDragY;
 
     /// <summary>Csomópontonkénti méretkorlát és átméretezhetőség (a jelölésrajzolótól); alapértelmezés: <see cref="MinNodeSize"/>, átméretezhető.</summary>
     public Func<DiagramNode, NodeSizing>? Sizing { get; set; }
@@ -48,6 +50,17 @@ public sealed class SelectTool
 
     /// <summary>Az él vonala, ha a jelölés számolja (szekvenciadiagram); null: az általános vonal.</summary>
     public Func<DiagramEdge, List<Vector2>?>? RouteOf { get; set; }
+
+    /// <summary>
+    /// Az él áthelyezése a húzás végén (a szekvenciadiagramon az üzenet másik sorba húzása): az élt és az egér helyét kapja, és a
+    /// parancsot adja vissza (null: nincs változás). Ha nincs megadva, az élet nem lehet húzni.
+    /// </summary>
+    public Func<DiagramEdge, Vector2, ICommand?>? MoveEdgeTo { get; set; }
+
+    /// <summary>
+    /// A kijelölt élekkel együtt törlendő további élek (például a szinkron hívás válasza): a kijelölt élek azonosítóit kapja.
+    /// </summary>
+    public Func<IReadOnlyCollection<ElementId>, IEnumerable<ElementId>>? RelatedEdges { get; set; }
 
     /// <summary>Hamis: az élek töréspontjai nem szerkeszthetők (nincsenek fogópontok, és a szakaszfelező húzása sem tör).</summary>
     public bool AllowWaypoints { get; set; } = true;
@@ -86,6 +99,9 @@ public sealed class SelectTool
         State is SelectState.DragEdgeEnd or SelectState.DragBend && ReferenceEquals(edge, _routeEdge)
             ? (_routeSource, _routeTarget, _routeBend)
             : null;
+
+    /// <summary>Az áthelyezett él új magassága húzás közben (a vászon vezetővonalat rajzolhat); null, ha nem húzunk élt.</summary>
+    public float? EdgeDragY => State == SelectState.DragEdgeRow ? _edgeDragY : null;
 
     /// <summary>A csomópont megjelenítendő helye és mérete húzás közben; ha nem érinti a húzás, a modell értékei.</summary>
     public (Vector2 Position, Vector2 Size) PreviewOf(DiagramNode node)
@@ -133,6 +149,7 @@ public sealed class SelectTool
             case HitKind.Edge:
                 if (additive) _selection.ToggleEdge(_pressHit.Id!.Value);
                 else _selection.SelectEdge(_pressHit.Id!.Value);
+                if (MoveEdgeTo is not null && !additive) _movingEdge = _diagram.Edges.FirstOrDefault(e => e.ElementId == _pressHit.Id);
                 break;
 
             case HitKind.Waypoint or HitKind.SegmentMidpoint:
@@ -199,6 +216,7 @@ public sealed class SelectTool
                 HitKind.Waypoint or HitKind.SegmentMidpoint => SelectState.DragWaypoint,
                 HitKind.EdgeEnd => SelectState.DragEdgeEnd,
                 HitKind.EdgeBend => SelectState.DragBend,
+                HitKind.Edge when _movingEdge is not null => SelectState.DragEdgeRow,
                 HitKind.None => SelectState.RubberBand,
                 _ => SelectState.Idle, // magát az élt nem húzzuk, csak a töréspontjait
             };
@@ -231,6 +249,9 @@ public sealed class SelectTool
                 break;
             case SelectState.DragBend:
                 _routeBend = EdgeRouter.BendFrom(_routeStart!, world);
+                break;
+            case SelectState.DragEdgeRow:
+                _edgeDragY = world.Y;
                 break;
         }
     }
@@ -275,6 +296,10 @@ public sealed class SelectTool
                 _selection.SelectNodes(hits, _additive);
                 break;
 
+            case SelectState.DragEdgeRow:
+                if (MoveEdgeTo?.Invoke(_movingEdge!, world) is { } moveCommand) _stack.Execute(moveCommand);
+                break;
+
             case SelectState.DragEdgeEnd or SelectState.DragBend:
                 if (_routeSource != _routeEdge!.SourceAnchor || _routeTarget != _routeEdge.TargetAnchor || _routeBend != _routeEdge.Bend)
                     _stack.Execute(new SetEdgeRouteCommand(_routeEdge, _routeSource, _routeTarget, _routeBend,
@@ -299,13 +324,18 @@ public sealed class SelectTool
     {
         if (_selection.IsEmpty) return null;
 
+        // A kapcsolt élek (például a szinkron hívás válasza) a kijelöltekkel együtt törlődnek.
+        var edgeIds = _selection.Edges.ToList();
+        if (RelatedEdges?.Invoke(edgeIds) is { } related)
+            edgeIds = edgeIds.Concat(related).Distinct().ToList();
+
         if (!fromModel)
-            return new RemoveFromDiagramCommand(_diagram, _selection.Nodes.ToList(), _selection.Edges.ToList());
+            return new RemoveFromDiagramCommand(_diagram, _selection.Nodes.ToList(), edgeIds);
 
         // Előbb az élek, utána a csomópontok: az osztály törlése a rá csatlakozó kapcsolatokat is viszi,
         // így a kapcsolat külön törlése már nem találná meg az elemet.
         var commands = new List<ICommand>();
-        commands.AddRange(_selection.Edges.Select(id => new DeleteFromModelCommand(model, id)));
+        commands.AddRange(edgeIds.Select(id => new DeleteFromModelCommand(model, id)));
         // Az összetett állapot törlése a benne állókat is viszi, ezért azok külön parancsot nem kapnak.
         commands.AddRange(_selection.Nodes
             .Where(id => _diagram.Nodes.FirstOrDefault(n => n.ElementId == id) is not { } node || !HasSelectedAncestor(node))
@@ -348,6 +378,7 @@ public sealed class SelectTool
         _routeBend = null;
         _routeStart = null;
         _routeEnd = 0;
+        _movingEdge = null;
         _resizing = null;
         _delta = Vector2.Zero;
         _handle = ResizeHandle.None;

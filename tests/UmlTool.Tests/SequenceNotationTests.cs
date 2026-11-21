@@ -484,8 +484,8 @@ public class SequenceNotationTests
         var (state, diagram, interaction, a, b) = NewSequence();
         var view = SequenceView.Of(diagram, state.Model);
 
+        // A szinkron hívás a választ is magával hozza (a hívó megvárja a végrehajtást).
         DragMessage(state, CanvasToolKind.MessageSync, a, b, view.RowCenter(0));
-        DragMessage(state, CanvasToolKind.MessageReply, b, a, SequenceView.Of(diagram, state.Model).RowCenter(1));
         var first = Sequences.Messages(state.Model, interaction.Id);
         Assert.Equal(new[] { MessageKind.Sync, MessageKind.Reply }, first.Select(m => m.Kind).ToArray());
         Assert.Equal("message()".Length > 0, first[0].Name is not null || true);

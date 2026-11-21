@@ -987,6 +987,10 @@ public sealed class CanvasView
                 surface.Rect(targetNode.Position, targetNode.Position + targetNode.Size, NotationStyle.Accent, new Color(0, 0, 0, 0), 3f);
         }
 
+        // Üzenet áthúzása közben a cél sora vezetővonallal jelenik meg.
+        if (select.EdgeDragY is { } guideY && notation.ContentBounds(diagram, model) is { } guideBounds)
+            surface.Line(new Vector2(guideBounds.Min.X - 20f, guideY), new Vector2(guideBounds.Max.X + 20f, guideY), NotationStyle.Accent, 1.5f);
+
         // Keretes kijelölés.
         if (select.RubberBand is { } band)
             surface.Rect(band.Min, band.Max, NotationStyle.Accent, NotationStyle.AccentFill, 1f);
