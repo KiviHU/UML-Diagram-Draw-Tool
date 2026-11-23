@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <rect x="8" y="8" width="240" height="240" rx="48" fill="#2b5fb4"/>
+  <!-- szülő osztály -->
+  <rect x="78" y="34" width="100" height="64" rx="6" fill="#ffffff"/>
+  <rect x="78" y="34" width="100" height="22" rx="6" fill="#cfe0fa"/>
+  <rect x="78" y="48" width="100" height="8" fill="#cfe0fa"/>
+  <line x1="78" y1="56" x2="178" y2="56" stroke="#2b5fb4" stroke-width="5"/>
+  <line x1="92" y1="76" x2="150" y2="76" stroke="#2b5fb4" stroke-width="6" stroke-linecap="round"/>
+  <!-- általánosítás: vonal üres háromszögű nyílheggyel -->
+  <line x1="128" y1="154" x2="128" y2="126" stroke="#ffffff" stroke-width="7"/>
+  <polygon points="128,98 108,126 148,126" fill="#2b5fb4" stroke="#ffffff" stroke-width="7" stroke-linejoin="round"/>
+  <!-- leszármazott osztály -->
+  <rect x="78" y="154" width="100" height="68" rx="6" fill="#ffffff"/>
+  <rect x="78" y="154" width="100" height="22" rx="6" fill="#cfe0fa"/>
+  <rect x="78" y="168" width="100" height="8" fill="#cfe0fa"/>
+  <line x1="78" y1="176" x2="178" y2="176" stroke="#2b5fb4" stroke-width="5"/>
+  <line x1="92" y1="194" x2="150" y2="194" stroke="#2b5fb4" stroke-width="6" stroke-linecap="round"/>
+  <line x1="92" y1="208" x2="138" y2="208" stroke="#2b5fb4" stroke-width="6" stroke-linecap="round"/>
+</svg>

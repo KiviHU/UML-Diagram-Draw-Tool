@@ -175,7 +175,7 @@ A munkafájl a saját `.umlproj` JSON, az XMI csak cserefájl. Ennek az az oka, 
 
 ## Felhasználói felület és interakció
 
-Egy ablak, négy panellel. Az elrendezés az `imgui.ini` fájlba mentődik. A panelek dokkolhatók: egymáshoz és az ablakkerethez tapadnak, fülekbe rendezhetők és áthúzhatók. Az alapelrendezés: modellböngésző balra, vászon középen, tulajdonságok alul; a Nézet menü visszaállítja.
+Egy ablak, négy panellel. Az elrendezés az `imgui.ini` fájlba mentődik, a felhasználói adatmappába (`%APPDATA%\UmlTool`, Linuxon `~/.config/UmlTool`), nem a munkamappába. A panelek dokkolhatók: egymáshoz és az ablakkerethez tapadnak, fülekbe rendezhetők és áthúzhatók. Az alapelrendezés: modellböngésző balra, vászon középen, tulajdonságok alul; a Nézet menü visszaállítja.
 
 - **Menüsor:** Fájl (Új, Megnyitás, Mentés, XMI import/export, Kép export), Szerkesztés, Nézet, Diagram, Súgó.
 - **Modellböngésző (balra):** a modell fája és a diagramok listája. Egy elem a fából a vászonra húzható.

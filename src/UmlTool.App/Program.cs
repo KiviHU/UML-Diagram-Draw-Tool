@@ -39,6 +39,8 @@ internal static unsafe class Program
             return 1;
         }
 
+        WindowIcon.Apply(window);
+
         // A gyorsított megjelenítés a kívánatos; GPU nélküli környezetben (virtuális gép, xvfb, CI) szoftveres a tartalék.
         var renderer = IntPtr.Zero;
         foreach (var flags in new[]

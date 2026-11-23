@@ -74,6 +74,55 @@ jobs:
           chmod +x publish/linux-x64/UmlTool
           xvfb-run -a --server-args="-screen 0 1280x800x24" ./publish/linux-x64/UmlTool --smoke
 
+      # A telepítők a csomag gyökerébe kerülnek (a ZIP kibontása után közvetlenül futtathatók), és CI-n is kipróbáljuk őket.
+      - name: Add installer (Windows)
+        if: matrix.rid == 'win-x64'
+        shell: bash
+        run: cp installer/windows/install.ps1 installer/windows/install.cmd publish/win-x64/
+
+      - name: Add installer (Linux)
+        if: matrix.rid == 'linux-x64'
+        shell: bash
+        run: |
+          cp installer/linux/install.sh publish/linux-x64/
+          chmod +x publish/linux-x64/install.sh
+
+      - name: Installer test (Windows)
+        if: matrix.rid == 'win-x64'
+        shell: pwsh
+        run: |
+          ./publish/win-x64/install.ps1 -Desktop
+          $dir = Join-Path $env:LOCALAPPDATA 'Programs\UmlTool'
+          foreach ($f in 'UmlTool.exe', 'THIRD-PARTY-NOTICES.txt', 'Assets\Icon\umltool.ico') {
+            if (-not (Test-Path (Join-Path $dir $f))) { throw "Hiányzik a telepítésből: $f" }
+          }
+          if (-not (Test-Path (Join-Path ([Environment]::GetFolderPath('Programs')) 'UML Diagram Draw Tool.lnk'))) { throw 'Hiányzik a Start menü parancsikon' }
+          if (-not (Test-Path 'HKCU:\Software\Classes\.umlproj')) { throw 'Hiányzik a .umlproj társítás' }
+          if (-not (Test-Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\UmlTool')) { throw 'Hiányzik az Alkalmazások és funkciók bejegyzés' }
+          & "$dir\UmlTool.exe" --smoke
+          if ($LASTEXITCODE -ne 0) { throw 'A telepített alkalmazás önellenőrzése sikertelen' }
+          & "$dir\install.ps1" -Uninstall
+          Start-Sleep -Seconds 5
+          if (Test-Path $dir) { throw 'Az eltávolítás után a telepítési mappa megmaradt' }
+          if (Test-Path 'HKCU:\Software\Classes\.umlproj') { throw 'Az eltávolítás után a társítás megmaradt' }
+
+      - name: Installer test (Linux)
+        if: matrix.rid == 'linux-x64'
+        env:
+          UMLTOOL_VIDEODRIVER: x11
+        run: |
+          export HOME="$(mktemp -d)"
+          unset XDG_DATA_HOME XDG_CONFIG_HOME
+          (cd publish/linux-x64 && ./install.sh)
+          test -x "$HOME/.local/bin/umltool"
+          test -f "$HOME/.local/share/applications/umltool.desktop"
+          test -f "$HOME/.local/share/icons/hicolor/256x256/apps/umltool.png"
+          test -f "$HOME/.local/share/UmlTool/THIRD-PARTY-NOTICES.txt"
+          xvfb-run -a --server-args="-screen 0 1280x800x24" "$HOME/.local/bin/umltool" --smoke
+          "$HOME/.local/share/UmlTool/install.sh" --uninstall
+          test ! -e "$HOME/.local/share/UmlTool"
+          test ! -e "$HOME/.local/bin/umltool"
+
       - name: Package
         shell: bash
         run: |
