@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Runtime.InteropServices;
 using Hexa.NET.ImGui;
 using SDL2;
 using UmlTool.App.Localization;
@@ -38,6 +39,8 @@ internal static unsafe class Program
             return 1;
         }
 
+        WindowIcon.Apply(window);
+
         // A gyorsított megjelenítés a kívánatos; GPU nélküli környezetben (virtuális gép, xvfb, CI) szoftveres a tartalék.
         var renderer = IntPtr.Zero;
         foreach (var flags in new[]
@@ -63,6 +66,25 @@ internal static unsafe class Program
         // Dokkolás: a panelek egymáshoz és az ablakkerethez tapadnak, fülekbe rendezhetők és áthúzhatók.
         // Önálló OS-ablakok (ViewportsEnable) nincsenek bekapcsolva: az ablakok az alkalmazáson belül maradnak.
         io.ConfigFlags |= ImGuiConfigFlags.DockingEnable;
+        // Az elrendezés (imgui.ini) a felhasználói adatmappába kerül, nem az aktuális munkamappába: így nem szemetel
+        // a megnyitott fájlok mellett, és az indítás helyétől függetlenül ugyanaz az elrendezés töltődik be.
+        // Az ImGui az útvonalat a környezet élettartamáig használja, ezért natív memóriába másoljuk.
+        // Az önteszt (--smoke) nem ír elrendezést: a CI-n és a felhasználó gépén sem módosíthatja a mentett nézetet.
+        var iniPath = IntPtr.Zero;
+        io.IniFilename = null; // az ImGui alapértelmezése a munkamappa imgui.ini-je volna
+        if (!args.Contains("--smoke"))
+        {
+            try
+            {
+                Directory.CreateDirectory(UserSettings.DataDirectory);
+                iniPath = Marshal.StringToCoTaskMemUTF8(Path.Combine(UserSettings.DataDirectory, "imgui.ini"));
+                io.IniFilename = (byte*)iniPath;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                // az elrendezés nem menthető, de az alkalmazás fut
+            }
+        }
         FontSetup.Load(io);
 
         using var imguiRenderer = new ImGuiSdlRenderer(renderer);
@@ -143,7 +165,8 @@ internal static unsafe class Program
         // sor nem fut le, így a mentés megmarad.
         if (!state.RecoveryHold) state.DiscardRecovery(); // a még el nem döntött helyreállítást nem töröljük
 
-        ImGui.DestroyContext();
+        ImGui.DestroyContext(); // itt menti az ImGui az elrendezést
+        if (iniPath != IntPtr.Zero) Marshal.FreeCoTaskMem(iniPath);
         SDL.SDL_DestroyRenderer(renderer);
         SDL.SDL_DestroyWindow(window);
         SDL.SDL_Quit();

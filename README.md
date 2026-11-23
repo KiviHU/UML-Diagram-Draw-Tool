@@ -14,6 +14,21 @@ A kiadások (GitHub → Releases) **önálló csomagok**: nem kell hozzá .NET t
 
 Fájl megnyitása indításkor: `UmlTool fajl.umlproj` (vagy `.xmi`).
 
+### Telepítő (opcionális)
+
+A csomagban egy felhasználói telepítő is van, rendszergazdai jog nélkül: másolja a programot, parancsikont tesz a Start menübe
+illetve az alkalmazásmenübe, ikont ad az alkalmazásnak, és társítja a `.umlproj` fájlokat.
+
+- **Windows:** dupla kattintás az `install.cmd`-re (vagy `./install.ps1`; `-Desktop` Asztali parancsikonnal). Telepítési hely:
+  `%LOCALAPPDATA%\Programs\UmlTool`. Eltávolítás: Alkalmazások és funkciók, vagy `install.cmd -Uninstall`.
+- **Linux:** `./install.sh`. Telepítési hely: `~/.local/share/UmlTool`, parancs: `umltool`. Eltávolítás: `./install.sh --uninstall`.
+
+Az eltávolítás a beállításaidat és a helyreállítási mentést megtartja (`--purge` / `-Purge` törli őket is).
+A beállítások, a panelek elrendezése (`imgui.ini`), a nyelvi csomagok és az automatikus mentés helye:
+`%APPDATA%\UmlTool` Windowson, `~/.config/UmlTool` Linuxon (az `UMLTOOL_DATA` környezeti változóval áthelyezhető).
+
+A harmadik felek licencei a csomagban a `THIRD-PARTY-NOTICES.txt` fájlban vannak.
+
 ## Használat röviden
 
 | Mit | Hogyan |

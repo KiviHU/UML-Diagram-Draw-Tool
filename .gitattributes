@@ -1,0 +1,4 @@
+# A telepítőszkriptek sorvége a célrendszeré marad (a CRLF-es .sh Linuxon nem fut, az LF-es .cmd Windowson megbízhatatlan).
+*.sh  text eol=lf
+*.cmd text eol=crlf
+*.ps1 text eol=crlf

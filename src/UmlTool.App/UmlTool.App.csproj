@@ -4,6 +4,8 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <RootNamespace>UmlTool.App</RootNamespace>
     <AssemblyName>UmlTool</AssemblyName>
+    <!-- Az exe ikonja (Windows: Explorer, tálca; az SDL az ablakikont is ebből veszi). -->
+    <ApplicationIcon>Assets\Icon\umltool.ico</ApplicationIcon>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="ppy.SDL2-CS" Version="1.0.741-alpha" />
@@ -18,5 +20,7 @@
   </ItemGroup>
   <ItemGroup>
     <None Include="Assets\**" CopyToOutputDirectory="PreserveNewest" LinkBase="Assets" />
+    <!-- A terjesztett csomagban ott a harmadik felek licencjegyzéke (SDL2, ImGui, Noto Sans, .NET stb.). -->
+    <None Include="..\..\THIRD-PARTY-NOTICES.txt" CopyToOutputDirectory="PreserveNewest" Link="THIRD-PARTY-NOTICES.txt" />
   </ItemGroup>
 </Project>
