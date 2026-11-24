@@ -62,7 +62,9 @@ jobs:
       - name: Smoke test (Windows)
         if: matrix.rid == 'win-x64'
         shell: pwsh
-        run: ./publish/win-x64/UmlTool.exe --smoke
+        # Az ablakos (WinExe) program indítását a PowerShell nem várja meg: a "| Out-Null" kivárja a kilépést, így az
+        # $LASTEXITCODE (és a lépés eredménye) az önteszté.
+        run: ./publish/win-x64/UmlTool.exe --smoke | Out-Null
 
       - name: Smoke test (Linux, virtual display)
         if: matrix.rid == 'linux-x64'
@@ -99,7 +101,7 @@ jobs:
           if (-not (Test-Path (Join-Path ([Environment]::GetFolderPath('Programs')) 'UML Diagram Draw Tool.lnk'))) { throw 'Hiányzik a Start menü parancsikon' }
           if (-not (Test-Path 'HKCU:\Software\Classes\.umlproj')) { throw 'Hiányzik a .umlproj társítás' }
           if (-not (Test-Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\UmlTool')) { throw 'Hiányzik az Alkalmazások és funkciók bejegyzés' }
-          & "$dir\UmlTool.exe" --smoke
+          & "$dir\UmlTool.exe" --smoke | Out-Null
           if ($LASTEXITCODE -ne 0) { throw 'A telepített alkalmazás önellenőrzése sikertelen' }
           & "$dir\install.ps1" -Uninstall
           Start-Sleep -Seconds 5

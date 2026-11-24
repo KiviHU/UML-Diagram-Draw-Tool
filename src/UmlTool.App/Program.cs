@@ -12,6 +12,8 @@ internal static unsafe class Program
 {
     private static int Main(string[] args)
     {
+        ParentConsole.Attach();
+
         // Linuxon a Wayland-hibák ellen: UMLTOOL_VIDEODRIVER=x11 kényszeríti az X11-et.
         var videoDriver = Environment.GetEnvironmentVariable("UMLTOOL_VIDEODRIVER");
         if (!string.IsNullOrEmpty(videoDriver))
