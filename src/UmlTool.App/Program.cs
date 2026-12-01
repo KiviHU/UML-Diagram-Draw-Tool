@@ -106,6 +106,9 @@ internal static unsafe class Program
         var state = new AppState(recovery) { RecoveryHold = pendingRecovery is not null };
         if (args.Length > 0) state.OpenFromPath(args[0]); // fájl megnyitása parancssorból (pl. "Megnyitás ezzel")
         var ui = new MainUi(state, settings, pendingRecovery);
+        // Első indításkor (a csomagból, parancsikon nélkül) felajánljuk a parancsikont; az önteszt nem kérdez.
+        if (!smoke && Shortcuts.ShouldOffer(settings.ShortcutOffered, AppContext.BaseDirectory, Shortcuts.DefaultLocations()))
+            ui.OfferShortcut();
         string? lastTitle = null;
         var smokeTest = smoke ? new SmokeTest(state) : null;
 

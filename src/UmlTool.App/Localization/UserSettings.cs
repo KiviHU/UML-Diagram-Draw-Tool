@@ -23,6 +23,9 @@ public sealed class UserSettings
     [JsonConverter(typeof(JsonStringEnumConverter<Visibility>))]
     public Visibility DefaultOperationVisibility { get; set; } = Visibility.Public;
 
+    /// <summary>Igaz, ha a parancsikon létrehozását már felajánlottuk (csak az első indításkor kérdezünk).</summary>
+    public bool ShortcutOffered { get; set; }
+
     /// <summary>A legutóbb használt mappa a fájlválasztókhoz (megnyitás, mentés, import, export).</summary>
     public string? LastDirectory { get; set; }
 
