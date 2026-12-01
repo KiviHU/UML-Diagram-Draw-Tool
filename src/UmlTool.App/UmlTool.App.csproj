@@ -1,6 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>Exe</OutputType>
+    <!-- Windowson ablakos alkalmazás: indításkor nem nyit parancssori ablakot (a parancssori kimenet a ParentConsole-ból jön). -->
+    <OutputType Condition="$(RuntimeIdentifier.StartsWith('win')) Or ('$(RuntimeIdentifier)' == '' And $([MSBuild]::IsOSPlatform('Windows')))">WinExe</OutputType>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <RootNamespace>UmlTool.App</RootNamespace>
     <AssemblyName>UmlTool</AssemblyName>

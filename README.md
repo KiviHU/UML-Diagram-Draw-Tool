@@ -37,7 +37,7 @@ A harmadik felek licencei a csomagban a `THIRD-PARTY-NOTICES.txt` fájlban vanna
 | Elem felvétele | eszköztár gombja, majd kattintás a vászonra; vagy jobb gomb a vásznon |
 | Kapcsolat | a kapcsolat eszköze, majd húzás az egyik elemről a másikra |
 | Szerkesztés | dupla kattintás vagy F2 a névre; a részletek a Tulajdonságok panelen |
-| Törlés | Del (diagramról), Shift+Del (a modellből is) |
+| Törlés | Del (a modellből is), Shift+Del (csak a diagramról); a modellböngészőben jobb gomb vagy Del |
 | Visszavonás | Ctrl+Z, Ctrl+Y (minden művelet visszavonható) |
 | Másolás | Ctrl+C / X / V (osztály- és aktivitásdiagramon) |
 | Automatikus elrendezés | Ctrl+L |
