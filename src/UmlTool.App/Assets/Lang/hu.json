@@ -88,7 +88,7 @@
   "canvas.fit": "Illesztés az ablakhoz",
   "canvas.hint": "Válassz eszközt fent, vagy jobb gombbal vegyél fel elemet.",
   "props.addAttribute": "+ attribútum, pl. - nev: String [0..1]",
-  "props.addOperation": "+ művelet, pl. + szamol(x: int): double",
+  "props.addOperation": "+ művelet, pl. fut vagy szamol(x: int): double",
   "syntax.EmptyName": "Hiányzik a név.",
   "syntax.InvalidName": "A név nem érvényes.",
   "syntax.MissingClosingParenthesis": "A paraméterlistához ( és ) kell.",
