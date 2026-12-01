@@ -58,6 +58,12 @@ public static class NotationStyle
 
     public const float TextSize = 12f;
     public const float NameSize = 14f;
+
+    /// <summary>Az osztály, interfész, felsorolás és csomag neve a fejlécben: nagyobb, és vastagítva rajzolódik.</summary>
+    public const float ClassNameSize = 16f;
+
+    /// <summary>A vastagítás eltolása: a csomagban nincs félkövér betű, ezért a nevet kétszer, ennyivel eltolva rajzoljuk.</summary>
+    public const float BoldOffset = 0.6f;
     public const float StereotypeSize = 11f;
     public const float LabelSize = 11f;
 

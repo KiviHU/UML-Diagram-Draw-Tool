@@ -43,7 +43,7 @@ public sealed class ClassNotation : INotationRenderer
     private static Vector2 MeasureEnumeration(UmlEnumeration e, IDrawSurface s)
     {
         var width = Math.Max(NotationStyle.MinWidth,
-            s.MeasureText(e.Name ?? "", NotationStyle.NameSize).X + 2 * NotationStyle.Padding);
+            NameWidth(s, e.Name ?? "") + 2 * NotationStyle.Padding);
         foreach (var literal in e.Literals)
             width = Math.Max(width, s.MeasureText(literal, NotationStyle.TextSize).X + 2 * NotationStyle.Padding);
 
@@ -52,7 +52,7 @@ public sealed class ClassNotation : INotationRenderer
 
     private static float HeaderWidth(UmlClassifier c, IDrawSurface s)
     {
-        var width = s.MeasureText(DisplayName(c), NotationStyle.NameSize).X;
+        var width = NameWidth(s, DisplayName(c));
         if (Stereotype(c) is { } stereotype)
             width = Math.Max(width, s.MeasureText(stereotype, NotationStyle.StereotypeSize).X);
         return width + 2 * NotationStyle.Padding;
@@ -105,7 +105,7 @@ public sealed class ClassNotation : INotationRenderer
             CenteredText(s, min.X, max.X, y, stereotype, NotationStyle.StereotypeSize, NotationStyle.TextMuted);
             y += NotationStyle.HeaderLine - 4;
         }
-        CenteredText(s, min.X, max.X, y, DisplayName(c), NotationStyle.NameSize, NotationStyle.Text);
+        HeaderName(s, min.X, max.X, y - 1, DisplayName(c));
 
         var attributes = c.Properties.Select(p => (Text: UmlSyntax.Display(p), p.IsStatic)).ToList();
         var operations = c.Operations.Select(o => (Text: UmlSyntax.Display(o), o.IsStatic)).ToList();
@@ -128,7 +128,7 @@ public sealed class ClassNotation : INotationRenderer
 
         var y = min.Y + NotationStyle.Padding - 2;
         CenteredText(s, min.X, max.X, y, "«enumeration»", NotationStyle.StereotypeSize, NotationStyle.TextMuted);
-        CenteredText(s, min.X, max.X, y + NotationStyle.HeaderLine - 4, e.Name ?? "", NotationStyle.NameSize, NotationStyle.Text);
+        HeaderName(s, min.X, max.X, y + NotationStyle.HeaderLine - 5, e.Name ?? "");
 
         var top = min.Y + 2 * NotationStyle.HeaderLine + 2 * NotationStyle.Padding - 4;
         s.Line(new Vector2(min.X, top), new Vector2(max.X, top), stroke, 1f);
@@ -143,7 +143,7 @@ public sealed class ClassNotation : INotationRenderer
         s.Rect(min, min + tab, stroke, NotationStyle.HeaderFill, thickness);
         s.Rect(new Vector2(min.X, min.Y + tab.Y), max, stroke, NotationStyle.NodeFill, thickness);
         s.PushClip(min, max);
-        CenteredText(s, min.X, max.X, min.Y + tab.Y + 8, p.Name ?? "", NotationStyle.NameSize, NotationStyle.Text);
+        HeaderName(s, min.X, max.X, min.Y + tab.Y + 7, p.Name ?? "");
         s.PopClip();
     }
 
@@ -163,6 +163,17 @@ public sealed class ClassNotation : INotationRenderer
             }
             y += NotationStyle.RowHeight;
         }
+    }
+
+    private static float NameWidth(IDrawSurface s, string name) =>
+        s.MeasureText(name, NotationStyle.ClassNameSize).X + NotationStyle.BoldOffset;
+
+    /// <summary>A fejléc neve középre, kiemelve (nagyobb betű, vastagítás).</summary>
+    private static void HeaderName(IDrawSurface s, float left, float right, float y, string name)
+    {
+        var x = left + (right - left - NameWidth(s, name)) / 2;
+        s.Text(new Vector2(x, y), name, NotationStyle.Text, NotationStyle.ClassNameSize);
+        s.Text(new Vector2(x + NotationStyle.BoldOffset, y), name, NotationStyle.Text, NotationStyle.ClassNameSize);
     }
 
     private static void CenteredText(IDrawSurface s, float left, float right, float y, string text, float size, Color color)
