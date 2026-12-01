@@ -57,9 +57,9 @@ public static class UmlSyntax
         _ => '~',
     };
 
-    public static ParseResult<PropertySignature> ParseProperty(string text)
+    public static ParseResult<PropertySignature> ParseProperty(string text, Visibility defaultVisibility = Visibility.Private)
     {
-        var (visibility, isStatic, _, rest) = ReadPrefix(text.Trim(), Visibility.Private);
+        var (visibility, isStatic, _, rest) = ReadPrefix(text.Trim(), defaultVisibility);
 
         var name = ReadName(ref rest);
         if (name.Length == 0)
@@ -97,9 +97,9 @@ public static class UmlSyntax
         return new(new PropertySignature(visibility, name, type, multiplicity, defaultValue, isStatic), SyntaxError.None);
     }
 
-    public static ParseResult<OperationSignature> ParseOperation(string text)
+    public static ParseResult<OperationSignature> ParseOperation(string text, Visibility defaultVisibility = Visibility.Public)
     {
-        var (visibility, isStatic, isAbstract, rest) = ReadPrefix(text.Trim(), Visibility.Public);
+        var (visibility, isStatic, isAbstract, rest) = ReadPrefix(text.Trim(), defaultVisibility);
 
         var name = ReadName(ref rest);
         if (name.Length == 0)
