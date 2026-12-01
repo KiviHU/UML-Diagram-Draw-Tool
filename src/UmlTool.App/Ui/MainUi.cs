@@ -662,7 +662,7 @@ public sealed class MainUi
         Txt.Wrapped(Loc.T("props.relation", first, second));
         ImGui.Spacing();
 
-        foreach (var (actorEnd, name) in new[] { (true, first), (false, second) })
+        void DrawMultiplicityEnd(bool actorEnd, string name)
         {
             Txt.Disabled(Loc.T("props.end", name));
             TextField("ucmult" + (actorEnd ? "1" : "2"), Loc.T("props.multiplicity"), association,
@@ -674,7 +674,31 @@ public sealed class MainUi
                     return command;
                 }, UseCases.DefaultMultiplicity);
         }
+
+        DrawEndsSideBySide("##uc_ends", () => DrawMultiplicityEnd(true, first), () => DrawMultiplicityEnd(false, second));
         if (_memberError is not null) Txt.Wrapped(_memberError);
+    }
+
+    /// <summary>Ennél keskenyebb panelen a két vég egymás alatt marad, hogy a mezők ne zsugorodjanak olvashatatlanná.</summary>
+    private const float MinSideBySideWidth = 360f;
+
+    /// <summary>Az asszociáció két vége egymás mellett, két egyforma oszlopban (bal: az első, jobb: a második vég).</summary>
+    private static void DrawEndsSideBySide(string id, Action first, Action second)
+    {
+        if (ImGui.GetContentRegionAvail().X < MinSideBySideWidth
+            || !ImGui.BeginTable(id, 2, ImGuiTableFlags.SizingStretchSame | ImGuiTableFlags.BordersInnerV))
+        {
+            first();
+            ImGui.Spacing();
+            second();
+            return;
+        }
+
+        ImGui.TableNextColumn();
+        first();
+        ImGui.TableNextColumn();
+        second();
+        ImGui.EndTable();
     }
 
     // ---- asszociáció tulajdonságai ----
@@ -687,9 +711,9 @@ public sealed class MainUi
         Txt.Wrapped(Loc.T("props.relation", first, second));
         ImGui.Spacing();
 
-        DrawEnd(association, firstEnd: true, first);
-        ImGui.Spacing();
-        DrawEnd(association, firstEnd: false, second);
+        DrawEndsSideBySide("##assoc_ends",
+            () => DrawEnd(association, firstEnd: true, first),
+            () => DrawEnd(association, firstEnd: false, second));
         ImGui.Spacing();
 
         // A rombusz az első (End1) vég oldalán áll.
