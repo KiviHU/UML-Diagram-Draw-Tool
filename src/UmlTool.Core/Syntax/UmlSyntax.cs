@@ -106,6 +106,8 @@ public static class UmlSyntax
             return Fail<OperationSignature>(rest.Length == 0 ? SyntaxError.EmptyName : SyntaxError.InvalidName);
 
         rest = rest.TrimStart();
+        // A puszta név (vagy "név: Típus") paraméter nélküli művelet: a zárójelet magunk tesszük utána.
+        if (rest.Length == 0 || rest.StartsWith(':')) rest = "()" + rest;
         if (!rest.StartsWith('(')) return Fail<OperationSignature>(SyntaxError.MissingClosingParenthesis);
 
         var close = rest.IndexOf(')');
