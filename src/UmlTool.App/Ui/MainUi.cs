@@ -835,7 +835,9 @@ public sealed class MainUi
         }
         if (_focusAttribute) ImGui.SetKeyboardFocusHere();
         if (MemberInput("###add_attribute", "props.addAttribute", ref _attributeInput) is { } attribute)
-            AddMember(UmlSyntax.ParseProperty(attribute).Error, () => ClassDiagramCommands.AddProperty(classifier, attribute), ref _attributeInput);
+            AddMember(UmlSyntax.ParseProperty(attribute).Error,
+                () => ClassDiagramCommands.AddProperty(classifier, attribute, defaultVisibility: _settings.DefaultPropertyVisibility),
+                ref _attributeInput);
 
         ImGui.Spacing();
         Txt.Disabled(Loc.T("props.operations"));
@@ -848,7 +850,9 @@ public sealed class MainUi
         }
         if (_focusOperation) ImGui.SetKeyboardFocusHere();
         if (MemberInput("###add_operation", "props.addOperation", ref _operationInput) is { } operationText)
-            AddMember(UmlSyntax.ParseOperation(operationText).Error, () => ClassDiagramCommands.AddOperation(classifier, operationText), ref _operationInput);
+            AddMember(UmlSyntax.ParseOperation(operationText).Error,
+                () => ClassDiagramCommands.AddOperation(classifier, operationText, defaultVisibility: _settings.DefaultOperationVisibility),
+                ref _operationInput);
 
         if (_memberError is not null) Txt.Wrapped(_memberError);
     }
@@ -880,6 +884,23 @@ public sealed class MainUi
         if (items.Count == 0) return;
         Txt.Disabled(title);
         foreach (var line in items) Txt.Bullet(line);
+    }
+
+    /// <summary>Láthatóság-választó a beállításokban: a választás azonnal mentődik.</summary>
+    private void DrawVisibilityChoice(string labelKey, string id, UmlTool.Core.Model.Visibility current,
+        Action<UmlTool.Core.Model.Visibility> apply)
+    {
+        static string Name(UmlTool.Core.Model.Visibility v) => Loc.T("visibility." + v.ToString().ToLowerInvariant());
+
+        ImGui.SetNextItemWidth(180f);
+        if (!ImGui.BeginCombo(Loc.T(labelKey) + "###" + id, Name(current))) return;
+        foreach (var value in Enum.GetValues<UmlTool.Core.Model.Visibility>())
+        {
+            if (!ImGui.Selectable(Name(value) + "###" + id + value, value == current)) continue;
+            apply(value);
+            _settings.Save();
+        }
+        ImGui.EndCombo();
     }
 
     // ---- állapotsor ----
@@ -1099,6 +1120,12 @@ public sealed class MainUi
             _settings.Save();
         }
         ImGui.EndDisabled();
+
+        // Az új tagok láthatósága, ha a beírt szöveg elején nincs jel.
+        DrawVisibilityChoice("settings.defaultPropertyVisibility", "set_prop_vis", _settings.DefaultPropertyVisibility,
+            value => _settings.DefaultPropertyVisibility = value);
+        DrawVisibilityChoice("settings.defaultOperationVisibility", "set_op_vis", _settings.DefaultOperationVisibility,
+            value => _settings.DefaultOperationVisibility = value);
 
         var exportWithTheme = _settings.ExportWithTheme;
         if (ImGui.Checkbox(Loc.T("settings.exportWithTheme") + "###set_export_theme", ref exportWithTheme))

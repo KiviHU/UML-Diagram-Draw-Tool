@@ -51,9 +51,10 @@ public static class ClassDiagramCommands
     }
 
     /// <summary>Tulajdonság felvétele a "+ név: Típus [1..*] = érték" szövegből; hibás szövegnél null.</summary>
-    public static ICommand? AddProperty(UmlClassifier owner, string text, int? index = null)
+    public static ICommand? AddProperty(UmlClassifier owner, string text, int? index = null,
+        Visibility defaultVisibility = Visibility.Private)
     {
-        var parsed = UmlSyntax.ParseProperty(text);
+        var parsed = UmlSyntax.ParseProperty(text, defaultVisibility);
         if (!parsed.Ok) return null;
 
         var s = parsed.Value!;
@@ -67,9 +68,10 @@ public static class ClassDiagramCommands
     }
 
     /// <summary>Művelet felvétele a "+ név(a: int): Típus" szövegből; hibás szövegnél null.</summary>
-    public static ICommand? AddOperation(UmlClassifier owner, string text, int? index = null)
+    public static ICommand? AddOperation(UmlClassifier owner, string text, int? index = null,
+        Visibility defaultVisibility = Visibility.Public)
     {
-        var parsed = UmlSyntax.ParseOperation(text);
+        var parsed = UmlSyntax.ParseOperation(text, defaultVisibility);
         if (!parsed.Ok) return null;
 
         var s = parsed.Value!;

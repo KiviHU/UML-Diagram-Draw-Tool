@@ -1,4 +1,6 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
+using UmlTool.Core.Model;
 
 namespace UmlTool.App.Localization;
 
@@ -12,6 +14,14 @@ public sealed class UserSettings
 
     /// <summary>Igaz: a képexport az aktuális téma színeivel készül; hamis (alapérték): mindig a világos témával, fehér háttérrel.</summary>
     public bool ExportWithTheme { get; set; }
+
+    /// <summary>Az új tulajdonság láthatósága, ha a beírt szöveg elején nincs jel (+ - # ~). Alapérték: privát.</summary>
+    [JsonConverter(typeof(JsonStringEnumConverter<Visibility>))]
+    public Visibility DefaultPropertyVisibility { get; set; } = Visibility.Private;
+
+    /// <summary>Az új művelet láthatósága, ha a beírt szöveg elején nincs jel. Alapérték: publikus.</summary>
+    [JsonConverter(typeof(JsonStringEnumConverter<Visibility>))]
+    public Visibility DefaultOperationVisibility { get; set; } = Visibility.Public;
 
     /// <summary>A legutóbb használt mappa a fájlválasztókhoz (megnyitás, mentés, import, export).</summary>
     public string? LastDirectory { get; set; }
