@@ -12,6 +12,9 @@ A kiadások (GitHub → Releases) **önálló csomagok**: nem kell hozzá .NET t
 - **Linux:** csomagold ki a `UmlTool-linux-x64.zip`-et, `chmod +x UmlTool`, majd `./UmlTool`. Waylanden, ha a megjelenítés hibás,
   indítsd `UMLTOOL_VIDEODRIVER=x11 ./UmlTool` formában.
 
+Parancsikon telepítő nélkül: a kicsomagolt alkalmazás az első indításkor felajánlja a Start menü / alkalmazásmenü és az
+Asztal parancsikonját (később: Súgó → Parancsikon létrehozása).
+
 Fájl megnyitása indításkor: `UmlTool fajl.umlproj` (vagy `.xmi`).
 
 ### Telepítő (opcionális)

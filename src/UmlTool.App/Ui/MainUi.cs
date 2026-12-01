@@ -35,6 +35,13 @@ public sealed class MainUi
     private Action? _pendingAction;
     private bool _openDiscardDialog;
     private bool _openSettingsDialog;
+    private bool _openShortcutDialog;
+    private bool _shortcutDesktop = true;
+    private bool _shortcutMenu = true;
+    private string? _shortcutError;
+
+    /// <summary>A parancsikon-felajánló ablak megnyitása a következő képkockán (a helyreállítási kérdés után).</summary>
+    public void OfferShortcut() => _openShortcutDialog = true;
     private RecoveryInfo? _pendingRecovery;
     private bool _openRecoveryDialog;
 
@@ -376,6 +383,8 @@ public sealed class MainUi
 
         if (ImGui.BeginMenu(Loc.Id("menu.help", "menu_help")))
         {
+            if (ImGui.MenuItem(Loc.Id("menu.help.shortcut", "help_shortcut"))) _openShortcutDialog = true;
+            ImGui.Separator();
             Txt.Disabled(Loc.T("about.text"));
             ImGui.EndMenu();
         }
@@ -1022,6 +1031,7 @@ public sealed class MainUi
     private void DrawDialogs()
     {
         DrawRecoveryDialog();
+        DrawShortcutDialog();
         DrawDiscardDialog();
         DrawSettingsDialog();
 
@@ -1130,6 +1140,59 @@ public sealed class MainUi
             _state.DiscardRecovery();
             _pendingRecovery = null;
             ImGui.CloseCurrentPopup();
+        }
+        ImGui.EndPopup();
+    }
+
+    /// <summary>
+    /// Parancsikon felajánlása (első indításkor, illetve a Súgó menüből). Bármelyik válasz után nem kérdezünk többet magunktól.
+    /// </summary>
+    private void DrawShortcutDialog()
+    {
+        var id = Loc.Id("dialog.shortcut.title", "dialog_shortcut");
+        if (_openShortcutDialog && _pendingRecovery is null)
+        {
+            ImGui.OpenPopup(id);
+            _openShortcutDialog = false;
+            _shortcutError = null;
+        }
+
+        var open = true;
+        if (!ImGui.BeginPopupModal(id, ref open, ImGuiWindowFlags.AlwaysAutoResize)) return;
+
+        WrappedText(Loc.T("dialog.shortcut.text"));
+        ImGui.Spacing();
+        ImGui.Checkbox(Loc.Id("dialog.shortcut.menu", "shortcut_menu"), ref _shortcutMenu);
+        ImGui.Checkbox(Loc.Id("dialog.shortcut.desktop", "shortcut_desktop"), ref _shortcutDesktop);
+        if (_shortcutError is not null) WrappedText(Loc.T("dialog.shortcut.failed", _shortcutError));
+        ImGui.Spacing();
+
+        ImGui.BeginDisabled(!_shortcutMenu && !_shortcutDesktop);
+        var create = ImGui.Button(Loc.Id("dialog.shortcut.create", "shortcut_create"));
+        ImGui.EndDisabled();
+        ImGui.SameLine();
+        var later = ImGui.Button(Loc.Id("dialog.shortcut.later", "shortcut_later"));
+
+        if (create)
+        {
+            try
+            {
+                Platform.Shortcuts.Create(Environment.ProcessPath!, Platform.Shortcuts.DefaultLocations(), _shortcutMenu, _shortcutDesktop);
+                _shortcutError = null;
+                ImGui.CloseCurrentPopup();
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException
+                                           or System.Runtime.InteropServices.COMException)
+            {
+                _shortcutError = ex.Message;
+            }
+        }
+        if (later) ImGui.CloseCurrentPopup();
+
+        if ((create && _shortcutError is null) || later || !open)
+        {
+            _settings.ShortcutOffered = true;
+            _settings.Save();
         }
         ImGui.EndPopup();
     }
