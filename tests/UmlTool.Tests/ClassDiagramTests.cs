@@ -201,7 +201,7 @@ public class ClassDiagramTests
         => Assert.Equal(expected, UmlSyntax.ParseProperty(text).Error);
 
     [Theory]
-    [InlineData("+ foo", SyntaxError.MissingClosingParenthesis)]
+    [InlineData("+ foo bar", SyntaxError.MissingClosingParenthesis)]
     [InlineData("+ foo(a", SyntaxError.MissingClosingParenthesis)]
     [InlineData("+ foo(1x): int", SyntaxError.InvalidParameter)]
     [InlineData("+ foo() int", SyntaxError.UnexpectedText)]
