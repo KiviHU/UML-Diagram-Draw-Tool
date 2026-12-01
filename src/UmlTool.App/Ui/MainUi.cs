@@ -483,8 +483,16 @@ public sealed class MainUi
             {
                 if (element is UmlClassifier classifier)
                 {
-                    foreach (var property in classifier.Properties) Txt.Bullet(UmlSyntax.Format(property));
-                    foreach (var operation in classifier.Operations) Txt.Bullet(UmlSyntax.Format(operation));
+                    foreach (var property in classifier.Properties)
+                    {
+                        Txt.Bullet(UmlSyntax.Display(property));
+                        if (property.IsStatic) UnderlineLastItem(ImGui.GetTreeNodeToLabelSpacing());
+                    }
+                    foreach (var operation in classifier.Operations)
+                    {
+                        Txt.Bullet(UmlSyntax.Display(operation));
+                        if (operation.IsStatic) UnderlineLastItem(ImGui.GetTreeNodeToLabelSpacing());
+                    }
                 }
                 DrawChildren(element.Id.Value, children);
                 ImGui.TreePop();
@@ -831,7 +839,8 @@ public sealed class MainUi
             if (ImGui.SmallButton("x###rm_" + property.Id.Value))
                 _state.Stack.Execute(new RemoveItemCommand<UmlProperty>(Loc.T("command.removeMember"), classifier.Properties, property));
             ImGui.SameLine();
-            Txt.Text(UmlSyntax.Format(property));
+            Txt.Text(UmlSyntax.Display(property));
+            if (property.IsStatic) UnderlineLastItem();
         }
         if (_focusAttribute) ImGui.SetKeyboardFocusHere();
         if (MemberInput("###add_attribute", "props.addAttribute", ref _attributeInput) is { } attribute)
@@ -846,7 +855,8 @@ public sealed class MainUi
             if (ImGui.SmallButton("x###rm_" + operation.Id.Value))
                 _state.Stack.Execute(new RemoveItemCommand<UmlOperation>(Loc.T("command.removeMember"), classifier.Operations, operation));
             ImGui.SameLine();
-            Txt.Text(UmlSyntax.Format(operation));
+            Txt.Text(UmlSyntax.Display(operation));
+            if (operation.IsStatic) UnderlineLastItem();
         }
         if (_focusOperation) ImGui.SetKeyboardFocusHere();
         if (MemberInput("###add_operation", "props.addOperation", ref _operationInput) is { } operationText)
@@ -855,6 +865,15 @@ public sealed class MainUi
                 ref _operationInput);
 
         if (_memberError is not null) Txt.Wrapped(_memberError);
+    }
+
+    /// <summary>A most kirajzolt szöveg aláhúzása (statikus tag); a <paramref name="skip"/> a szöveg előtti rész (felsoroláspont).</summary>
+    private static void UnderlineLastItem(float skip = 0f)
+    {
+        var min = ImGui.GetItemRectMin();
+        var max = ImGui.GetItemRectMax();
+        ImGui.GetWindowDrawList().AddLine(new Vector2(min.X + skip, max.Y - 1f), new Vector2(max.X, max.Y - 1f),
+            ImGui.GetColorU32(ImGuiCol.Text));
     }
 
     /// <summary>Beviteli mező hinttel; Enterre visszaadja a szöveget.</summary>

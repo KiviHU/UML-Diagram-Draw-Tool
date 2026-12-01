@@ -87,7 +87,7 @@
   "canvas.delete.model": "Delete from model",
   "canvas.fit": "Fit to window",
   "canvas.hint": "Pick a tool above or right-click to add elements.",
-  "props.addAttribute": "+ attribute, e.g. - name: String [0..1]",
+  "props.addAttribute": "- name: String [0..1]  (# protected, static: underlined)",
   "props.addOperation": "+ operation, e.g. run or add(x: int): double",
   "syntax.EmptyName": "The name is missing.",
   "syntax.InvalidName": "The name is not valid.",

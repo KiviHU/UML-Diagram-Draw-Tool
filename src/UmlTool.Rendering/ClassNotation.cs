@@ -32,8 +32,8 @@ public sealed class ClassNotation : INotationRenderer
     private static Vector2 MeasureBox(UmlClassifier c, IDrawSurface s)
     {
         var width = Math.Max(NotationStyle.MinWidth, HeaderWidth(c, s));
-        var attributes = c.Properties.Select(UmlSyntax.Format).ToList();
-        var operations = c.Operations.Select(UmlSyntax.Format).ToList();
+        var attributes = c.Properties.Select(UmlSyntax.Display).ToList();
+        var operations = c.Operations.Select(UmlSyntax.Display).ToList();
         foreach (var line in attributes.Concat(operations))
             width = Math.Max(width, s.MeasureText(line, NotationStyle.TextSize).X + 2 * NotationStyle.Padding);
 
@@ -107,8 +107,8 @@ public sealed class ClassNotation : INotationRenderer
         }
         CenteredText(s, min.X, max.X, y, DisplayName(c), NotationStyle.NameSize, NotationStyle.Text);
 
-        var attributes = c.Properties.Select(p => (Text: UmlSyntax.Format(p), p.IsStatic)).ToList();
-        var operations = c.Operations.Select(o => (Text: UmlSyntax.Format(o), o.IsStatic)).ToList();
+        var attributes = c.Properties.Select(p => (Text: UmlSyntax.Display(p), p.IsStatic)).ToList();
+        var operations = c.Operations.Select(o => (Text: UmlSyntax.Display(o), o.IsStatic)).ToList();
 
         var attributesTop = min.Y + HeaderHeight(c);
         s.Line(new Vector2(min.X, attributesTop), new Vector2(max.X, attributesTop), stroke, 1f);
