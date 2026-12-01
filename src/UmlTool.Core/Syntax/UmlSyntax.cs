@@ -170,6 +170,16 @@ public static class UmlSyntax
     public static string Format(UmlOperation o) =>
         Format(new OperationSignature(o.Visibility, o.Name ?? "", o.Parameters, o.ReturnType, o.IsStatic, o.IsAbstract));
 
+    /// <summary>
+    /// A tag kijelzett szövege: a statikus tagot az UML (és a Modelio) aláhúzással jelöli, ezért a "static" szó itt elmarad;
+    /// az aláhúzást a megjelenítő adja. A <see cref="Format(UmlProperty)"/> a beírható, visszaolvasható alak.
+    /// </summary>
+    public static string Display(UmlProperty p) =>
+        Format(new PropertySignature(p.Visibility, p.Name ?? "", p.Type, p.Multiplicity, p.DefaultValue, IsStatic: false));
+
+    public static string Display(UmlOperation o) =>
+        Format(new OperationSignature(o.Visibility, o.Name ?? "", o.Parameters, o.ReturnType, IsStatic: false, o.IsAbstract));
+
     private static (Visibility, bool, bool, string) ReadPrefix(string s, Visibility fallback)
     {
         var isStatic = false;
