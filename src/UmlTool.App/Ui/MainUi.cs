@@ -398,6 +398,11 @@ public sealed class MainUi
         {
             var children = model.Elements.ToLookup(e => e.OwnerId?.Value ?? "");
 
+            // Del a böngészőben: a kijelölt elem törlése a modellből (a vászon Del-je csak a vászon fókuszában él).
+            if (ImGui.IsWindowFocused() && !ImGui.GetIO().WantTextInput && ImGui.IsKeyPressed(ImGuiKey.Delete)
+                && _state.CurrentElement() is { } current)
+                _pendingDelete = current.Id;
+
             if (ImGui.TreeNodeEx((model.Name ?? Loc.T("model.untitled")) + "###model_root", ImGuiTreeNodeFlags.DefaultOpen))
             {
                 DrawChildren("", children);
@@ -425,8 +430,17 @@ public sealed class MainUi
             }
         }
 
+        // A törlés a fa bejárása után történik, hogy rajzolás közben ne változzon a modell.
+        if (_pendingDelete is { } doomed)
+        {
+            _state.DeleteFromModel(doomed);
+            _pendingDelete = null;
+        }
+
         ImGui.End();
     }
+
+    private ElementId? _pendingDelete;
 
     private const float TreeIconScale = 0.8f;
 
@@ -458,6 +472,12 @@ public sealed class MainUi
             if (icon is { } elementIcon) DrawTreeIcon(elementIcon);
             if (element is UmlStateMachine) MachineDragSource(element.Id, element.Name ?? "");
             if (ImGui.IsItemClicked() && !ImGui.IsItemToggledOpen()) SelectFromBrowser(element);
+            if (ImGui.BeginPopupContextItem())
+            {
+                if (ImGui.MenuItem(Loc.Id("canvas.delete.model", "tree_delete"), "Del", false, _state.CanDeleteFromModel(element)))
+                    _pendingDelete = element.Id;
+                ImGui.EndPopup();
+            }
 
             if (open && hasChildren)
             {

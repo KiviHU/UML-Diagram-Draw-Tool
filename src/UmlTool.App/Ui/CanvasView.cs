@@ -453,7 +453,8 @@ public sealed class CanvasView
             _state.ActiveTool = CanvasToolKind.Select;
         }
 
-        if (ImGui.IsKeyPressed(ImGuiKey.Delete)) DeleteSelection(diagram, fromModel: io.KeyShift);
+        // A Del valóban töröl (a modellből is, így a böngészőből is eltűnik); a Shift+Del csak a diagramról veszi le.
+        if (ImGui.IsKeyPressed(ImGuiKey.Delete)) DeleteSelection(diagram, fromModel: !io.KeyShift);
 
         if (io.KeyCtrl && ImGui.IsKeyPressed(ImGuiKey.Key0)) FitView(diagram, size);
         if (io.KeyCtrl && ImGui.IsKeyPressed(ImGuiKey.W)) _closeActiveRequested = true; // a következő képkockán záródik
@@ -857,10 +858,10 @@ public sealed class CanvasView
         if (ImGui.MenuItem(Loc.Id("menu.edit.copy", "ctx_copy"), "Ctrl+C", false, hasSelection)) _state.CopySelection();
         if (ImGui.MenuItem(Loc.Id("menu.edit.paste", "ctx_paste"), "Ctrl+V", false, _state.CanPaste)) _state.Paste();
         ImGui.Separator();
-        if (ImGui.MenuItem(Loc.Id("canvas.delete.diagram", "ctx_del_diagram"), "Del", false, hasSelection))
-            DeleteSelection(diagram, fromModel: false);
-        if (ImGui.MenuItem(Loc.Id("canvas.delete.model", "ctx_del_model"), "Shift+Del", false, hasSelection))
+        if (ImGui.MenuItem(Loc.Id("canvas.delete.model", "ctx_del_model"), "Del", false, hasSelection))
             DeleteSelection(diagram, fromModel: true);
+        if (ImGui.MenuItem(Loc.Id("canvas.delete.diagram", "ctx_del_diagram"), "Shift+Del", false, hasSelection))
+            DeleteSelection(diagram, fromModel: false);
 
         ImGui.Separator();
         if (ImGui.MenuItem(Loc.Id("canvas.fit", "ctx_fit"), "Ctrl+0")) FitView(diagram, size);

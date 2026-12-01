@@ -494,6 +494,32 @@ public sealed class AppState
         return FocusedElement is { } focused ? Model.Find(focused) : null;
     }
 
+    /// <summary>
+    /// Törölhető-e az elem a modellből a böngészőből. A diagramok gyökerei (aktivitás, állapotgép, interakció) és a régiók nem:
+    /// nélkülük a diagram nem szerkeszthető tovább.
+    /// </summary>
+    public bool CanDeleteFromModel(UmlElement element) =>
+        element is not UmlRegion && Model.Find(element.Id) is not null && Model.Diagrams.All(d => d.Id != element.Id);
+
+    /// <summary>
+    /// Az elem törlése a modellből (minden diagramról is lekerül, a kapcsolataival együtt), egy visszavonási lépésben. Ez az
+    /// egyetlen út egy olyan elemhez, amely már egyik diagramon sincs rajta. Hamis, ha az elem nem törölhető.
+    /// </summary>
+    public bool DeleteFromModel(ElementId id)
+    {
+        if (Model.Find(id) is not { } element || !CanDeleteFromModel(element)) return false;
+
+        var commands = new List<ICommand> { new DeleteFromModelCommand(Model, id) };
+        // A szinkron hívással a válasza is megy, ahogy a vászonról törölve.
+        foreach (var diagram in Model.Diagrams.Where(d => d.Kind == DiagramKind.Sequence))
+            commands.AddRange(RepliesOf(diagram, new[] { id }).ToList().Select(reply => new DeleteFromModelCommand(Model, reply)));
+        Stack.Execute(commands.Count == 1 ? commands[0] : new CompositeCommand(commands[0].Name, commands.ToArray()));
+
+        foreach (var tab in _tabs) tab.Selection.Prune(tab.Diagram);
+        if (FocusedElement is { } focused && Model.Find(focused) is null) FocusedElement = null;
+        return true;
+    }
+
     private void Replace(UmlModel model, Diagram? diagram, string? path)
     {
         Model = model;
