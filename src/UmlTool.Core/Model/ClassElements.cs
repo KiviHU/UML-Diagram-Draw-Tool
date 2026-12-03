@@ -47,6 +47,9 @@ public sealed class UmlOperation : UmlElement
 
     public Visibility Visibility { get; set; } = Visibility.Public;
     public string? ReturnType { get; set; }
+
+    /// <summary>A visszatérési érték multiplicitása (pl. "*" vagy "0..1", ha a művelet tömböt/listát ad); típus nélkül értelmetlen.</summary>
+    public string? ReturnMultiplicity { get; set; }
     public List<UmlParameter> Parameters { get; } = new();
     public bool IsStatic { get; set; }
     public bool IsAbstract { get; set; }

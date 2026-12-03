@@ -165,7 +165,7 @@ public static class Clipboard
                 {
                     var operation = new UmlOperation(id == classifier.Id ? o.Id : ElementId.New())
                     {
-                        Name = o.Name, OwnerId = id, Visibility = o.Visibility, ReturnType = o.ReturnType,
+                        Name = o.Name, OwnerId = id, Visibility = o.Visibility, ReturnType = o.ReturnType, ReturnMultiplicity = o.ReturnMultiplicity,
                         IsStatic = o.IsStatic, IsAbstract = o.IsAbstract,
                     };
                     operation.Parameters.AddRange(o.Parameters.Select(x => new UmlParameter(x.Name, x.Type)));

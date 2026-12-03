@@ -26,7 +26,7 @@ public sealed record PropertySignature(
 
 public sealed record OperationSignature(
     Visibility Visibility, string Name, IReadOnlyList<UmlParameter> Parameters, string? ReturnType,
-    bool IsStatic, bool IsAbstract);
+    bool IsStatic, bool IsAbstract, string? ReturnMultiplicity = null);
 
 /// <summary>
 /// UML-szintaxis: "+ név: Típus [0..1] = érték" és "+ név(a: int, b): Típus".
@@ -116,13 +116,23 @@ public static class UmlSyntax
         return new(new PropertySignature(visibility, name, type, multiplicity, defaultValue, isStatic), SyntaxError.None);
     }
 
-    /// <summary>Művelet a "név(a: int, b): Típus" szövegből; a <paramref name="returnType"/> (ha nem üres) felülírja a szövegbe írt visszatérési típust.</summary>
+    /// <summary>
+    /// Művelet a "név(a: int, b): Típus [mult]" szövegből; a <paramref name="returnType"/> és a <paramref name="returnMultiplicity"/>
+    /// (ha nem üres) felülírja a szövegbe írtat. A "[...]" csak akkor multiplicitás, ha érvényes ("int[]" típus marad).
+    /// </summary>
     public static ParseResult<OperationSignature> ParseOperation(string text, Visibility defaultVisibility = Visibility.Public,
-        string? returnType = null)
+        string? returnType = null, string? returnMultiplicity = null)
     {
         var parsed = ParseOperationText(text, defaultVisibility);
-        if (!parsed.Ok || string.IsNullOrWhiteSpace(returnType)) return parsed;
-        return new(parsed.Value! with { ReturnType = returnType.Trim() }, SyntaxError.None);
+        if (!parsed.Ok) return parsed;
+
+        var value = parsed.Value!;
+        if (!string.IsNullOrWhiteSpace(returnType)) value = value with { ReturnType = returnType.Trim() };
+        if (!string.IsNullOrWhiteSpace(returnMultiplicity)) value = value with { ReturnMultiplicity = returnMultiplicity.Trim() };
+        if (!IsValidMultiplicity(value.ReturnMultiplicity)) return Fail<OperationSignature>(SyntaxError.InvalidMultiplicity);
+        // Típus nélkül a multiplicitásnak nincs mire vonatkoznia: nem tároljuk.
+        if (value.ReturnType is null) value = value with { ReturnMultiplicity = null };
+        return new(value, SyntaxError.None);
     }
 
     private static ParseResult<OperationSignature> ParseOperationText(string text, Visibility defaultVisibility)
@@ -157,10 +167,17 @@ public static class UmlSyntax
         }
 
         rest = rest[(close + 1)..].Trim();
-        string? returnType = null;
+        string? returnType = null, returnMultiplicity = null;
         if (rest.StartsWith(':'))
         {
             returnType = rest[1..].Trim();
+            var open = returnType.LastIndexOf('[');
+            if (open >= 0 && returnType.EndsWith(']') && returnType[(open + 1)..^1].Trim() is { Length: > 0 } bracket
+                && IsValidMultiplicity(bracket))
+            {
+                returnMultiplicity = bracket;
+                returnType = returnType[..open].Trim();
+            }
             if (returnType.Length == 0) returnType = null;
         }
         else if (rest.Length > 0)
@@ -168,7 +185,7 @@ public static class UmlSyntax
             return Fail<OperationSignature>(SyntaxError.UnexpectedText);
         }
 
-        return new(new OperationSignature(visibility, name, parameters, returnType, isStatic, isAbstract), SyntaxError.None);
+        return new(new OperationSignature(visibility, name, parameters, returnType, isStatic, isAbstract, returnMultiplicity), SyntaxError.None);
     }
 
     public static string Format(PropertySignature p)
@@ -190,7 +207,11 @@ public static class UmlSyntax
         sb.Append(VisibilityChar(o.Visibility)).Append(' ').Append(o.Name).Append('(');
         sb.Append(string.Join(", ", o.Parameters.Select(p => p.Type is null ? p.Name : p.Name + ": " + p.Type)));
         sb.Append(')');
-        if (o.ReturnType is not null) sb.Append(": ").Append(o.ReturnType);
+        if (o.ReturnType is not null)
+        {
+            sb.Append(": ").Append(o.ReturnType);
+            if (o.ReturnMultiplicity is not null) sb.Append(" [").Append(o.ReturnMultiplicity).Append(']');
+        }
         return sb.ToString();
     }
 
@@ -198,7 +219,7 @@ public static class UmlSyntax
         Format(new PropertySignature(p.Visibility, p.Name ?? "", p.Type, p.Multiplicity, p.DefaultValue, p.IsStatic));
 
     public static string Format(UmlOperation o) =>
-        Format(new OperationSignature(o.Visibility, o.Name ?? "", o.Parameters, o.ReturnType, o.IsStatic, o.IsAbstract));
+        Format(new OperationSignature(o.Visibility, o.Name ?? "", o.Parameters, o.ReturnType, o.IsStatic, o.IsAbstract, o.ReturnMultiplicity));
 
     /// <summary>
     /// A tag kijelzett szövege: a statikus tagot az UML (és a Modelio) aláhúzással jelöli, ezért a "static" szó itt elmarad;
@@ -208,7 +229,7 @@ public static class UmlSyntax
         Format(new PropertySignature(p.Visibility, p.Name ?? "", p.Type, p.Multiplicity, p.DefaultValue, IsStatic: false));
 
     public static string Display(UmlOperation o) =>
-        Format(new OperationSignature(o.Visibility, o.Name ?? "", o.Parameters, o.ReturnType, IsStatic: false, o.IsAbstract));
+        Format(new OperationSignature(o.Visibility, o.Name ?? "", o.Parameters, o.ReturnType, IsStatic: false, o.IsAbstract, o.ReturnMultiplicity));
 
     /// <summary>
     /// Enumerációs literál: egyetlen azonosító (betű, számjegy, aláhúzás; számjeggyel nem kezdődhet). Nincs benne láthatóság,

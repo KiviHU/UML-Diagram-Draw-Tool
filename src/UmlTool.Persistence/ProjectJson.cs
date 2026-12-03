@@ -110,6 +110,7 @@ internal sealed class OperationDto
     public string? Name { get; set; }
     public string Visibility { get; set; } = "Public";
     public string? ReturnType { get; set; }
+    public string? ReturnMultiplicity { get; set; }
     public List<ParameterDto> Parameters { get; set; } = new();
     public bool IsStatic { get; set; }
     public bool IsAbstract { get; set; }

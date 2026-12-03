@@ -69,15 +69,16 @@ public static class ClassDiagramCommands
 
     /// <summary>Művelet felvétele a "+ név(a: int): Típus" szövegből; hibás szövegnél null.</summary>
     public static ICommand? AddOperation(UmlClassifier owner, string text, int? index = null,
-        Visibility defaultVisibility = Visibility.Public, bool isStatic = false, string? returnType = null)
+        Visibility defaultVisibility = Visibility.Public, bool isStatic = false, string? returnType = null,
+        string? returnMultiplicity = null)
     {
-        var parsed = UmlSyntax.ParseOperation(text, defaultVisibility, returnType);
+        var parsed = UmlSyntax.ParseOperation(text, defaultVisibility, returnType, returnMultiplicity);
         if (!parsed.Ok) return null;
 
         var s = parsed.Value!;
         var operation = new UmlOperation(ElementId.New())
         {
-            Name = s.Name, Visibility = s.Visibility, ReturnType = s.ReturnType,
+            Name = s.Name, Visibility = s.Visibility, ReturnType = s.ReturnType, ReturnMultiplicity = s.ReturnMultiplicity,
             IsStatic = s.IsStatic || isStatic, IsAbstract = s.IsAbstract, OwnerId = owner.Id,
         };
         operation.Parameters.AddRange(s.Parameters);

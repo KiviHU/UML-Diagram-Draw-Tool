@@ -47,7 +47,7 @@ public class XmiExportTests
                     lines.AddRange(c.Properties.Select(p =>
                         $"  prop|{p.Id}|{p.Name}|{p.Visibility}|{p.Type}|{p.Multiplicity}|{p.DefaultValue}|static={p.IsStatic}"));
                     lines.AddRange(c.Operations.Select(o =>
-                        $"  op|{o.Id}|{o.Name}|{o.Visibility}|ret={o.ReturnType}|static={o.IsStatic}|abstract={o.IsAbstract}|"
+                        $"  op|{o.Id}|{o.Name}|{o.Visibility}|ret={o.ReturnType}|retmult={o.ReturnMultiplicity}|static={o.IsStatic}|abstract={o.IsAbstract}|"
                         + string.Join(",", o.Parameters.Select(p => $"{p.Name}:{p.Type}"))));
                     break;
                 case UmlEnumeration e:
