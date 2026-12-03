@@ -40,8 +40,6 @@
   "props.name": "Név: {0}",
   "props.static": "static",
   "props.editMember": "Szerkesztés",
-  "props.applyEdit": "Alkalmaz (Enter)",
-  "props.cancelEdit": "Mégse (Esc)",
   "props.attributes": "Attribútumok",
   "props.operations": "Műveletek",
   "props.literals": "Literálok",

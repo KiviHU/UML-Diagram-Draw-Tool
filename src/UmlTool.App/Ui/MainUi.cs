@@ -875,38 +875,42 @@ public sealed class MainUi
     private bool _attributeStatic;
     private bool _operationStatic;
 
-    // A most szerkesztett tag (egyszerre legfeljebb egy) és a szerkesztősor állapota.
-    private ElementId? _editingMember;
-    private UmlTool.Core.Model.Visibility _editVisibility;
-    private bool _editStatic;
-    private string _editText = "";
-    private bool _editFocus;
+    // Szerkesztésnél a tag átkerül a felvevő sorba, a régi törlődik; az újat ugyanarra a helyre tesszük vissza.
+    private int? _attributeSlot;
+    private int? _operationSlot;
+    private ElementId? _slotOwner;
+    private bool _focusAttributeInput;
+    private bool _focusOperationInput;
 
     /// <summary>
-    /// Attribútumok és műveletek: listázás, szerkesztés, törlés és új felvétele. Egy tag felvétele és szerkesztése egy sorban
-    /// történik: láthatóság-választó (+ - # ~), "static" jelölőnégyzet és a név mezője ("nev: String [0..1] = 0", illetve
-    /// "szamol(x: int): double"). A szövegbe írt +, -, #, ~ jel felülírja a választót.
+    /// Attribútumok és műveletek: listázás, szerkesztés, törlés és új felvétele. Egy tag felvétele egy sorban történik:
+    /// láthatóság-választó (+ - # ~), "static" jelölőnégyzet és a név mezője ("nev: String [0..1] = 0", illetve
+    /// "szamol(x: int): double"). A szövegbe írt +, -, #, ~ jel felülírja a választót. A meglévő tag szerkesztése
+    /// (ceruza gomb) áttölti a tagot ebbe a sorba és törli a listából; Enterre kerül vissza, ugyanarra a helyre.
     /// </summary>
     private void DrawMembers(UmlClassifier classifier)
     {
-        var editingFound = false;
+        if (_slotOwner != classifier.Id)
+        {
+            // Másik elemre váltva a félbehagyott szerkesztés helye érvénytelen: az új tag a lista végére kerülne.
+            _attributeSlot = _operationSlot = null;
+            _slotOwner = classifier.Id;
+        }
 
         Txt.Disabled(Loc.T("props.attributes"));
         foreach (var property in classifier.Properties.ToList())
         {
-            if (_editingMember == property.Id)
+            if (EditButton(property.Id.Value))
             {
-                editingFound = true;
-                var submitted = DrawEditRow(property.Id.Value, "props.addAttribute");
-                if (submitted == EditResult.Apply)
-                    CommitEdit(ClassDiagramCommands.EditProperty(property, _editText, _editVisibility, _editStatic),
-                        UmlSyntax.ParseProperty(_editText).Error);
+                _attributeSlot = classifier.Properties.IndexOf(property);
+                _attributeVisibility = property.Visibility;
+                _attributeStatic = property.IsStatic;
+                _attributeInput = UmlSyntax.EditText(property);
+                _focusAttributeInput = true;
+                _memberError = null;
+                _state.Stack.Execute(new RemoveItemCommand<UmlProperty>(Loc.T("command.removeMember"), classifier.Properties, property));
                 continue;
             }
-
-            if (ImGui.SmallButton(Icons.Edit + "###edit_" + property.Id.Value))
-                BeginEdit(property.Id, property.Visibility, property.IsStatic, UmlSyntax.EditText(property));
-            MemberButtonTooltip("props.editMember");
             ImGui.SameLine();
             if (ImGui.SmallButton("x###rm_" + property.Id.Value))
                 _state.Stack.Execute(new RemoveItemCommand<UmlProperty>(Loc.T("command.removeMember"), classifier.Properties, property));
@@ -915,32 +919,38 @@ public sealed class MainUi
             if (property.IsStatic) UnderlineLastItem();
         }
         var attributeVisibility = _attributeVisibility ?? _settings.DefaultPropertyVisibility;
+        var focusAttribute = _focusAttribute || _focusAttributeInput;
+        _focusAttributeInput = false;
         if (MemberInput("add_attribute", "props.addAttribute", ref attributeVisibility, ref _attributeStatic,
-                ref _attributeInput, _focusAttribute) is { } attribute)
-            AddMember(UmlSyntax.ParseProperty(attribute).Error,
-                () => ClassDiagramCommands.AddProperty(classifier, attribute, defaultVisibility: attributeVisibility,
-                    isStatic: _attributeStatic),
-                ref _attributeInput);
+                ref _attributeInput, focusAttribute) is { } attribute)
+        {
+            var isStatic = _attributeStatic;
+            var slot = _attributeSlot is { } at ? Math.Min(at, classifier.Properties.Count) : (int?)null;
+            if (AddMember(UmlSyntax.ParseProperty(attribute).Error,
+                    () => ClassDiagramCommands.AddProperty(classifier, attribute, slot, attributeVisibility, isStatic),
+                    ref _attributeInput))
+            {
+                _attributeStatic = false; // a felvétel után a jelölő alaphelyzetbe áll, a láthatóság marad
+                _attributeSlot = null;
+            }
+        }
         _attributeVisibility = attributeVisibility;
-        if (_memberError is null) _attributeStatic = false; // a felvétel után a jelölő alaphelyzetbe áll, a láthatóság marad
 
         ImGui.Spacing();
         Txt.Disabled(Loc.T("props.operations"));
         foreach (var operation in classifier.Operations.ToList())
         {
-            if (_editingMember == operation.Id)
+            if (EditButton(operation.Id.Value))
             {
-                editingFound = true;
-                var submitted = DrawEditRow(operation.Id.Value, "props.addOperation");
-                if (submitted == EditResult.Apply)
-                    CommitEdit(ClassDiagramCommands.EditOperation(operation, _editText, _editVisibility, _editStatic),
-                        UmlSyntax.ParseOperation(_editText).Error);
+                _operationSlot = classifier.Operations.IndexOf(operation);
+                _operationVisibility = operation.Visibility;
+                _operationStatic = operation.IsStatic;
+                _operationInput = UmlSyntax.EditText(operation);
+                _focusOperationInput = true;
+                _memberError = null;
+                _state.Stack.Execute(new RemoveItemCommand<UmlOperation>(Loc.T("command.removeMember"), classifier.Operations, operation));
                 continue;
             }
-
-            if (ImGui.SmallButton(Icons.Edit + "###edit_" + operation.Id.Value))
-                BeginEdit(operation.Id, operation.Visibility, operation.IsStatic, UmlSyntax.EditText(operation));
-            MemberButtonTooltip("props.editMember");
             ImGui.SameLine();
             if (ImGui.SmallButton("x###rm_" + operation.Id.Value))
                 _state.Stack.Execute(new RemoveItemCommand<UmlOperation>(Loc.T("command.removeMember"), classifier.Operations, operation));
@@ -949,78 +959,48 @@ public sealed class MainUi
             if (operation.IsStatic) UnderlineLastItem();
         }
         var operationVisibility = _operationVisibility ?? _settings.DefaultOperationVisibility;
+        var focusOperation = _focusOperation || _focusOperationInput;
+        _focusOperationInput = false;
         if (MemberInput("add_operation", "props.addOperation", ref operationVisibility, ref _operationStatic,
-                ref _operationInput, _focusOperation) is { } operationText)
-            AddMember(UmlSyntax.ParseOperation(operationText).Error,
-                () => ClassDiagramCommands.AddOperation(classifier, operationText, defaultVisibility: operationVisibility,
-                    isStatic: _operationStatic),
-                ref _operationInput);
+                ref _operationInput, focusOperation) is { } operationText)
+        {
+            var isStatic = _operationStatic;
+            var slot = _operationSlot is { } at ? Math.Min(at, classifier.Operations.Count) : (int?)null;
+            if (AddMember(UmlSyntax.ParseOperation(operationText).Error,
+                    () => ClassDiagramCommands.AddOperation(classifier, operationText, slot, operationVisibility, isStatic),
+                    ref _operationInput))
+            {
+                _operationStatic = false;
+                _operationSlot = null;
+            }
+        }
         _operationVisibility = operationVisibility;
-        if (_memberError is null) _operationStatic = false;
-
-        // Ha a szerkesztett tag eltűnt (másik elem lett kijelölve, törlés, visszavonás), a szerkesztés is véget ér.
-        if (!editingFound) _editingMember = null;
 
         if (_memberError is not null) Txt.Wrapped(_memberError);
     }
 
-    private enum EditResult { None, Apply, Cancel }
-
-    private void BeginEdit(ElementId id, UmlTool.Core.Model.Visibility visibility, bool isStatic, string text)
+    /// <summary>A tag előtti szerkesztés gomb: kis ceruza ikon, az x gombbal azonos méretű keretben. Igaz, ha rákattintottak.</summary>
+    private static unsafe bool EditButton(string idSuffix)
     {
-        _editingMember = id;
-        _editVisibility = visibility;
-        _editStatic = isStatic;
-        _editText = text;
-        _editFocus = true;
-        _memberError = null;
-    }
-
-    /// <summary>A szerkesztés lezárása: hibás szövegnél a sor nyitva marad és a hiba látszik, egyébként a módosítás egy lépésben megtörténik.</summary>
-    private void CommitEdit(ICommand? command, SyntaxError error)
-    {
-        if (command is null)
+        // Az x gombbal azonos geometria: ugyanolyan kis gomb, csak a felirata (egy x) láthatatlan, és az ikont mi rajzoljuk rá.
+        ImGui.PushStyleColor(ImGuiCol.Text, 0u);
+        var clicked = ImGui.SmallButton("x###edit_" + idSuffix);
+        ImGui.PopStyleColor();
+        var size = ImGui.GetItemRectSize();
+        if (ImGui.IsItemHovered(ImGuiHoveredFlags.DelayNormal))
         {
-            _memberError = Loc.T("syntax." + error);
-            return;
+            ImGui.BeginTooltip();
+            Txt.Text(Loc.T("props.editMember"));
+            ImGui.EndTooltip();
         }
-        _state.Stack.Execute(command);
-        _editingMember = null;
-        _memberError = null;
-    }
 
-    /// <summary>A szerkesztett tag sora: ✓ és ✕ gomb, majd a láthatóság, a static jelölő és a szövegmező. Enter vagy ✓ alkalmaz, Esc vagy ✕ elvet.</summary>
-    private EditResult DrawEditRow(string idSuffix, string hintKey)
-    {
-        var result = EditResult.None;
-        if (ImGui.SmallButton(Icons.Check + "###apply_" + idSuffix)) result = EditResult.Apply;
-        MemberButtonTooltip("props.applyEdit");
-        ImGui.SameLine();
-        if (ImGui.SmallButton("x###cancel_" + idSuffix)) result = EditResult.Cancel;
-        MemberButtonTooltip("props.cancelEdit");
-        ImGui.SameLine();
-
-        var focus = _editFocus;
-        _editFocus = false;
-        if (MemberInput("edit_" + idSuffix, hintKey, ref _editVisibility, ref _editStatic, ref _editText, focus) is not null)
-            result = EditResult.Apply;
-        if (ImGui.IsKeyPressed(ImGuiKey.Escape) && ImGui.IsWindowFocused(ImGuiFocusedFlags.RootAndChildWindows)) result = EditResult.Cancel;
-
-        if (result == EditResult.Cancel)
-        {
-            _editingMember = null;
-            _memberError = null;
-            return EditResult.None;
-        }
-        return result;
-    }
-
-    private static void MemberButtonTooltip(string key)
-    {
-        if (!ImGui.IsItemHovered(ImGuiHoveredFlags.DelayNormal)) return;
-        ImGui.BeginTooltip();
-        Txt.Text(Loc.T(key));
-        ImGui.EndTooltip();
+        // A Lucide ikon a betűnél nagyobbnak látszik, ezért kisebb méretben, a gomb közepére rajzoljuk.
+        var iconSize = ImGui.GetFontSize() * 0.75f;
+        var iconWidth = ImGui.CalcTextSize(Icons.Edit).X * 0.75f;
+        var min = ImGui.GetItemRectMin();
+        var at = new Vector2(min.X + (size.X - iconWidth) / 2f, min.Y + (size.Y - iconSize) / 2f);
+        ImGui.GetWindowDrawList().AddText(ImGui.GetFont(), iconSize, at, ImGui.GetColorU32(ImGuiCol.Text), Icons.Edit);
+        return clicked;
     }
 
     /// <summary>A most kirajzolt szöveg aláhúzása (statikus tag); a <paramref name="skip"/> a szöveg előtti rész (felsoroláspont).</summary>
@@ -1060,17 +1040,19 @@ public sealed class MainUi
         return entered && buffer.Trim().Length > 0 ? buffer : null;
     }
 
-    private void AddMember(SyntaxError error, Func<ICommand?> create, ref string buffer)
+    /// <summary>Felveszi a tagot; igaz, ha sikerült (hibás szövegnél a hibát kiírja és hamisat ad).</summary>
+    private bool AddMember(SyntaxError error, Func<ICommand?> create, ref string buffer)
     {
         if (error != SyntaxError.None)
         {
             _memberError = Loc.T("syntax." + error);
-            return;
+            return false;
         }
         if (create() is { } command) _state.Stack.Execute(command);
         _memberError = null;
         buffer = "";
         ImGui.SetKeyboardFocusHere(-1); // a mező marad aktív: több tag gyorsan egymás után felvehető
+        return true;
     }
 
     private static void List(string title, IEnumerable<string> lines)

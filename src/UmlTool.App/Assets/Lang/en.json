@@ -40,8 +40,6 @@
   "props.name": "Name: {0}",
   "props.static": "static",
   "props.editMember": "Edit",
-  "props.applyEdit": "Apply (Enter)",
-  "props.cancelEdit": "Cancel (Esc)",
   "props.attributes": "Attributes",
   "props.operations": "Operations",
   "props.literals": "Literals",

@@ -5,7 +5,7 @@ using Xunit;
 
 namespace UmlTool.Tests;
 
-/// <summary>A tulajdonságpanel tagsora: láthatóság-választó, static jelölő és a meglévő tagok átírása.</summary>
+/// <summary>A tulajdonságpanel tagsora: a static jelölő és a szerkesztésre áttöltött tag szövege.</summary>
 public class MemberEditingTests
 {
     [Fact]
@@ -20,67 +20,6 @@ public class MemberEditingTests
         Assert.True(owner.Properties[0].IsStatic);
         Assert.True(owner.Operations.Single().IsStatic);
         Assert.False(owner.Properties[1].IsStatic);
-    }
-
-    [Fact]
-    public void EditingAProperty_ChangesEverythingInOneUndoableStep_AndKeepsTheId()
-    {
-        var owner = new UmlClass(ElementId.New());
-        ClassDiagramCommands.AddProperty(owner, "- nev: string [1] = x")!.Execute();
-        var property = owner.Properties.Single();
-        var id = property.Id;
-
-        var edit = ClassDiagramCommands.EditProperty(property, "cim: String", Visibility.Protected, isStatic: true)!;
-        edit.Execute();
-
-        Assert.Equal(id, property.Id);
-        Assert.Equal(("cim", Visibility.Protected, "String", null, null, true),
-            (property.Name, property.Visibility, property.Type, property.Multiplicity, property.DefaultValue, property.IsStatic));
-
-        edit.Undo();
-        Assert.Equal(("nev", Visibility.Private, "string", "1", "x", false),
-            (property.Name, property.Visibility, property.Type, property.Multiplicity, property.DefaultValue, property.IsStatic));
-    }
-
-    [Fact]
-    public void EditingAnOperation_ReplacesTheParameters_AndUndoRestoresThem()
-    {
-        var owner = new UmlClass(ElementId.New());
-        ClassDiagramCommands.AddOperation(owner, "+ fut(a: int): void")!.Execute();
-        var operation = owner.Operations.Single();
-
-        var edit = ClassDiagramCommands.EditOperation(operation, "szamol(x: int, y: int): double", Visibility.Public, isStatic: false)!;
-        edit.Execute();
-        Assert.Equal("szamol", operation.Name);
-        Assert.Equal(2, operation.Parameters.Count);
-        Assert.Equal("double", operation.ReturnType);
-
-        edit.Undo();
-        Assert.Equal("fut", operation.Name);
-        Assert.Equal("a", operation.Parameters.Single().Name);
-        Assert.Equal("void", operation.ReturnType);
-    }
-
-    [Fact]
-    public void ASignInTheEditedText_BeatsTheChosenVisibility()
-    {
-        var owner = new UmlClass(ElementId.New());
-        ClassDiagramCommands.AddProperty(owner, "nev")!.Execute();
-        var property = owner.Properties.Single();
-
-        ClassDiagramCommands.EditProperty(property, "# nev", Visibility.Private, isStatic: false)!.Execute();
-
-        Assert.Equal(Visibility.Protected, property.Visibility);
-    }
-
-    [Fact]
-    public void AnInvalidEdit_IsRefused_AndChangesNothing()
-    {
-        var owner = new UmlClass(ElementId.New());
-        ClassDiagramCommands.AddOperation(owner, "fut()")!.Execute();
-
-        Assert.Null(ClassDiagramCommands.EditOperation(owner.Operations.Single(), "fut(", Visibility.Public, false));
-        Assert.Equal("fut", owner.Operations.Single().Name);
     }
 
     [Theory]
@@ -114,5 +53,23 @@ public class MemberEditingTests
         var back = UmlSyntax.ParseOperation(UmlSyntax.EditText(operation), operation.Visibility).Value!;
         Assert.True(back.IsAbstract);
         Assert.Equal(Visibility.Protected, back.Visibility);
+    }
+
+    [Fact]
+    public void AnEditedMember_GoesBackToItsOldSlot_WithTheNewValues()
+    {
+        var owner = new UmlClass(ElementId.New());
+        foreach (var text in new[] { "a: int", "b: int", "c: int" }) ClassDiagramCommands.AddProperty(owner, text)!.Execute();
+        var middle = owner.Properties[1];
+        var slot = owner.Properties.IndexOf(middle);
+        var visibility = middle.Visibility;
+        var text2 = UmlSyntax.EditText(middle);
+        new RemoveItemCommand<UmlProperty>("rm", owner.Properties, middle).Execute();
+
+        ClassDiagramCommands.AddProperty(owner, text2.Replace("b", "bb"), slot, Visibility.Public, isStatic: true)!.Execute();
+
+        Assert.Equal(new[] { "a", "bb", "c" }, owner.Properties.Select(p => p.Name));
+        Assert.True(owner.Properties[1].IsStatic);
+        Assert.Equal(Visibility.Public, owner.Properties[1].Visibility);
     }
 }
