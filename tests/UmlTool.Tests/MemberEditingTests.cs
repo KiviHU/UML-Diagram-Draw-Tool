@@ -22,37 +22,77 @@ public class MemberEditingTests
         Assert.False(owner.Properties[1].IsStatic);
     }
 
-    [Theory]
-    [InlineData("- nev: String [0..1] = 0")]
-    [InlineData("static # szamlalo: int")]
-    public void TheEditText_HasNoVisibilityOrStatic_AndParsesBackToTheSameProperty(string source)
+    [Fact]
+    public void ThePropertyEditText_IsOnlyTheNameAndDefault_TheRestHasItsOwnFields()
     {
         var owner = new UmlClass(ElementId.New());
-        ClassDiagramCommands.AddProperty(owner, source)!.Execute();
+        ClassDiagramCommands.AddProperty(owner, "static # szamlalo: int [0..1] = 5")!.Execute();
         var property = owner.Properties.Single();
 
-        var text = UmlSyntax.EditText(property);
-
-        Assert.DoesNotContain("static", text);
-        Assert.DoesNotContain(text[0], "+-#~");
-        var back = UmlSyntax.ParseProperty(text, property.Visibility).Value!;
-        Assert.Equal(UmlSyntax.Display(property), UmlSyntax.Display(new UmlProperty(ElementId.New())
-        {
-            Name = back.Name, Visibility = back.Visibility, Type = back.Type, Multiplicity = back.Multiplicity, DefaultValue = back.DefaultValue,
-        }));
+        Assert.Equal("szamlalo = 5", UmlSyntax.EditText(property));
+        // A négy mező együtt visszaadja az eredeti tagot.
+        var back = UmlSyntax.ParseProperty(UmlSyntax.EditText(property), property.Visibility, property.Type, property.Multiplicity).Value!;
+        Assert.Equal(("szamlalo", Visibility.Protected, "int", "0..1", "5"),
+            (back.Name, back.Visibility, back.Type, back.Multiplicity, back.DefaultValue));
     }
 
     [Fact]
-    public void TheOperationEditText_KeepsAbstract_ButNotVisibilityOrStatic()
+    public void TheOperationEditText_KeepsAbstractAndParameters_ButNotVisibilityStaticOrReturnType()
     {
         var owner = new UmlClass(ElementId.New());
         ClassDiagramCommands.AddOperation(owner, "static abstract # fut(a: int): void")!.Execute();
         var operation = owner.Operations.Single();
 
-        Assert.Equal("abstract fut(a: int): void", UmlSyntax.EditText(operation));
-        var back = UmlSyntax.ParseOperation(UmlSyntax.EditText(operation), operation.Visibility).Value!;
+        Assert.Equal("abstract fut(a: int)", UmlSyntax.EditText(operation));
+        var back = UmlSyntax.ParseOperation(UmlSyntax.EditText(operation), operation.Visibility, operation.ReturnType).Value!;
         Assert.True(back.IsAbstract);
         Assert.Equal(Visibility.Protected, back.Visibility);
+        Assert.Equal("void", back.ReturnType);
+    }
+
+    [Fact]
+    public void TheTypeAndMultiplicityFields_OverrideTheTypedText()
+    {
+        var owner = new UmlClass(ElementId.New());
+
+        ClassDiagramCommands.AddProperty(owner, "nev: int [1]", type: "String", multiplicity: "0..*")!.Execute();
+        ClassDiagramCommands.AddProperty(owner, "kor: int [1]", type: " ", multiplicity: "")!.Execute();
+        ClassDiagramCommands.AddProperty(owner, "ures")!.Execute();
+
+        Assert.Equal(("String", "0..*"), (owner.Properties[0].Type, owner.Properties[0].Multiplicity));
+        Assert.Equal(("int", "1"), (owner.Properties[1].Type, owner.Properties[1].Multiplicity));
+        Assert.Equal((null, null), (owner.Properties[2].Type, owner.Properties[2].Multiplicity));
+    }
+
+    [Theory]
+    [InlineData("1")]
+    [InlineData("0..1")]
+    [InlineData("*")]
+    [InlineData("1..*")]
+    public void AValidMultiplicity_IsAccepted(string multiplicity) =>
+        Assert.True(UmlSyntax.ParseProperty("a", multiplicity: multiplicity).Ok);
+
+    [Theory]
+    [InlineData("abc")]
+    [InlineData("3..1")]
+    [InlineData("*..3")]
+    public void AnInvalidMultiplicity_IsRefused_FromTheFieldAndFromTheText(string multiplicity)
+    {
+        Assert.Equal(SyntaxError.InvalidMultiplicity, UmlSyntax.ParseProperty("a", multiplicity: multiplicity).Error);
+        Assert.Equal(SyntaxError.InvalidMultiplicity, UmlSyntax.ParseProperty($"a [{multiplicity}]").Error);
+        Assert.Null(ClassDiagramCommands.AddProperty(new UmlClass(ElementId.New()), "a", multiplicity: multiplicity));
+    }
+
+    [Fact]
+    public void TheReturnTypeField_OverridesTheTypedReturnType_AndMayBeAnyName()
+    {
+        var owner = new UmlClass(ElementId.New());
+
+        ClassDiagramCommands.AddOperation(owner, "szamol(x: int): int", returnType: "Szamlalo")!.Execute();
+        ClassDiagramCommands.AddOperation(owner, "fut(): void", returnType: "")!.Execute();
+
+        Assert.Equal("Szamlalo", owner.Operations[0].ReturnType);
+        Assert.Equal("void", owner.Operations[1].ReturnType);
     }
 
     [Fact]

@@ -13,6 +13,7 @@ public enum SyntaxError
     InvalidParameter,
     UnexpectedText,
     DuplicateName,
+    InvalidMultiplicity,
 }
 
 public readonly record struct ParseResult<T>(T? Value, SyntaxError Error)
@@ -58,7 +59,24 @@ public static class UmlSyntax
         _ => '~',
     };
 
-    public static ParseResult<PropertySignature> ParseProperty(string text, Visibility defaultVisibility = Visibility.Private)
+    /// <summary>
+    /// Tulajdonság a "név: Típus [mult] = érték" szövegből. A <paramref name="type"/> és a <paramref name="multiplicity"/> a szerkesztő
+    /// külön választóiból jön: ha meg van adva (nem üres), felülírja a szövegbe írtat. A multiplicitásnak érvényesnek kell lennie.
+    /// </summary>
+    public static ParseResult<PropertySignature> ParseProperty(string text, Visibility defaultVisibility = Visibility.Private,
+        string? type = null, string? multiplicity = null)
+    {
+        var parsed = ParsePropertyText(text, defaultVisibility);
+        if (!parsed.Ok) return parsed;
+
+        var value = parsed.Value!;
+        if (!string.IsNullOrWhiteSpace(type)) value = value with { Type = type.Trim() };
+        if (!string.IsNullOrWhiteSpace(multiplicity)) value = value with { Multiplicity = multiplicity.Trim() };
+        if (!IsValidMultiplicity(value.Multiplicity)) return Fail<PropertySignature>(SyntaxError.InvalidMultiplicity);
+        return new(value, SyntaxError.None);
+    }
+
+    private static ParseResult<PropertySignature> ParsePropertyText(string text, Visibility defaultVisibility)
     {
         var (visibility, isStatic, _, rest) = ReadPrefix(text.Trim(), defaultVisibility);
 
@@ -98,7 +116,16 @@ public static class UmlSyntax
         return new(new PropertySignature(visibility, name, type, multiplicity, defaultValue, isStatic), SyntaxError.None);
     }
 
-    public static ParseResult<OperationSignature> ParseOperation(string text, Visibility defaultVisibility = Visibility.Public)
+    /// <summary>Művelet a "név(a: int, b): Típus" szövegből; a <paramref name="returnType"/> (ha nem üres) felülírja a szövegbe írt visszatérési típust.</summary>
+    public static ParseResult<OperationSignature> ParseOperation(string text, Visibility defaultVisibility = Visibility.Public,
+        string? returnType = null)
+    {
+        var parsed = ParseOperationText(text, defaultVisibility);
+        if (!parsed.Ok || string.IsNullOrWhiteSpace(returnType)) return parsed;
+        return new(parsed.Value! with { ReturnType = returnType.Trim() }, SyntaxError.None);
+    }
+
+    private static ParseResult<OperationSignature> ParseOperationText(string text, Visibility defaultVisibility)
     {
         var (visibility, isStatic, isAbstract, rest) = ReadPrefix(text.Trim(), defaultVisibility);
 
@@ -196,16 +223,16 @@ public static class UmlSyntax
     }
 
     /// <summary>
-    /// A tulajdonság szerkeszthető törzse: "név: Típus [mult] = érték", láthatóság és "static" nélkül (ezeket a szerkesztő külön
-    /// választója adja). A <see cref="ParseProperty"/> visszaolvassa.
+    /// A tulajdonság szerkeszthető törzse: "név [= érték]". A láthatóságot, a "static"-ot, a típust és a multiplicitást a
+    /// szerkesztő külön választói adják; a <see cref="ParseProperty"/> visszaolvassa.
     /// </summary>
     public static string EditText(UmlProperty p) =>
-        Format(new PropertySignature(p.Visibility, p.Name ?? "", p.Type, p.Multiplicity, p.DefaultValue, IsStatic: false))[2..];
+        (p.Name ?? "") + (p.DefaultValue is null ? "" : " = " + p.DefaultValue);
 
-    /// <summary>A művelet szerkeszthető törzse: "[abstract ]név(a: int): Típus", láthatóság és "static" nélkül.</summary>
+    /// <summary>A művelet szerkeszthető törzse: "[abstract ]név(a: int)", láthatóság, "static" és visszatérési típus nélkül.</summary>
     public static string EditText(UmlOperation o) =>
         (o.IsAbstract ? "abstract " : "")
-        + Format(new OperationSignature(o.Visibility, o.Name ?? "", o.Parameters, o.ReturnType, IsStatic: false, IsAbstract: false))[2..];
+        + Format(new OperationSignature(o.Visibility, o.Name ?? "", o.Parameters, ReturnType: null, IsStatic: false, IsAbstract: false))[2..];
 
     private static (Visibility, bool, bool, string) ReadPrefix(string s, Visibility fallback)
     {
