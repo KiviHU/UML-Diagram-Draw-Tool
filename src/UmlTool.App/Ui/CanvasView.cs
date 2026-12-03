@@ -15,91 +15,6 @@ namespace UmlTool.App.Ui;
 /// </summary>
 public sealed class CanvasView
 {
-    private static readonly CanvasToolKind[] ElementTools =
-    {
-        CanvasToolKind.Select, CanvasToolKind.AddClass, CanvasToolKind.AddInterface,
-        CanvasToolKind.AddEnumeration, CanvasToolKind.AddPackage,
-    };
-
-    private static readonly CanvasToolKind[] RelationshipTools =
-    {
-        CanvasToolKind.Association, CanvasToolKind.Aggregation, CanvasToolKind.Composition,
-        CanvasToolKind.Generalization, CanvasToolKind.Realization, CanvasToolKind.Dependency,
-    };
-
-    private static readonly CanvasToolKind[] StateElementTools =
-    {
-        CanvasToolKind.Select, CanvasToolKind.AddState, CanvasToolKind.AddCompositeState, CanvasToolKind.AddSubmachineState,
-        CanvasToolKind.AddInitial, CanvasToolKind.AddFinal, CanvasToolKind.AddChoice, CanvasToolKind.AddJunction,
-        CanvasToolKind.AddFork, CanvasToolKind.AddJoin, CanvasToolKind.AddTerminate,
-        CanvasToolKind.AddShallowHistory, CanvasToolKind.AddDeepHistory, CanvasToolKind.AddEntryPoint, CanvasToolKind.AddExitPoint,
-    };
-
-    private static readonly CanvasToolKind[] StateRelationshipTools = { CanvasToolKind.Transition };
-
-    private static readonly CanvasToolKind[] ActivityElementTools =
-    {
-        CanvasToolKind.Select, CanvasToolKind.AddAction, CanvasToolKind.AddCallActivity,
-        CanvasToolKind.AddActivityInitial, CanvasToolKind.AddActivityFinal, CanvasToolKind.AddFlowFinal,
-        CanvasToolKind.AddDecision, CanvasToolKind.AddMerge, CanvasToolKind.AddActivityFork, CanvasToolKind.AddActivityJoin,
-        CanvasToolKind.AddObject, CanvasToolKind.AddAcceptEvent, CanvasToolKind.AddSendSignal, CanvasToolKind.AddAcceptTime,
-        CanvasToolKind.AddPartition, CanvasToolKind.AddInterruptibleRegion,
-    };
-
-    private static readonly CanvasToolKind[] ActivityRelationshipTools = { CanvasToolKind.ControlFlow, CanvasToolKind.InterruptingFlow };
-
-    private static readonly CanvasToolKind[] UseCaseElementTools =
-    {
-        CanvasToolKind.Select, CanvasToolKind.AddUseCaseActor, CanvasToolKind.AddUseCase, CanvasToolKind.AddSubject,
-    };
-
-    private static readonly CanvasToolKind[] UseCaseConnectionTools =
-    {
-        CanvasToolKind.UseCaseAssociation, CanvasToolKind.UseCaseGeneralization,
-        CanvasToolKind.UseCaseInclude, CanvasToolKind.UseCaseExtend,
-    };
-
-    private static readonly CanvasToolKind[] SequenceElementTools =
-    {
-        CanvasToolKind.Select, CanvasToolKind.AddLifeline, CanvasToolKind.AddActor,
-    };
-
-    private static readonly CanvasToolKind[] SequenceMessageTools =
-    {
-        CanvasToolKind.MessageSync, CanvasToolKind.MessageAsync, CanvasToolKind.MessageReply,
-        CanvasToolKind.MessageCreate, CanvasToolKind.MessageDestroy,
-    };
-
-    // A jegyzet és a megszorítás minden diagramtípuson elérhető; a kapcsolatuk az eszköztár végén áll.
-    private static readonly CanvasToolKind[] NoteElementTools = { CanvasToolKind.AddNote, CanvasToolKind.AddConstraint };
-
-    private static readonly Dictionary<DiagramKind, CanvasToolKind[]> ElementToolsByKind = Enum.GetValues<DiagramKind>()
-        .ToDictionary(kind => kind, kind => PlainElementToolsOf(kind).Concat(NoteElementTools).ToArray());
-
-    private static readonly Dictionary<DiagramKind, CanvasToolKind[]> RelationshipToolsByKind = Enum.GetValues<DiagramKind>()
-        .ToDictionary(kind => kind, kind => PlainRelationshipToolsOf(kind).Append(CanvasToolKind.NoteLink).ToArray());
-
-    private static CanvasToolKind[] ElementToolsOf(DiagramKind kind) => ElementToolsByKind[kind];
-
-    private static CanvasToolKind[] RelationshipToolsOf(DiagramKind kind) => RelationshipToolsByKind[kind];
-
-    private static CanvasToolKind[] PlainElementToolsOf(DiagramKind kind) => kind switch
-    {
-        DiagramKind.StateMachine => StateElementTools,
-        DiagramKind.Activity => ActivityElementTools,
-        DiagramKind.Sequence => SequenceElementTools,
-        DiagramKind.UseCase => UseCaseElementTools,
-        _ => ElementTools,
-    };
-
-    private static CanvasToolKind[] PlainRelationshipToolsOf(DiagramKind kind) => kind switch
-    {
-        DiagramKind.StateMachine => StateRelationshipTools,
-        DiagramKind.Activity => ActivityRelationshipTools,
-        DiagramKind.Sequence => SequenceMessageTools,
-        DiagramKind.UseCase => UseCaseConnectionTools,
-        _ => RelationshipTools,
-    };
 
     /// <summary>A modellböngészőből a vászonra húzott állapotgép jelzése (a gép azonosítója az AppState.DraggedMachine-ben).</summary>
     public const string MachinePayload = "UML_STATEMACHINE";
@@ -138,7 +53,6 @@ public sealed class CanvasView
     {
         ImGui.Begin(Loc.Id("panel.canvas", "panel_canvas"), ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoScrollWithMouse);
         DrawTabs();
-        DrawToolbar();
 
         var diagram = _state.ActiveDiagram;
         if (!ReferenceEquals(diagram, _drawnDiagram))
@@ -279,63 +193,6 @@ public sealed class CanvasView
         else if (toActivate is not null) _state.ActivateDiagram(toActivate);
         _lastActive = _state.ActiveDiagram;
     }
-
-    // ---- eszköztár ----
-
-    private void DrawToolbar()
-    {
-        // Az eszközök a diagram típusától függenek. A gombok egy sorban állnak, és ha nem férnek ki, törnek; a sor végére
-        // nem kerül SameLine, különben a vászon az utolsó gomb mellé csúszna.
-        var activeKind = _state.ActiveDiagram?.Kind ?? DiagramKind.Class;
-        var elements = ElementToolsOf(activeKind);
-        var relationships = RelationshipToolsOf(activeKind);
-
-        var style = ImGui.GetStyle();
-        var right = ImGui.GetWindowPos().X + ImGui.GetWindowWidth() - style.WindowPadding.X;
-        var first = true;
-        foreach (var tool in elements.Concat(relationships))
-        {
-            var label = ToolLabel(tool);
-            var width = ImGui.CalcTextSize(label).X + 2 * style.FramePadding.X;
-
-            if (!first)
-            {
-                var fits = ImGui.GetItemRectMax().X + style.ItemSpacing.X + width <= right;
-                var separator = tool == relationships[0];
-                if (fits)
-                {
-                    ImGui.SameLine();
-                    if (separator)
-                    {
-                        Txt.Disabled("|");
-                        ImGui.SameLine();
-                    }
-                }
-            }
-            first = false;
-            ToolButton(tool);
-        }
-    }
-
-    private void ToolButton(CanvasToolKind tool)
-    {
-        var active = _state.ActiveTool == tool;
-        if (active) ImGui.PushStyleColor(ImGuiCol.Button, Pack(NotationStyle.Accent with { A = 150 }));
-
-        if (ImGui.Button(ToolLabel(tool) + "###tool_" + tool)) _state.ActiveTool = tool;
-
-        // A gomb bal szélén a jelölés kis ábrája; a címke előtti szóközök hagynak neki helyet.
-        var min = ImGui.GetItemRectMin();
-        var height = ImGui.GetItemRectSize().Y;
-        ToolIcons.Draw(ImGui.GetWindowDrawList(), tool,
-            new Vector2(min.X + ImGui.GetStyle().FramePadding.X, min.Y + (height - ToolIcons.Height) / 2f), ImGui.GetColorU32(ImGuiCol.Text));
-
-        if (active) ImGui.PopStyleColor();
-    }
-
-    /// <summary>A gomb felirata: az ábra helyét kitöltő szóközök után az eszköz neve.</summary>
-    private static string ToolLabel(CanvasToolKind tool) =>
-        ToolIcons.LabelPadding(ImGui.CalcTextSize(" ").X) + Loc.T("tool." + tool.ToString().ToLowerInvariant());
 
     // ---- bemenet ----
 
@@ -822,14 +679,7 @@ public sealed class CanvasView
     {
         if (!ImGui.BeginPopup(ContextPopup)) return;
 
-        var contextTools = diagram.Kind switch
-        {
-            DiagramKind.StateMachine => StateElementTools.Where(t => t != CanvasToolKind.Select).ToArray(),
-            DiagramKind.Activity => ActivityElementTools.Where(t => t != CanvasToolKind.Select).ToArray(),
-            DiagramKind.Sequence => SequenceElementTools.Where(t => t != CanvasToolKind.Select).ToArray(),
-            DiagramKind.UseCase => UseCaseElementTools.Where(t => t != CanvasToolKind.Select).ToArray(),
-            _ => new[] { CanvasToolKind.AddClass, CanvasToolKind.AddInterface, CanvasToolKind.AddEnumeration, CanvasToolKind.AddPackage },
-        };
+        var contextTools = ToolPalette.ElementToolsOf(diagram.Kind);
         foreach (var kind in contextTools)
         {
             if (ImGui.MenuItem(Loc.Id("tool." + kind.ToString().ToLowerInvariant(), "ctx_" + kind)))

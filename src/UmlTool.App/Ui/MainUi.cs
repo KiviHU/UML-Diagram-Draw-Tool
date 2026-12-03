@@ -25,6 +25,8 @@ public sealed class MainUi
     private bool _focusAttribute;
     private bool _focusOperation;
     private readonly CanvasView _canvas;
+    private readonly ToolPalette _tools;
+    private uint _modelDockId;
     private string _nameBuffer = "";
     private ElementId? _nameBufferFor;
     private string _attributeInput = "";
@@ -52,6 +54,7 @@ public sealed class MainUi
         _settings = settings;
         _files = new FileDialogCoordinator(state, settings);
         _canvas = new CanvasView(state);
+        _tools = new ToolPalette(state);
         _pendingRecovery = pendingRecovery;
         _openRecoveryDialog = pendingRecovery is not null;
     }
@@ -104,6 +107,7 @@ public sealed class MainUi
 
         DrawDockHost(area, size);
         DrawModelBrowser();
+        _tools.Draw(_modelDockId);
         DrawCanvas();
         DrawProperties();
         DrawValidation();
@@ -160,6 +164,7 @@ public sealed class MainUi
         ImGuiP.DockBuilderSplitNode(rest, ImGuiDir.Down, 0.30f, &bottom, &center);
 
         ImGuiP.DockBuilderDockWindow("###panel_model", left);
+        ImGuiP.DockBuilderDockWindow("###panel_tools", left);
         ImGuiP.DockBuilderDockWindow("###panel_canvas", center);
         ImGuiP.DockBuilderDockWindow("###panel_properties", bottom);
         ImGuiP.DockBuilderDockWindow("###panel_validation", bottom);
@@ -397,6 +402,7 @@ public sealed class MainUi
     private void DrawModelBrowser()
     {
         ImGui.Begin(Loc.Id("panel.model", "panel_model"));
+        _modelDockId = ImGui.GetWindowDockID();
 
         var model = _state.Model;
         if (model.Elements.Count == 0 && model.Diagrams.All(d => d.Nodes.Count == 0))
