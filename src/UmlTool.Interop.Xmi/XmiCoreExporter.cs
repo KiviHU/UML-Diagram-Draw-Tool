@@ -761,6 +761,7 @@ public static class XmiCoreExporter
                 ApplyType(r, operation.ReturnType);
                 r.SetAttributeValue("isUnique", "false");
                 r.SetAttributeValue("direction", "return");
+                AddMultiplicity(r, operation.Id, operation.ReturnMultiplicity);
                 result.Add(r);
             }
             return result;

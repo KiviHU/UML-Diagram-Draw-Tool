@@ -188,7 +188,13 @@ public static class XmiToCoreMapper
                 };
                 foreach (var parameter in op.Parameters)
                 {
-                    if (parameter.Direction == "return") operation.ReturnType = TypeName(parameter.Type);
+                    if (parameter.Direction == "return")
+                    {
+                        operation.ReturnType = TypeName(parameter.Type);
+                        // Az "1" az alapérték (a Modelio minden visszatérésre kiírja): csak a ténylegesen eltérőt (pl. "*") őrizzük meg.
+                        var multiplicity = operation.ReturnType is null ? null : Multiplicity(parameter.LowerBound, parameter.UpperBound);
+                        operation.ReturnMultiplicity = multiplicity == "1" ? null : multiplicity;
+                    }
                     else operation.Parameters.Add(new UmlParameter(parameter.Name ?? "", TypeName(parameter.Type)));
                 }
                 umlClass.Operations.Add(operation);

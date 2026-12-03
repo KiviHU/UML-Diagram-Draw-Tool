@@ -25,6 +25,8 @@ public sealed class MainUi
     private bool _focusAttribute;
     private bool _focusOperation;
     private readonly CanvasView _canvas;
+    private readonly ToolPalette _tools;
+    private uint _modelDockId;
     private string _nameBuffer = "";
     private ElementId? _nameBufferFor;
     private string _attributeInput = "";
@@ -52,6 +54,7 @@ public sealed class MainUi
         _settings = settings;
         _files = new FileDialogCoordinator(state, settings);
         _canvas = new CanvasView(state);
+        _tools = new ToolPalette(state);
         _pendingRecovery = pendingRecovery;
         _openRecoveryDialog = pendingRecovery is not null;
     }
@@ -104,6 +107,7 @@ public sealed class MainUi
 
         DrawDockHost(area, size);
         DrawModelBrowser();
+        _tools.Draw(_modelDockId);
         DrawCanvas();
         DrawProperties();
         DrawValidation();
@@ -160,6 +164,7 @@ public sealed class MainUi
         ImGuiP.DockBuilderSplitNode(rest, ImGuiDir.Down, 0.30f, &bottom, &center);
 
         ImGuiP.DockBuilderDockWindow("###panel_model", left);
+        ImGuiP.DockBuilderDockWindow("###panel_tools", left);
         ImGuiP.DockBuilderDockWindow("###panel_canvas", center);
         ImGuiP.DockBuilderDockWindow("###panel_properties", bottom);
         ImGuiP.DockBuilderDockWindow("###panel_validation", bottom);
@@ -397,6 +402,7 @@ public sealed class MainUi
     private void DrawModelBrowser()
     {
         ImGui.Begin(Loc.Id("panel.model", "panel_model"));
+        _modelDockId = ImGui.GetWindowDockID();
 
         var model = _state.Model;
         if (model.Elements.Count == 0 && model.Diagrams.All(d => d.Nodes.Count == 0))
@@ -578,7 +584,7 @@ public sealed class MainUi
                     DrawMembers(classifier);
                     break;
                 case UmlEnumeration enumeration:
-                    List(Loc.T("props.literals"), enumeration.Literals);
+                    DrawLiterals(enumeration);
                     break;
                 case UmlState state:
                     DrawStateProperties(state);
@@ -863,41 +869,204 @@ public sealed class MainUi
             _nameBuffer = element.Name ?? "";
     }
 
-    /// <summary>Attribútumok és műveletek: listázás, törlés és új felvétele UML-szintaxissal (pl. "- nev: String [0..1]").</summary>
+    // A tagfelvevő sorok láthatóság-választása; amíg a felhasználó nem választ, a beállításokban megadott alapérték él.
+    private UmlTool.Core.Model.Visibility? _attributeVisibility;
+    private UmlTool.Core.Model.Visibility? _operationVisibility;
+    private bool _attributeStatic;
+    private bool _operationStatic;
+
+    // Szerkesztésnél a tag átkerül a felvevő sorba, a régi törlődik; az újat ugyanarra a helyre tesszük vissza.
+    private int? _attributeSlot;
+    private int? _operationSlot;
+    private ElementId? _slotOwner;
+    private bool _focusAttributeInput;
+    private string _attributeType = "";
+    private string _attributeMultiplicity = "";
+    private string _operationReturnType = "";
+    private string _operationReturnMultiplicity = "";
+    private bool _focusOperationInput;
+
+    /// <summary>
+    /// Attribútumok és műveletek: listázás, szerkesztés, törlés és új felvétele. Egy tag felvétele egy sorban történik:
+    /// láthatóság-választó (+ - # ~), "static" jelölőnégyzet és a név mezője ("nev: String [0..1] = 0", illetve
+    /// "szamol(x: int): double"). A szövegbe írt +, -, #, ~ jel felülírja a választót. A meglévő tag szerkesztése
+    /// (ceruza gomb) áttölti a tagot ebbe a sorba és törli a listából; Enterre kerül vissza, ugyanarra a helyre.
+    /// </summary>
     private void DrawMembers(UmlClassifier classifier)
     {
+        if (_slotOwner != classifier.Id)
+        {
+            // Másik elemre váltva a félbehagyott szerkesztés helye érvénytelen: az új tag a lista végére kerülne.
+            _attributeSlot = _operationSlot = null;
+            _slotOwner = classifier.Id;
+        }
+
         Txt.Disabled(Loc.T("props.attributes"));
         foreach (var property in classifier.Properties.ToList())
         {
+            if (EditButton(property.Id.Value))
+            {
+                _attributeSlot = classifier.Properties.IndexOf(property);
+                _attributeVisibility = property.Visibility;
+                _attributeStatic = property.IsStatic;
+                _attributeInput = UmlSyntax.EditText(property);
+                _attributeType = property.Type ?? "";
+                _attributeMultiplicity = property.Multiplicity ?? "";
+                _focusAttributeInput = true;
+                _memberError = null;
+                _state.Stack.Execute(new RemoveItemCommand<UmlProperty>(Loc.T("command.removeMember"), classifier.Properties, property));
+                continue;
+            }
+            ImGui.SameLine();
             if (ImGui.SmallButton("x###rm_" + property.Id.Value))
                 _state.Stack.Execute(new RemoveItemCommand<UmlProperty>(Loc.T("command.removeMember"), classifier.Properties, property));
             ImGui.SameLine();
             Txt.Text(UmlSyntax.Display(property));
             if (property.IsStatic) UnderlineLastItem();
         }
-        if (_focusAttribute) ImGui.SetKeyboardFocusHere();
-        if (MemberInput("###add_attribute", "props.addAttribute", ref _attributeInput) is { } attribute)
-            AddMember(UmlSyntax.ParseProperty(attribute).Error,
-                () => ClassDiagramCommands.AddProperty(classifier, attribute, defaultVisibility: _settings.DefaultPropertyVisibility),
-                ref _attributeInput);
+        var attributeVisibility = _attributeVisibility ?? _settings.DefaultPropertyVisibility;
+        var focusAttribute = _focusAttribute || _focusAttributeInput;
+        _focusAttributeInput = false;
+        if (MemberInput("add_attribute", "props.addAttribute", ref attributeVisibility, ref _attributeStatic,
+                ref _attributeInput, focusAttribute, ref _attributeType, "props.memberType", ref _attributeMultiplicity) is { } attribute)
+        {
+            var isStatic = _attributeStatic;
+            var type = _attributeType;
+            var multiplicity = _attributeMultiplicity;
+            var slot = _attributeSlot is { } at ? Math.Min(at, classifier.Properties.Count) : (int?)null;
+            if (AddMember(UmlSyntax.ParseProperty(attribute, attributeVisibility, type, multiplicity).Error,
+                    () => ClassDiagramCommands.AddProperty(classifier, attribute, slot, attributeVisibility, isStatic, type, multiplicity),
+                    ref _attributeInput))
+            {
+                _attributeStatic = false; // a felvétel után a jelölő és a típus/multiplicitás alaphelyzetbe áll, a láthatóság marad
+                _attributeType = _attributeMultiplicity = "";
+                _attributeSlot = null;
+            }
+        }
+        _attributeVisibility = attributeVisibility;
 
         ImGui.Spacing();
         Txt.Disabled(Loc.T("props.operations"));
         foreach (var operation in classifier.Operations.ToList())
         {
+            if (EditButton(operation.Id.Value))
+            {
+                _operationSlot = classifier.Operations.IndexOf(operation);
+                _operationVisibility = operation.Visibility;
+                _operationStatic = operation.IsStatic;
+                _operationInput = UmlSyntax.EditText(operation);
+                _operationReturnType = operation.ReturnType ?? "";
+                _operationReturnMultiplicity = operation.ReturnMultiplicity ?? "";
+                _focusOperationInput = true;
+                _memberError = null;
+                _state.Stack.Execute(new RemoveItemCommand<UmlOperation>(Loc.T("command.removeMember"), classifier.Operations, operation));
+                continue;
+            }
+            ImGui.SameLine();
             if (ImGui.SmallButton("x###rm_" + operation.Id.Value))
                 _state.Stack.Execute(new RemoveItemCommand<UmlOperation>(Loc.T("command.removeMember"), classifier.Operations, operation));
             ImGui.SameLine();
             Txt.Text(UmlSyntax.Display(operation));
             if (operation.IsStatic) UnderlineLastItem();
         }
-        if (_focusOperation) ImGui.SetKeyboardFocusHere();
-        if (MemberInput("###add_operation", "props.addOperation", ref _operationInput) is { } operationText)
-            AddMember(UmlSyntax.ParseOperation(operationText).Error,
-                () => ClassDiagramCommands.AddOperation(classifier, operationText, defaultVisibility: _settings.DefaultOperationVisibility),
-                ref _operationInput);
+        var operationVisibility = _operationVisibility ?? _settings.DefaultOperationVisibility;
+        var focusOperation = _focusOperation || _focusOperationInput;
+        _focusOperationInput = false;
+        if (MemberInput("add_operation", "props.addOperation", ref operationVisibility, ref _operationStatic,
+                ref _operationInput, focusOperation, ref _operationReturnType, "props.returnType", ref _operationReturnMultiplicity) is { } operationText)
+        {
+            var isStatic = _operationStatic;
+            var returnType = _operationReturnType;
+            var returnMultiplicity = _operationReturnMultiplicity;
+            var slot = _operationSlot is { } at ? Math.Min(at, classifier.Operations.Count) : (int?)null;
+            if (AddMember(UmlSyntax.ParseOperation(operationText, operationVisibility, returnType, returnMultiplicity).Error,
+                    () => ClassDiagramCommands.AddOperation(classifier, operationText, slot, operationVisibility, isStatic, returnType, returnMultiplicity),
+                    ref _operationInput))
+            {
+                _operationStatic = false;
+                _operationReturnType = _operationReturnMultiplicity = "";
+                _operationSlot = null;
+            }
+        }
+        _operationVisibility = operationVisibility;
 
         if (_memberError is not null) Txt.Wrapped(_memberError);
+    }
+
+    private string _literalInput = "";
+    private int? _literalSlot;
+    private bool _focusLiteralInput;
+
+    /// <summary>
+    /// Enumeráció literáljai: ugyanaz a felépítés, mint az osztály tagjainál (ceruza = szerkesztés, x = törlés, alul a felvevő
+    /// sor), de csak a név adható meg: láthatóság, típus és static nincs.
+    /// </summary>
+    private void DrawLiterals(UmlEnumeration enumeration)
+    {
+        if (_slotOwner != enumeration.Id)
+        {
+            _attributeSlot = _operationSlot = _literalSlot = null;
+            _slotOwner = enumeration.Id;
+        }
+
+        Txt.Disabled(Loc.T("props.literals"));
+        foreach (var literal in enumeration.Literals.ToList())
+        {
+            if (EditButton("lit_" + literal))
+            {
+                _literalSlot = enumeration.Literals.IndexOf(literal);
+                _literalInput = literal;
+                _focusLiteralInput = true;
+                _memberError = null;
+                _state.Stack.Execute(new RemoveItemCommand<string>(Loc.T("command.removeMember"), enumeration.Literals, literal));
+                continue;
+            }
+            ImGui.SameLine();
+            if (ImGui.SmallButton("x###rm_lit_" + literal))
+                _state.Stack.Execute(new RemoveItemCommand<string>(Loc.T("command.removeMember"), enumeration.Literals, literal));
+            ImGui.SameLine();
+            Txt.Text(literal);
+        }
+
+        if (_focusLiteralInput) ImGui.SetKeyboardFocusHere();
+        _focusLiteralInput = false;
+        ImGui.SetNextItemWidth(-1);
+        if (ImGui.InputTextWithHint("###add_literal", Loc.T("props.addLiteral"), ref _literalInput, 256, ImGuiInputTextFlags.EnterReturnsTrue)
+            && _literalInput.Trim().Length > 0)
+        {
+            var error = UmlSyntax.ParseLiteral(_literalInput) is { Ok: true } parsed && enumeration.Literals.Contains(parsed.Value!)
+                ? SyntaxError.DuplicateName
+                : UmlSyntax.ParseLiteral(_literalInput).Error;
+            var slot = _literalSlot is { } at ? Math.Min(at, enumeration.Literals.Count) : (int?)null;
+            if (AddMember(error, () => ClassDiagramCommands.AddLiteral(enumeration, _literalInput, slot), ref _literalInput))
+                _literalSlot = null;
+        }
+
+        if (_memberError is not null) Txt.Wrapped(_memberError);
+    }
+
+    /// <summary>A tag előtti szerkesztés gomb: kis ceruza ikon, az x gombbal azonos méretű keretben. Igaz, ha rákattintottak.</summary>
+    private static unsafe bool EditButton(string idSuffix)
+    {
+        // Az x gombbal azonos geometria: ugyanolyan kis gomb, csak a felirata (egy x) láthatatlan, és az ikont mi rajzoljuk rá.
+        ImGui.PushStyleColor(ImGuiCol.Text, 0u);
+        var clicked = ImGui.SmallButton("x###edit_" + idSuffix);
+        ImGui.PopStyleColor();
+        var size = ImGui.GetItemRectSize();
+        if (ImGui.IsItemHovered(ImGuiHoveredFlags.DelayNormal))
+        {
+            ImGui.BeginTooltip();
+            Txt.Text(Loc.T("props.editMember"));
+            ImGui.EndTooltip();
+        }
+
+        // A Lucide ikon a betűnél nagyobbnak látszik, ezért kisebb méretben, a gomb közepére rajzoljuk.
+        var iconSize = ImGui.GetFontSize() * 0.75f;
+        var iconWidth = ImGui.CalcTextSize(Icons.Edit).X * 0.75f;
+        var min = ImGui.GetItemRectMin();
+        var at = new Vector2(min.X + (size.X - iconWidth) / 2f, min.Y + (size.Y - iconSize) / 2f);
+        ImGui.GetWindowDrawList().AddText(ImGui.GetFont(), iconSize, at, ImGui.GetColorU32(ImGuiCol.Text), Icons.Edit);
+        return clicked;
     }
 
     /// <summary>A most kirajzolt szöveg aláhúzása (statikus tag); a <paramref name="skip"/> a szöveg előtti rész (felsoroláspont).</summary>
@@ -909,25 +1078,109 @@ public sealed class MainUi
             ImGui.GetColorU32(ImGuiCol.Text));
     }
 
-    /// <summary>Beviteli mező hinttel; Enterre visszaadja a szöveget.</summary>
-    private static string? MemberInput(string id, string hintKey, ref string buffer)
+    /// <summary>
+    /// Egy tag beviteli sora: láthatóság-választó, "static" jelölőnégyzet, névmező, majd a típus (műveletnél visszatérési típus) és a multiplicitás mezője. Enterre visszaadja a szöveget
+    /// (üres szövegnél null).
+    /// </summary>
+    private string? MemberInput(string id, string hintKey, ref UmlTool.Core.Model.Visibility visibility, ref bool isStatic,
+        ref string buffer, bool focus, ref string type, string typeHintKey, ref string multiplicity)
     {
-        ImGui.SetNextItemWidth(-1);
-        var entered = ImGui.InputTextWithHint(id, Loc.T(hintKey), ref buffer, 256, ImGuiInputTextFlags.EnterReturnsTrue);
+        static string Name(UmlTool.Core.Model.Visibility v) => Loc.T("visibility." + v.ToString().ToLowerInvariant());
+
+        ImGui.SetNextItemWidth(100f);
+        if (ImGui.BeginCombo("###vis_" + id, Name(visibility)))
+        {
+            foreach (var value in Enum.GetValues<UmlTool.Core.Model.Visibility>())
+            {
+                if (ImGui.Selectable(Name(value) + "###vis_" + id + value, value == visibility)) visibility = value;
+            }
+            ImGui.EndCombo();
+        }
+        ImGui.SameLine();
+        ImGui.Checkbox(Loc.T("props.static") + "###static_" + id, ref isStatic);
+        ImGui.SameLine();
+
+        // A név mezője kitölti a sort, a típus és a multiplicitás mezői (beírható, legördülővel) utána állnak a jobb szélen.
+        var spacing = ImGui.GetStyle().ItemSpacing.X;
+        var arrow = ImGui.GetFrameHeight();
+        var tail = 2 * spacing + TypeFieldWidth + MultiplicityFieldWidth + 2 * arrow;
+        if (focus) ImGui.SetKeyboardFocusHere();
+        ImGui.SetNextItemWidth(Math.Max(120f, ImGui.GetContentRegionAvail().X - tail));
+        var entered = ImGui.InputTextWithHint("###" + id, Loc.T(hintKey), ref buffer, 256, ImGuiInputTextFlags.EnterReturnsTrue);
+
+        ImGui.SameLine();
+        entered |= ComboInput(id + "_type", Loc.T(typeHintKey), ref type, TypeFieldWidth, TypeChoices);
+        ImGui.SameLine();
+        entered |= ComboInput(id + "_mult", Loc.T("props.memberMultiplicity"), ref multiplicity, MultiplicityFieldWidth, MultiplicityChoices);
         return entered && buffer.Trim().Length > 0 ? buffer : null;
     }
 
-    private void AddMember(SyntaxError error, Func<ICommand?> create, ref string buffer)
+    private const float TypeFieldWidth = 150f;
+    private const float MultiplicityFieldWidth = 70f;
+
+    private static readonly string[] PrimitiveTypes = { "int", "long", "float", "double", "boolean", "char", "String" };
+    private static readonly string[] MultiplicityValues = { "1", "0..1", "*", "0..*", "1..*" };
+
+    /// <summary>A típus legördülő tartalma: alaptípusok, majd a modell enumerációi, osztályai és interfészei csoportokra bontva.</summary>
+    private List<(string? Group, string[] Items)> TypeChoices()
+    {
+        var elements = _state.Model.Elements;
+        string[] NamesOf<T>() where T : UmlElement =>
+            elements.OfType<T>().Select(e => e.Name).Where(n => !string.IsNullOrWhiteSpace(n)).Select(n => n!).Distinct().ToArray();
+
+        var groups = new List<(string?, string[])> { (Loc.T("props.typeGroup.primitive"), PrimitiveTypes) };
+        foreach (var (key, names) in new[]
+                 {
+                     ("props.typeGroup.enumerations", NamesOf<UmlEnumeration>()),
+                     ("props.typeGroup.classes", NamesOf<UmlClass>()),
+                     ("props.typeGroup.interfaces", NamesOf<UmlInterface>()),
+                 })
+            if (names.Length > 0) groups.Add((Loc.T(key), names));
+        return groups;
+    }
+
+    private static List<(string? Group, string[] Items)> MultiplicityChoices() => new() { (null, MultiplicityValues) };
+
+    /// <summary>
+    /// Beírható mező legördülő listával: a lista egy kattintással kitölti, de a szöveg kézzel is megadható. Az első sor ("nincs")
+    /// kiüríti a mezőt. Enterre igazat ad (a tag felvétele a sor bármelyik mezőjéből indítható).
+    /// </summary>
+    private static bool ComboInput(string id, string hint, ref string text, float width, Func<List<(string? Group, string[] Items)>> choices)
+    {
+        ImGui.SetNextItemWidth(width);
+        var entered = ImGui.InputTextWithHint("###" + id, hint, ref text, 64, ImGuiInputTextFlags.EnterReturnsTrue);
+        ImGui.SameLine(0f, 0f);
+        var popup = "###" + id + "_pop";
+        if (ImGui.ArrowButton("###" + id + "_dd", ImGuiDir.Down)) ImGui.OpenPopup(popup);
+
+        ImGui.SetNextWindowSizeConstraints(Vector2.Zero, new Vector2(float.MaxValue, 320f));
+        if (ImGui.BeginPopup(popup))
+        {
+            if (ImGui.Selectable(Loc.T("props.noChoice") + "###" + id + "_none")) text = "";
+            foreach (var (group, items) in choices())
+            {
+                if (group is not null) Txt.Disabled(group);
+                foreach (var item in items)
+                    if (ImGui.Selectable(item + "###" + id + "_" + group + item, item == text)) text = item;
+            }
+            ImGui.EndPopup();
+        }
+        return entered;
+    }
+
+    /// <summary>Felveszi a tagot; igaz, ha sikerült (hibás szövegnél a hibát kiírja és hamisat ad).</summary>
+    private bool AddMember(SyntaxError error, Func<ICommand?> create, ref string buffer)
     {
         if (error != SyntaxError.None)
         {
             _memberError = Loc.T("syntax." + error);
-            return;
+            return false;
         }
         if (create() is { } command) _state.Stack.Execute(command);
         _memberError = null;
         buffer = "";
         ImGui.SetKeyboardFocusHere(-1); // a mező marad aktív: több tag gyorsan egymás után felvehető
+        return true;
     }
 
     private static void List(string title, IEnumerable<string> lines)

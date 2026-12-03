@@ -52,16 +52,16 @@ public static class ClassDiagramCommands
 
     /// <summary>Tulajdonság felvétele a "+ név: Típus [1..*] = érték" szövegből; hibás szövegnél null.</summary>
     public static ICommand? AddProperty(UmlClassifier owner, string text, int? index = null,
-        Visibility defaultVisibility = Visibility.Private)
+        Visibility defaultVisibility = Visibility.Private, bool isStatic = false, string? type = null, string? multiplicity = null)
     {
-        var parsed = UmlSyntax.ParseProperty(text, defaultVisibility);
+        var parsed = UmlSyntax.ParseProperty(text, defaultVisibility, type, multiplicity);
         if (!parsed.Ok) return null;
 
         var s = parsed.Value!;
         var property = new UmlProperty(ElementId.New())
         {
             Name = s.Name, Visibility = s.Visibility, Type = s.Type,
-            Multiplicity = s.Multiplicity, DefaultValue = s.DefaultValue, IsStatic = s.IsStatic,
+            Multiplicity = s.Multiplicity, DefaultValue = s.DefaultValue, IsStatic = s.IsStatic || isStatic,
             OwnerId = owner.Id,
         };
         return new InsertItemCommand<UmlProperty>("Tulajdonság felvétele", owner.Properties, property, index);
@@ -69,19 +69,31 @@ public static class ClassDiagramCommands
 
     /// <summary>Művelet felvétele a "+ név(a: int): Típus" szövegből; hibás szövegnél null.</summary>
     public static ICommand? AddOperation(UmlClassifier owner, string text, int? index = null,
-        Visibility defaultVisibility = Visibility.Public)
+        Visibility defaultVisibility = Visibility.Public, bool isStatic = false, string? returnType = null,
+        string? returnMultiplicity = null)
     {
-        var parsed = UmlSyntax.ParseOperation(text, defaultVisibility);
+        var parsed = UmlSyntax.ParseOperation(text, defaultVisibility, returnType, returnMultiplicity);
         if (!parsed.Ok) return null;
 
         var s = parsed.Value!;
         var operation = new UmlOperation(ElementId.New())
         {
-            Name = s.Name, Visibility = s.Visibility, ReturnType = s.ReturnType,
-            IsStatic = s.IsStatic, IsAbstract = s.IsAbstract, OwnerId = owner.Id,
+            Name = s.Name, Visibility = s.Visibility, ReturnType = s.ReturnType, ReturnMultiplicity = s.ReturnMultiplicity,
+            IsStatic = s.IsStatic || isStatic, IsAbstract = s.IsAbstract, OwnerId = owner.Id,
         };
         operation.Parameters.AddRange(s.Parameters);
         return new InsertItemCommand<UmlOperation>("Művelet felvétele", owner.Operations, operation, index);
+    }
+
+    /// <summary>
+    /// Literál felvétele egy enumerációba (a megadott helyre, alapból a végére). Hibás vagy már létező névnél null: egy
+    /// enumeráción belül a literálok nevei egyediek.
+    /// </summary>
+    public static ICommand? AddLiteral(UmlEnumeration owner, string text, int? index = null)
+    {
+        var parsed = UmlSyntax.ParseLiteral(text);
+        if (!parsed.Ok || owner.Literals.Contains(parsed.Value!)) return null;
+        return new InsertItemCommand<string>("Literál felvétele", owner.Literals, parsed.Value!, index);
     }
 
     public static ICommand Rename(UmlElement element, string newName)

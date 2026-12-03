@@ -101,7 +101,7 @@ public sealed class UmlProjectStore : IProjectStore
                 }).ToList();
                 dto.Operations = classifier.Operations.Select(o => new OperationDto
                 {
-                    Id = o.Id.Value, Name = o.Name, Visibility = o.Visibility.ToString(), ReturnType = o.ReturnType,
+                    Id = o.Id.Value, Name = o.Name, Visibility = o.Visibility.ToString(), ReturnType = o.ReturnType, ReturnMultiplicity = o.ReturnMultiplicity,
                     Parameters = o.Parameters.Select(p => new ParameterDto { Name = p.Name, Type = p.Type }).ToList(),
                     IsStatic = o.IsStatic, IsAbstract = o.IsAbstract,
                 }).ToList();
@@ -304,7 +304,7 @@ public sealed class UmlProjectStore : IProjectStore
                     var operation = new UmlOperation(new ElementId(o.Id))
                     {
                         Name = o.Name, OwnerId = id, Visibility = ParseEnum<Visibility>(o.Visibility),
-                        ReturnType = o.ReturnType, IsStatic = o.IsStatic, IsAbstract = o.IsAbstract,
+                        ReturnType = o.ReturnType, ReturnMultiplicity = o.ReturnMultiplicity, IsStatic = o.IsStatic, IsAbstract = o.IsAbstract,
                     };
                     operation.Parameters.AddRange(o.Parameters.Select(p => new UmlParameter(p.Name, p.Type)));
                     classifier.Operations.Add(operation);
