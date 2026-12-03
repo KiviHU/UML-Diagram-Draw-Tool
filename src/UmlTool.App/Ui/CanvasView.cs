@@ -235,6 +235,12 @@ public sealed class CanvasView
                 _state.Stack.Execute(removeWaypoint);
                 handledDouble = true;
             }
+            else if (select.ResetCornersAt(world) is { } resetCorners)
+            {
+                // Dupla kattintás a sarokra vagy a szakaszfogóra: vissza az automatikus útvonalra.
+                _state.Stack.Execute(resetCorners);
+                handledDouble = true;
+            }
             else
             {
                 var hit = HitTester.Hit(diagram, world, 1f / viewport.Scale, _state.Selection.Nodes, null, _state.Selection.Edges, select.HitArea);
@@ -786,7 +792,8 @@ public sealed class CanvasView
         {
             var previewPoints = select.PreviewWaypoints(edge);
             var previewRoute = select.PreviewRoute(edge);
-            if (previewPoints is null && previewRoute is null)
+            var previewCorners = select.PreviewCorners(edge);
+            if (previewPoints is null && previewRoute is null && previewCorners is null)
             {
                 preview.Edges.Add(edge);
                 continue;
@@ -798,6 +805,8 @@ public sealed class CanvasView
                 Bend = previewRoute is { } route ? route.Bend : edge.Bend,
             };
             copy.Waypoints.AddRange(previewPoints ?? edge.Waypoints);
+            // A rögzítési pont húzása közben a sarkok elvesznek (az új végekhez nem illenek); sarokhúzáskor az előnézeti sarkok élnek.
+            if (previewRoute is null) copy.Corners.AddRange(previewCorners ?? edge.Corners);
             preview.Edges.Add(copy);
         }
 
@@ -889,7 +898,8 @@ public sealed class CanvasView
                 DrawPorts(list, origin, viewport, node, movedSource ? dragged?.Source : dragged?.Target, preview.IsCenterOnly(node));
         }
 
-        if (select.State is not (SelectState.Idle or SelectState.Pressed or SelectState.DragEdgeEnd or SelectState.DragBend)) return;
+        if (select.State is not (SelectState.Idle or SelectState.Pressed or SelectState.DragEdgeEnd
+            or SelectState.DragCorner or SelectState.DragSegment)) return;
 
         var route = EdgeGeometry.Route(edge, preview);
         if (route.Count < 2) return;
@@ -899,11 +909,20 @@ public sealed class CanvasView
             list.AddCircleFilled(center, HandleSize * 0.75f, Pack(NotationStyle.Accent));
             list.AddCircle(center, HandleSize * 0.75f, Pack(NotationStyle.HandleFill), 12, 1.2f);
         }
-        if (EdgeRouter.BendHandle(route) is { } bend)
+
+        // A szakaszok felezőpontján kis kör (húzásra a szakasz eltolódik, a végsők mellett kitérő keletkezik), a mozgatható sarkokon négyzet.
+        foreach (var k in EdgeBends.HandleSegments(route))
         {
-            var center = origin + viewport.WorldToScreen(bend.Handle);
+            var center = origin + viewport.WorldToScreen((route[k] + route[k + 1]) / 2f);
             list.AddCircleFilled(center, HandleSize / 2f, Pack(NotationStyle.HandleFill));
             list.AddCircle(center, HandleSize / 2f, Pack(NotationStyle.Accent), 12, 1.2f);
+        }
+        var half = new Vector2(HandleSize / 2f);
+        foreach (var k in EdgeBends.MovableCorners(route))
+        {
+            var center = origin + viewport.WorldToScreen(route[k]);
+            list.AddRectFilled(center - half, center + half, Pack(NotationStyle.Accent));
+            list.AddRect(center - half, center + half, Pack(NotationStyle.HandleFill), 0f, ImDrawFlags.None, 1.2f);
         }
     }
 

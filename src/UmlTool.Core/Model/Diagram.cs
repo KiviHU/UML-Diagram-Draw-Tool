@@ -53,6 +53,13 @@ public sealed class DiagramEdge
 
     public EdgeAnchor? TargetAnchor { get; set; }
 
+    /// <summary>
+    /// A derékszögű útvonal kézzel mozgatott sarkai (a két vég között, sorrendben). Üres: automatikus útvonal. A szakaszok
+    /// felváltva vízszintesek és függőlegesek; a belső szakaszok helyét a sarkok adják, a két végső szakasz pedig a rögzítési
+    /// pontokból indul, ezért a doboz mozgatásakor a vég követi a dobozt. Csak a derékszögű útvonalú diagramokon számít.
+    /// </summary>
+    public List<Vector2> Corners { get; } = new();
+
     /// <summary>A derékszögű útvonal középső szakaszának helye a két vég között (0..1). Null: középen.</summary>
     public float? Bend { get; set; }
 }

@@ -3,7 +3,7 @@ using UmlTool.Core.Model;
 
 namespace UmlTool.Rendering;
 
-public enum HitKind { None, Handle, Waypoint, SegmentMidpoint, Edge, Node, EdgeEnd, EdgeBend }
+public enum HitKind { None, Handle, Waypoint, SegmentMidpoint, Edge, Node, EdgeEnd, EdgeCorner, EdgeSegment }
 
 public enum ResizeHandle
 {
@@ -13,7 +13,7 @@ public enum ResizeHandle
     BottomLeft, Bottom, BottomRight,
 }
 
-/// <param name="Index">Töréspontnál a töréspont sorszáma; szakaszfelezőnél a szakasz sorszáma (ide kerülne az új töréspont); élvégnél 0 a forrás, 1 a cél.</param>
+/// <param name="Index">Töréspontnál a töréspont sorszáma; szakaszfelezőnél a szakasz sorszáma (ide kerülne az új töréspont); élvégnél 0 a forrás, 1 a cél; derékszögű élnél a sarok (az útvonal pontjának indexe), illetve a szakasz sorszáma.</param>
 public readonly record struct HitResult(HitKind Kind, ElementId? Id = null, ResizeHandle Handle = ResizeHandle.None, int Index = -1)
 {
     public static readonly HitResult Nothing = new(HitKind.None);
@@ -77,7 +77,7 @@ public static class HitTester
         return HitResult.Nothing;
     }
 
-    /// <summary>A derékszögű él végpontjának vagy törésfogójának találata: a végpont előnyt élvez.</summary>
+    /// <summary>A derékszögű él végpontjának, sarkának vagy szakaszfogójának találata: a végpont, majd a sarok előnyt élvez.</summary>
     private static HitResult? OrthogonalHit(Diagram diagram, DiagramEdge edge, Vector2 world, float radius,
         Func<DiagramEdge, List<Vector2>?>? routeOf)
     {
@@ -85,8 +85,12 @@ public static class HitTester
         if (route.Count < 2) return null;
         if (Vector2.Distance(world, route[0]) <= radius) return new HitResult(HitKind.EdgeEnd, edge.ElementId, Index: 0);
         if (Vector2.Distance(world, route[^1]) <= radius) return new HitResult(HitKind.EdgeEnd, edge.ElementId, Index: 1);
-        if (EdgeRouter.BendHandle(route) is { } bend && Vector2.Distance(world, bend.Handle) <= radius)
-            return new HitResult(HitKind.EdgeBend, edge.ElementId);
+        foreach (var k in EdgeBends.MovableCorners(route))
+            if (Vector2.Distance(world, route[k]) <= radius)
+                return new HitResult(HitKind.EdgeCorner, edge.ElementId, Index: k);
+        foreach (var k in EdgeBends.HandleSegments(route))
+            if (Vector2.Distance(world, (route[k] + route[k + 1]) / 2f) <= radius)
+                return new HitResult(HitKind.EdgeSegment, edge.ElementId, Index: k);
         return null;
     }
 

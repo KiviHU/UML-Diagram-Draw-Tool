@@ -143,6 +143,9 @@ internal sealed class EdgeDto
     public string Target { get; set; } = "";
     public List<float[]> Waypoints { get; set; } = new();
 
+    // A derékszögű útvonal kézzel mozgatott sarkai; hiányuk az automatikus útvonal.
+    public List<float[]> Corners { get; set; } = new();
+
     // Rögzítési pontok (oldal: 0 felső, 1 jobb, 2 alsó, 3 bal) és a törés helye; hiányuk az automatikus útvonal.
     public int? SourceSide { get; set; }
     public float? SourceT { get; set; }
