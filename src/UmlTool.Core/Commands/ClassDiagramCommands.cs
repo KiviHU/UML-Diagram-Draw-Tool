@@ -52,7 +52,7 @@ public static class ClassDiagramCommands
 
     /// <summary>Tulajdonság felvétele a "+ név: Típus [1..*] = érték" szövegből; hibás szövegnél null.</summary>
     public static ICommand? AddProperty(UmlClassifier owner, string text, int? index = null,
-        Visibility defaultVisibility = Visibility.Private)
+        Visibility defaultVisibility = Visibility.Private, bool isStatic = false)
     {
         var parsed = UmlSyntax.ParseProperty(text, defaultVisibility);
         if (!parsed.Ok) return null;
@@ -61,7 +61,7 @@ public static class ClassDiagramCommands
         var property = new UmlProperty(ElementId.New())
         {
             Name = s.Name, Visibility = s.Visibility, Type = s.Type,
-            Multiplicity = s.Multiplicity, DefaultValue = s.DefaultValue, IsStatic = s.IsStatic,
+            Multiplicity = s.Multiplicity, DefaultValue = s.DefaultValue, IsStatic = s.IsStatic || isStatic,
             OwnerId = owner.Id,
         };
         return new InsertItemCommand<UmlProperty>("Tulajdonság felvétele", owner.Properties, property, index);
@@ -69,7 +69,7 @@ public static class ClassDiagramCommands
 
     /// <summary>Művelet felvétele a "+ név(a: int): Típus" szövegből; hibás szövegnél null.</summary>
     public static ICommand? AddOperation(UmlClassifier owner, string text, int? index = null,
-        Visibility defaultVisibility = Visibility.Public)
+        Visibility defaultVisibility = Visibility.Public, bool isStatic = false)
     {
         var parsed = UmlSyntax.ParseOperation(text, defaultVisibility);
         if (!parsed.Ok) return null;
@@ -78,10 +78,76 @@ public static class ClassDiagramCommands
         var operation = new UmlOperation(ElementId.New())
         {
             Name = s.Name, Visibility = s.Visibility, ReturnType = s.ReturnType,
-            IsStatic = s.IsStatic, IsAbstract = s.IsAbstract, OwnerId = owner.Id,
+            IsStatic = s.IsStatic || isStatic, IsAbstract = s.IsAbstract, OwnerId = owner.Id,
         };
         operation.Parameters.AddRange(s.Parameters);
         return new InsertItemCommand<UmlOperation>("Művelet felvétele", owner.Operations, operation, index);
+    }
+
+    /// <summary>
+    /// Meglévő tulajdonság átírása a "név: Típus [1..*] = érték" szövegből. A láthatóságot a <paramref name="visibility"/> adja,
+    /// kivéve ha a szöveg maga is jelzi (+, -, #, ~); a tag statikus, ha a jelölőnégyzet be van pipálva vagy a szöveg "static"-kal
+    /// kezdődik. Hibás szövegnél null. Egyetlen visszavonási lépés, az elem azonosítója nem változik.
+    /// </summary>
+    public static ICommand? EditProperty(UmlProperty property, string text, Visibility visibility, bool isStatic)
+    {
+        var parsed = UmlSyntax.ParseProperty(text, visibility);
+        if (!parsed.Ok) return null;
+
+        var s = parsed.Value!;
+        var before = (property.Name, property.Visibility, property.Type, property.Multiplicity, property.DefaultValue, property.IsStatic);
+        var after = (s.Name, s.Visibility, s.Type, s.Multiplicity, s.DefaultValue, IsStatic: s.IsStatic || isStatic);
+        void Apply((string? Name, Visibility Visibility, string? Type, string? Multiplicity, string? DefaultValue, bool IsStatic) v)
+        {
+            property.Name = v.Name;
+            property.Visibility = v.Visibility;
+            property.Type = v.Type;
+            property.Multiplicity = v.Multiplicity;
+            property.DefaultValue = v.DefaultValue;
+            property.IsStatic = v.IsStatic;
+        }
+        return new MemberEditCommand("Tulajdonság szerkesztése", () => Apply(after), () => Apply(before));
+    }
+
+    /// <summary>A <see cref="EditProperty"/> párja a műveletekhez: "név(a: int): Típus", a paraméterlistát is átírja.</summary>
+    public static ICommand? EditOperation(UmlOperation operation, string text, Visibility visibility, bool isStatic)
+    {
+        var parsed = UmlSyntax.ParseOperation(text, visibility);
+        if (!parsed.Ok) return null;
+
+        var s = parsed.Value!;
+        var oldParameters = operation.Parameters.ToList();
+        var before = (operation.Name, operation.Visibility, operation.ReturnType, operation.IsStatic, operation.IsAbstract);
+        var after = (s.Name, s.Visibility, s.ReturnType, IsStatic: s.IsStatic || isStatic, s.IsAbstract);
+        void Apply((string? Name, Visibility Visibility, string? ReturnType, bool IsStatic, bool IsAbstract) v,
+            IReadOnlyList<UmlParameter> parameters)
+        {
+            operation.Name = v.Name;
+            operation.Visibility = v.Visibility;
+            operation.ReturnType = v.ReturnType;
+            operation.IsStatic = v.IsStatic;
+            operation.IsAbstract = v.IsAbstract;
+            operation.Parameters.Clear();
+            operation.Parameters.AddRange(parameters);
+        }
+        return new MemberEditCommand("Művelet szerkesztése", () => Apply(after, s.Parameters), () => Apply(before, oldParameters));
+    }
+
+    private sealed class MemberEditCommand : ICommand
+    {
+        private readonly Action _apply;
+        private readonly Action _revert;
+
+        public MemberEditCommand(string name, Action apply, Action revert)
+        {
+            Name = name;
+            _apply = apply;
+            _revert = revert;
+        }
+
+        public string Name { get; }
+        public void Execute() => _apply();
+        public void Undo() => _revert();
     }
 
     public static ICommand Rename(UmlElement element, string newName)

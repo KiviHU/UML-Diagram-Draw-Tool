@@ -22,5 +22,7 @@ public static class Icons
     public const string Error = "";     // circle-alert
     public const string Warning = "";   // triangle-alert
     public const string Palette = "";  // palette
+    public const string Edit = "\uE1F8";    // pencil
+    public const string Check = "\uE070";   // check
     public const string Pointer = "";   // mouse-pointer-2
 }

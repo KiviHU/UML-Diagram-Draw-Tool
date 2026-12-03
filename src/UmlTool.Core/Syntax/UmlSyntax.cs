@@ -182,6 +182,18 @@ public static class UmlSyntax
     public static string Display(UmlOperation o) =>
         Format(new OperationSignature(o.Visibility, o.Name ?? "", o.Parameters, o.ReturnType, IsStatic: false, o.IsAbstract));
 
+    /// <summary>
+    /// A tulajdonság szerkeszthető törzse: "név: Típus [mult] = érték", láthatóság és "static" nélkül (ezeket a szerkesztő külön
+    /// választója adja). A <see cref="ParseProperty"/> visszaolvassa.
+    /// </summary>
+    public static string EditText(UmlProperty p) =>
+        Format(new PropertySignature(p.Visibility, p.Name ?? "", p.Type, p.Multiplicity, p.DefaultValue, IsStatic: false))[2..];
+
+    /// <summary>A művelet szerkeszthető törzse: "[abstract ]név(a: int): Típus", láthatóság és "static" nélkül.</summary>
+    public static string EditText(UmlOperation o) =>
+        (o.IsAbstract ? "abstract " : "")
+        + Format(new OperationSignature(o.Visibility, o.Name ?? "", o.Parameters, o.ReturnType, IsStatic: false, IsAbstract: false))[2..];
+
     private static (Visibility, bool, bool, string) ReadPrefix(string s, Visibility fallback)
     {
         var isStatic = false;
