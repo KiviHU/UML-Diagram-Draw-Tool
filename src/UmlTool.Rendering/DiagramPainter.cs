@@ -1,3 +1,4 @@
+using System.Numerics;
 using UmlTool.Core.Model;
 
 namespace UmlTool.Rendering;
@@ -33,8 +34,21 @@ public static class DiagramPainter
 
         void DrawEdges()
         {
-            foreach (var edge in diagram.Edges)
-                notation.DrawEdge(edge, diagram, model, surface, edgeSelected?.Invoke(edge.ElementId) ?? false);
+            // Az élek útvonala egyszer: a kereszteződéseknél az egyik él kis ívvel átível a másik fölött. A szekvenciadiagram üzenetei
+            // vízszintesek és a sorukhoz kötöttek, ott nincs átugrás.
+            IReadOnlyList<IReadOnlyList<Vector2>>? routes = null;
+            if (diagram.Kind != DiagramKind.Sequence && diagram.Edges.Count > 1)
+            {
+                var routeFor = EdgeGeometry.RouteProvider(diagram);
+                routes = diagram.Edges.Select(e => (IReadOnlyList<Vector2>)(notation.RouteOf(e, diagram, model) ?? routeFor(e))).ToList();
+            }
+
+            for (var i = 0; i < diagram.Edges.Count; i++)
+            {
+                var edge = diagram.Edges[i];
+                var target = routes is null ? surface : EdgeJumpSurface.For(surface, i, routes);
+                notation.DrawEdge(edge, diagram, model, target, edgeSelected?.Invoke(edge.ElementId) ?? false);
+            }
         }
     }
 }

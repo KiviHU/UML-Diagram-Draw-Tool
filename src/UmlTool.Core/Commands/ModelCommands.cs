@@ -314,6 +314,7 @@ public sealed class ApplyLayoutCommand : ICommand
     private readonly Dictionary<ElementId, List<Vector2>> _newWaypoints;
     private readonly Dictionary<ElementId, Vector2> _oldPositions = new();
     private readonly Dictionary<ElementId, List<Vector2>> _oldWaypoints = new();
+    private readonly Dictionary<ElementId, List<Vector2>> _oldCorners = new();
     private readonly Dictionary<ElementId, Vector2>? _newSizes;
     private readonly Dictionary<ElementId, Vector2> _oldSizes = new();
 
@@ -329,14 +330,31 @@ public sealed class ApplyLayoutCommand : ICommand
         _newWaypoints = waypoints.ToDictionary(p => p.Key, p => p.Value.ToList());
 
         foreach (var node in diagram.Nodes) _oldPositions[node.ElementId] = node.Position;
-        foreach (var edge in diagram.Edges) _oldWaypoints[edge.ElementId] = edge.Waypoints.ToList();
+        foreach (var edge in diagram.Edges)
+        {
+            _oldWaypoints[edge.ElementId] = edge.Waypoints.ToList();
+            _oldCorners[edge.ElementId] = edge.Corners.ToList();
+        }
     }
 
     public string Name { get; }
 
-    public void Execute() => Set(_newPositions, _newWaypoints, _newSizes);
+    public void Execute()
+    {
+        Set(_newPositions, _newWaypoints, _newSizes);
+        // Az új elrendezés új útvonalakat ad: a kézzel mozgatott sarkok az előző helyekhez készültek.
+        foreach (var edge in _diagram.Edges) edge.Corners.Clear();
+    }
 
-    public void Undo() => Set(_oldPositions, _oldWaypoints, _newSizes is null ? null : _oldSizes);
+    public void Undo()
+    {
+        Set(_oldPositions, _oldWaypoints, _newSizes is null ? null : _oldSizes);
+        foreach (var edge in _diagram.Edges)
+        {
+            edge.Corners.Clear();
+            if (_oldCorners.TryGetValue(edge.ElementId, out var corners)) edge.Corners.AddRange(corners);
+        }
+    }
 
     private void Set(Dictionary<ElementId, Vector2> positions, Dictionary<ElementId, List<Vector2>> waypoints,
         Dictionary<ElementId, Vector2>? sizes)
@@ -362,12 +380,56 @@ public sealed class SetEdgeRouteCommand : ICommand
     private readonly DiagramEdge _edge;
     private readonly (EdgeAnchor? Source, EdgeAnchor? Target, float? Bend) _old;
     private readonly (EdgeAnchor? Source, EdgeAnchor? Target, float? Bend) _new;
+    private readonly List<Vector2> _oldCorners;
 
+    /// <summary>A rögzítési pont vagy a törés megváltoztatása a kézzel mozgatott sarkokat elveti: azok a régi végekhez készültek.</summary>
     public SetEdgeRouteCommand(DiagramEdge edge, EdgeAnchor? source, EdgeAnchor? target, float? bend, string name = "Él útvonala")
     {
         _edge = edge;
+        _oldCorners = edge.Corners.ToList();
         _old = (edge.SourceAnchor, edge.TargetAnchor, edge.Bend);
         _new = (source, target, bend);
+        Name = name;
+    }
+
+    public string Name { get; }
+
+    public void Execute()
+    {
+        Set(_new);
+        _edge.Corners.Clear();
+    }
+
+    public void Undo()
+    {
+        Set(_old);
+        _edge.Corners.Clear();
+        _edge.Corners.AddRange(_oldCorners);
+    }
+
+    private void Set((EdgeAnchor? Source, EdgeAnchor? Target, float? Bend) value)
+    {
+        _edge.SourceAnchor = value.Source;
+        _edge.TargetAnchor = value.Target;
+        _edge.Bend = value.Bend;
+    }
+}
+
+/// <summary>
+/// Az él kézzel mozgatott sarkainak cseréje (sarok vagy szakasz húzása, az automatikus útvonalra visszaállítás): egy visszavonási lépés.
+/// Üres lista: automatikus útvonal.
+/// </summary>
+public sealed class SetEdgeCornersCommand : ICommand
+{
+    private readonly DiagramEdge _edge;
+    private readonly List<Vector2> _old;
+    private readonly List<Vector2> _new;
+
+    public SetEdgeCornersCommand(DiagramEdge edge, IEnumerable<Vector2> corners, string name = "Él sarkai")
+    {
+        _edge = edge;
+        _old = edge.Corners.ToList();
+        _new = corners.ToList();
         Name = name;
     }
 
@@ -377,11 +439,10 @@ public sealed class SetEdgeRouteCommand : ICommand
 
     public void Undo() => Set(_old);
 
-    private void Set((EdgeAnchor? Source, EdgeAnchor? Target, float? Bend) value)
+    private void Set(List<Vector2> corners)
     {
-        _edge.SourceAnchor = value.Source;
-        _edge.TargetAnchor = value.Target;
-        _edge.Bend = value.Bend;
+        _edge.Corners.Clear();
+        _edge.Corners.AddRange(corners);
     }
 }
 

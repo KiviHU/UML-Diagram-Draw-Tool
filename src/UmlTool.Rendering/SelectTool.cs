@@ -4,7 +4,7 @@ using UmlTool.Core.Model;
 
 namespace UmlTool.Rendering;
 
-public enum SelectState { Idle, Pressed, DragNodes, Resize, RubberBand, DragWaypoint, DragEdgeEnd, DragBend, DragEdgeRow }
+public enum SelectState { Idle, Pressed, DragNodes, Resize, RubberBand, DragWaypoint, DragEdgeEnd, DragCorner, DragSegment, DragEdgeRow }
 
 /// <summary>
 /// A Select eszköz állapotgépe: kijelölés, húzás, átméretezés és keretes kijelölés. Nem függ a grafikától:
@@ -37,8 +37,11 @@ public sealed class SelectTool
     private DiagramEdge? _routeEdge;
     private EdgeAnchor? _routeSource, _routeTarget;
     private float? _routeBend;
-    private List<Vector2>? _routeStart;
     private int _routeEnd;
+    private DiagramEdge? _bendEdge;
+    private List<Vector2>? _bendRoute;
+    private int _bendIndex = -1;
+    private List<Vector2>? _bendCorners;
     private DiagramEdge? _movingEdge;
     private float _edgeDragY;
 
@@ -96,9 +99,21 @@ public sealed class SelectTool
     /// Az él rögzítési pontjai és törése húzás közben (előnézet); null, ha az élt nem húzzuk. A modell csak felengedéskor változik.
     /// </summary>
     public (EdgeAnchor? Source, EdgeAnchor? Target, float? Bend)? PreviewRoute(DiagramEdge edge) =>
-        State is SelectState.DragEdgeEnd or SelectState.DragBend && ReferenceEquals(edge, _routeEdge)
+        State == SelectState.DragEdgeEnd && ReferenceEquals(edge, _routeEdge)
             ? (_routeSource, _routeTarget, _routeBend)
             : null;
+
+    /// <summary>
+    /// Az él kézzel mozgatott sarkai húzás közben (előnézet): a húzott sarok vagy szakasz új sarokrendje, illetve a csomópontokkal együtt
+    /// mozgatott él eltolt sarkai. Null, ha az él sarkait a húzás nem érinti (vagy még nem történt érvényes mozdulat).
+    /// </summary>
+    public IReadOnlyList<Vector2>? PreviewCorners(DiagramEdge edge)
+    {
+        if (State is SelectState.DragCorner or SelectState.DragSegment) return ReferenceEquals(edge, _bendEdge) ? _bendCorners : null;
+        if (State == SelectState.DragNodes && edge.Corners.Count > 0 && MovesBothEnds(edge))
+            return edge.Corners.Select(c => c + _delta).ToList();
+        return null;
+    }
 
     /// <summary>Az áthelyezett él új magassága húzás közben (a vászon vezetővonalat rajzolhat); null, ha nem húzunk élt.</summary>
     public float? EdgeDragY => State == SelectState.DragEdgeRow ? _edgeDragY : null;
@@ -156,8 +171,12 @@ public sealed class SelectTool
                 BeginWaypointDrag();
                 break;
 
-            case HitKind.EdgeEnd or HitKind.EdgeBend:
+            case HitKind.EdgeEnd:
                 BeginRouteDrag();
+                break;
+
+            case HitKind.EdgeCorner or HitKind.EdgeSegment:
+                BeginBendDrag();
                 break;
         }
     }
@@ -170,7 +189,15 @@ public sealed class SelectTool
         _routeSource = _routeEdge.SourceAnchor;
         _routeTarget = _routeEdge.TargetAnchor;
         _routeBend = _routeEdge.Bend;
-        _routeStart = EdgeGeometry.Route(_routeEdge, _diagram);
+    }
+
+    /// <summary>Sarok- vagy szakaszhúzás előkészítése: az útvonal a húzás elején rögzül, minden egérmozdulat ebből számol (a modell még nem változik).</summary>
+    private void BeginBendDrag()
+    {
+        _bendEdge = _diagram.Edges.First(e => e.ElementId == _pressHit.Id);
+        _bendIndex = _pressHit.Index;
+        _bendRoute = EdgeGeometry.Route(_bendEdge, _diagram);
+        _bendCorners = null;
     }
 
     /// <summary>A törésponthúzás előkészítése: a szakaszfelezőből új töréspont lesz (a modell még nem változik).</summary>
@@ -190,6 +217,19 @@ public sealed class SelectTool
     /// <summary>
     /// Dupla kattintás egy töréspontra: törli azt. Null, ha a pont közelében nincs a kijelölt élnek töréspontja.
     /// </summary>
+    /// <summary>
+    /// Dupla kattintás a kijelölt derékszögű él sarkára vagy szakaszfogójára: visszaáll az automatikus útvonal. Null, ha nincs ott fogó,
+    /// vagy az él útvonala amúgy is automatikus.
+    /// </summary>
+    public ICommand? ResetCornersAt(Vector2 world)
+    {
+        var hit = HitTester.Hit(_diagram, world, 1f / _viewport.Scale, _selection.Nodes, ResizableOf, EdgeHandlesEnabled ? _selection.Edges : null, HitArea, RouteOf);
+        if (hit.Kind is not (HitKind.EdgeCorner or HitKind.EdgeSegment)) return null;
+
+        var edge = _diagram.Edges.First(e => e.ElementId == hit.Id);
+        return edge.Corners.Count == 0 ? null : new SetEdgeCornersCommand(edge, Array.Empty<Vector2>(), "Automatikus útvonal");
+    }
+
     public ICommand? RemoveWaypointAt(Vector2 world)
     {
         var hit = HitTester.Hit(_diagram, world, 1f / _viewport.Scale, _selection.Nodes, ResizableOf, EdgeHandlesEnabled ? _selection.Edges : null, HitArea, RouteOf);
@@ -215,7 +255,8 @@ public sealed class SelectTool
                 HitKind.Node when _selection.IsNodeSelected(_pressHit.Id!.Value) => SelectState.DragNodes,
                 HitKind.Waypoint or HitKind.SegmentMidpoint => SelectState.DragWaypoint,
                 HitKind.EdgeEnd => SelectState.DragEdgeEnd,
-                HitKind.EdgeBend => SelectState.DragBend,
+                HitKind.EdgeCorner => SelectState.DragCorner,
+                HitKind.EdgeSegment => SelectState.DragSegment,
                 HitKind.Edge when _movingEdge is not null => SelectState.DragEdgeRow,
                 HitKind.None => SelectState.RubberBand,
                 _ => SelectState.Idle, // magát az élt nem húzzuk, csak a töréspontjait
@@ -247,8 +288,14 @@ public sealed class SelectTool
                     if (_routeEnd == 0) _routeSource = port; else _routeTarget = port;
                 }
                 break;
-            case SelectState.DragBend:
-                _routeBend = EdgeRouter.BendFrom(_routeStart!, world);
+            case SelectState.DragCorner:
+                // Érvénytelen helyen (a végszakasz a dobozba fordulna) az utolsó érvényes alak marad.
+                if (EdgeBends.MoveCorner(_bendRoute!, _bendIndex, Viewport.SnapToGrid(world)) is { } moved) _bendCorners = moved;
+                break;
+            case SelectState.DragSegment:
+                var snapped = Viewport.SnapToGrid(world);
+                var horizontal = EdgeBends.IsHorizontal(_bendRoute![_bendIndex], _bendRoute[_bendIndex + 1]);
+                if (EdgeBends.MoveSegment(_bendRoute, _bendIndex, horizontal ? snapped.Y : snapped.X) is { } shifted) _bendCorners = shifted;
                 break;
             case SelectState.DragEdgeRow:
                 _edgeDragY = world.Y;
@@ -279,10 +326,12 @@ public sealed class SelectTool
                     var moving = _diagram.Nodes.Where(MovesWithSelection).ToList();
                     var roots = _diagram.Nodes.Where(n => _selection.IsNodeSelected(n.ElementId) && !HasSelectedAncestor(n)).ToList();
                     var move = new MoveNodesCommand(moving, _delta);
-                    if (AfterMove?.Invoke(roots, _delta) is { } extra)
-                        _stack.Execute(new CompositeCommand(move.Name, new ICommand[] { move, extra }));
-                    else
-                        _stack.Execute(move);
+                    var commands = new List<ICommand> { move };
+                    // A kézzel mozgatott sarkok a két végükkel együtt mozgó éleken együtt mozdulnak a dobozokkal.
+                    foreach (var edge in _diagram.Edges.Where(e => e.Corners.Count > 0 && MovesBothEnds(e)))
+                        commands.Add(new SetEdgeCornersCommand(edge, edge.Corners.Select(c => c + _delta), move.Name));
+                    if (AfterMove?.Invoke(roots, _delta) is { } extra) commands.Add(extra);
+                    _stack.Execute(commands.Count == 1 ? move : new CompositeCommand(move.Name, commands));
                 }
                 break;
 
@@ -300,10 +349,17 @@ public sealed class SelectTool
                 if (MoveEdgeTo?.Invoke(_movingEdge!, world) is { } moveCommand) _stack.Execute(moveCommand);
                 break;
 
-            case SelectState.DragEdgeEnd or SelectState.DragBend:
+            case SelectState.DragEdgeEnd:
                 if (_routeSource != _routeEdge!.SourceAnchor || _routeTarget != _routeEdge.TargetAnchor || _routeBend != _routeEdge.Bend)
-                    _stack.Execute(new SetEdgeRouteCommand(_routeEdge, _routeSource, _routeTarget, _routeBend,
-                        State == SelectState.DragBend ? "Él törése" : "Él rögzítési pontja"));
+                    _stack.Execute(new SetEdgeRouteCommand(_routeEdge, _routeSource, _routeTarget, _routeBend, "Él rögzítési pontja"));
+                break;
+
+            case SelectState.DragCorner or SelectState.DragSegment:
+                // A változatlan alak (például a rácshoz igazítás után ugyanoda érkezett húzás) nem parancs.
+                var original = _bendEdge!.Corners.Count > 0 ? _bendEdge.Corners : _bendRoute!.Skip(1).Take(_bendRoute.Count - 2).ToList();
+                if (_bendCorners is not null && !_bendCorners.SequenceEqual(original))
+                    _stack.Execute(new SetEdgeCornersCommand(_bendEdge, _bendCorners,
+                        State == SelectState.DragCorner ? "Él sarkának mozgatása" : "Él szakaszának mozgatása"));
                 break;
 
             case SelectState.DragWaypoint:
@@ -348,6 +404,11 @@ public sealed class SelectTool
     /// <summary>A kijelölt él fogópontjai kezelhetők: szabad töréspontok, vagy derékszögű diagramon a végpont- és törésfogók.</summary>
     private bool EdgeHandlesEnabled => AllowWaypoints || EdgeGeometry.IsOrthogonal(_diagram);
 
+    /// <summary>Igaz, ha az él mindkét végén álló csomópont mozog a húzott kijelöléssel.</summary>
+    private bool MovesBothEnds(DiagramEdge edge) =>
+        _diagram.Nodes.FirstOrDefault(n => n.ElementId == edge.SourceNodeId) is { } source && MovesWithSelection(source)
+        && _diagram.Nodes.FirstOrDefault(n => n.ElementId == edge.TargetNodeId) is { } target && MovesWithSelection(target);
+
     private bool ResizableOf(DiagramNode node) => (Sizing?.Invoke(node) ?? NodeSizing.Default).Resizable;
 
     /// <summary>Igaz, ha a csomópont vagy valamelyik őse ki van jelölve: ilyenkor húzás közben vele mozog.</summary>
@@ -376,8 +437,11 @@ public sealed class SelectTool
         _routeEdge = null;
         _routeSource = _routeTarget = null;
         _routeBend = null;
-        _routeStart = null;
         _routeEnd = 0;
+        _bendEdge = null;
+        _bendRoute = null;
+        _bendIndex = -1;
+        _bendCorners = null;
         _movingEdge = null;
         _resizing = null;
         _delta = Vector2.Zero;

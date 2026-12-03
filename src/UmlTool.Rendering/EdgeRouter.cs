@@ -26,9 +26,6 @@ public static class EdgeRouter
     /// </summary>
     public const float StraightTolerance = 8f;
 
-    public const float MinBend = 0.08f;
-    public const float MaxBend = 0.92f;
-
     public static Vector2 Normal(NodeSide side) => side switch
     {
         NodeSide.Top => new Vector2(0, -1),
@@ -152,6 +149,11 @@ public static class EdgeRouter
                 h = h * 31 + (edge.SourceAnchor is { } sa ? 1 + (int)sa.Side + 8 * BitConverter.SingleToInt32Bits(sa.T) : 0);
                 h = h * 31 + (edge.TargetAnchor is { } ta ? 1 + (int)ta.Side + 8 * BitConverter.SingleToInt32Bits(ta.T) : 0);
                 h = h * 31 + (edge.Bend is { } bend ? BitConverter.SingleToInt32Bits(bend) : 0);
+                foreach (var corner in edge.Corners)
+                {
+                    h = h * 31 + BitConverter.SingleToInt32Bits(corner.X);
+                    h = h * 31 + BitConverter.SingleToInt32Bits(corner.Y);
+                }
             }
             return h;
         }
@@ -178,9 +180,16 @@ public static class EdgeRouter
         var (sourceSide, targetSide) = AutoSides(source, target);
         var sourceAnchor = edge.SourceAnchor ?? context.AutoAnchor(edge, source, sourceSide);
         var targetAnchor = edge.TargetAnchor ?? context.AutoAnchor(edge, target, targetSide);
+        var sourcePoint = PointOn(source, sourceAnchor);
+        var targetPoint = PointOn(target, targetAnchor);
+
+        // A kézzel mozgatott sarkok: ha illenek a két véghez, azok adják az útvonalat, különben az automatikus él érvényes.
+        if (edge.Corners.Count > 0
+            && EdgeBends.Follow(sourcePoint, sourceAnchor.Side, targetPoint, targetAnchor.Side, edge.Corners) is { } followed)
+            return followed;
+
         var offset = context.ParallelOffset(edge, source, target, sourceAnchor, targetAnchor);
-        return Connect(PointOn(source, sourceAnchor), sourceAnchor.Side, PointOn(target, targetAnchor), targetAnchor.Side,
-            edge.Bend ?? 0.5f, offset);
+        return Connect(sourcePoint, sourceAnchor.Side, targetPoint, targetAnchor.Side, edge.Bend ?? 0.5f, offset);
     }
 
     /// <summary>
@@ -209,7 +218,7 @@ public static class EdgeRouter
                 if (edge.SourceAnchor is null) Add(source, sourceSide, edge, target);
                 if (edge.TargetAnchor is null) Add(target, targetSide, edge, source);
 
-                if (edge.Bend is null)
+                if (edge.Bend is null && edge.Corners.Count == 0)
                 {
                     var a = edge.SourceNodeId.Value;
                     var b = edge.TargetNodeId.Value;
@@ -253,7 +262,7 @@ public static class EdgeRouter
         /// </summary>
         public float ParallelOffset(DiagramEdge edge, DiagramNode source, DiagramNode target, EdgeAnchor sourceAnchor, EdgeAnchor targetAnchor)
         {
-            if (edge.Bend is not null) return 0f;
+            if (edge.Bend is not null || edge.Corners.Count > 0) return 0f;
             var a = edge.SourceNodeId.Value;
             var b = edge.TargetNodeId.Value;
             var key = string.CompareOrdinal(a, b) <= 0 ? (a, b) : (b, a);
@@ -382,7 +391,7 @@ public static class EdgeRouter
     }
 
     /// <summary>Az egymásra eső és az egy egyenesbe eső pontok elhagyása.</summary>
-    private static List<Vector2> Simplify(List<Vector2> points)
+    internal static List<Vector2> Simplify(List<Vector2> points)
     {
         var result = new List<Vector2>();
         foreach (var p in points)
@@ -398,31 +407,4 @@ public static class EdgeRouter
     private static bool Collinear(Vector2 a, Vector2 b, Vector2 c) =>
         (MathF.Abs(a.X - b.X) < 1e-3f && MathF.Abs(b.X - c.X) < 1e-3f)
         || (MathF.Abs(a.Y - b.Y) < 1e-3f && MathF.Abs(b.Y - c.Y) < 1e-3f);
-
-    /// <summary>
-    /// A törés fogópontjának helye és a húzás tengelye: csak a három szakaszos (Z alakú) útvonalnak van; különben null.
-    /// A tengely igaz, ha a középső szakasz függőleges (a törés az X mentén állítható).
-    /// </summary>
-    public static (Vector2 Handle, bool AlongX)? BendHandle(IReadOnlyList<Vector2> route)
-    {
-        if (route.Count != 4) return null;
-        var alongX = MathF.Abs(route[1].X - route[2].X) < 1e-3f;
-        // A C alakú útvonal középső szakasza nem állítható: ott a két külső szakasz ellentétes irányú.
-        var first = alongX ? route[1].X - route[0].X : route[1].Y - route[0].Y;
-        var last = alongX ? route[3].X - route[2].X : route[3].Y - route[2].Y;
-        if (MathF.Sign(first) != MathF.Sign(last) || first == 0f) return null;
-        return ((route[1] + route[2]) / 2f, alongX);
-    }
-
-    /// <summary>A törés új értéke az egér helyéből a Z alakú útvonalon (a két végpont között arányosan).</summary>
-    public static float BendFrom(IReadOnlyList<Vector2> route, Vector2 world)
-    {
-        var s = route[0];
-        var d = route[^1];
-        var alongX = MathF.Abs(route[1].X - route[2].X) < 1e-3f;
-        var span = alongX ? d.X - s.X : d.Y - s.Y;
-        if (MathF.Abs(span) < 1e-3f) return 0.5f;
-        var value = ((alongX ? world.X - s.X : world.Y - s.Y) / span);
-        return Math.Clamp(value, MinBend, MaxBend);
-    }
 }

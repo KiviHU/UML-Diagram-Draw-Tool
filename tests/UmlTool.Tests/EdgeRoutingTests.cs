@@ -268,39 +268,236 @@ public class EdgeRoutingTests
         Assert.Null(s.Select.PreviewRoute(edge));
     }
 
-    [Fact]
-    public void SelectedEdge_BendHandle_MovesTheMiddleSegment()
+    // ---- kézzel mozgatható sarkok ----
+
+    private static (Scene Scene, DiagramEdge Edge) ZRoute()
     {
         var s = new Scene();
         var a = s.Add("A", 0, 0);
         var b = s.Add("B", 400, 200);
         var edge = s.Connect(CanvasToolKind.Association, a, b);
         s.Selection.SelectEdge(edge.ElementId);
-        var route = EdgeGeometry.Route(edge, s.Diagram);
-        var handle = EdgeRouter.BendHandle(route)!.Value;
-        Assert.True(handle.AlongX);
-
-        s.Drag(handle.Handle, handle.Handle + new Vector2(60, 0));
-
-        Assert.NotNull(edge.Bend);
-        Assert.Equal(160f + (400f - 160f) * edge.Bend!.Value, EdgeGeometry.Route(edge, s.Diagram)[1].X, 2);
-        Assert.True(edge.Bend > 0.5f);
-        s.Stack.Undo();
-        Assert.Null(edge.Bend);
+        return (s, edge);
     }
 
     [Fact]
-    public void BendHandle_ExistsOnlyOnAZShapedRoute()
+    public void DraggingTheMiddleSegmentHandle_MovesTheSegment_AndUndoRestoresTheAutomaticRoute()
     {
-        var straight = new List<Vector2> { new(0, 0), new(100, 0) };
-        var corner = new List<Vector2> { new(0, 0), new(100, 0), new(100, 100) };
-        var z = new List<Vector2> { new(0, 0), new(50, 0), new(50, 100), new(100, 100) };
-        var c = new List<Vector2> { new(0, 0), new(150, 0), new(150, 100), new(100, 100) };
+        var (s, edge) = ZRoute();
+        var route = EdgeGeometry.Route(edge, s.Diagram);
+        Assert.Equal(4, route.Count);
+        var handle = (route[1] + route[2]) / 2f;
 
-        Assert.Null(EdgeRouter.BendHandle(straight));
-        Assert.Null(EdgeRouter.BendHandle(corner));
-        Assert.NotNull(EdgeRouter.BendHandle(z));
-        Assert.Null(EdgeRouter.BendHandle(c));
+        s.Drag(handle, handle + new Vector2(80, 0));
+
+        Assert.Equal(2, edge.Corners.Count);
+        var moved = EdgeGeometry.Route(edge, s.Diagram);
+        Assert.Equal(route[1].X + 80f, moved[1].X, 2);
+        Assert.Equal(moved[1].X, moved[2].X, 2);
+        Assert.True(IsOrthogonal(moved));
+        Assert.Equal(route[0], moved[0]);
+        Assert.Equal(route[^1], moved[^1]);
+
+        s.Stack.Undo();
+        Assert.Empty(edge.Corners);
+        Assert.Equal(route[1].X, EdgeGeometry.Route(edge, s.Diagram)[1].X, 2);
+    }
+
+    [Fact]
+    public void DraggingACorner_SlidesItAlongTheEndSegment_AndTheLineBreaksThere()
+    {
+        var (s, edge) = ZRoute();
+        var route = EdgeGeometry.Route(edge, s.Diagram);
+
+        // Az első sarok a forrásból induló vízszintes szakasz végén áll: csak az x-e szabad, az y-t a rögzítési pont adja.
+        s.Drag(route[1], route[1] + new Vector2(80, 60));
+
+        var moved = EdgeGeometry.Route(edge, s.Diagram);
+        Assert.Equal(route[1].X + 80f, moved[1].X, 2);
+        Assert.Equal(route[0].Y, moved[1].Y, 2);
+        Assert.True(IsOrthogonal(moved));
+    }
+
+    [Fact]
+    public void DraggingACorner_BetweenTwoFreeSegments_MovesBothCoordinates()
+    {
+        var (s, edge) = ZRoute();
+        var route = EdgeGeometry.Route(edge, s.Diagram);
+        // Előbb kitérőt képzünk a végén, hogy legyen két szabad szakaszt összekötő sarok.
+        var first = (route[0] + route[1]) / 2f;
+        s.Drag(first, first + new Vector2(0, -48));
+        var withJog = EdgeGeometry.Route(edge, s.Diagram);
+        Assert.True(withJog.Count >= 6);
+
+        var k = EdgeBends.MovableCorners(withJog).First(i => i >= 2 && i < withJog.Count - 2);
+        var before = withJog[k];
+        var target = before + new Vector2(24, 40);
+        s.Drag(before, target);
+
+        // A sarok a rácshoz igazodik.
+        var snapped = Viewport.SnapToGrid(target);
+        var after = EdgeGeometry.Route(edge, s.Diagram);
+        Assert.True(IsOrthogonal(after));
+        Assert.Contains(after, p => MathF.Abs(p.X - snapped.X) < 0.01f && MathF.Abs(p.Y - snapped.Y) < 0.01f);
+    }
+
+    [Fact]
+    public void DraggingAStraightLine_BendsItWithAJogAtBothEnds()
+    {
+        var s = new Scene();
+        var a = s.Add("A", 0, 0);
+        var b = s.Add("B", 400, 0);
+        var edge = s.Connect(CanvasToolKind.Association, a, b);
+        s.Selection.SelectEdge(edge.ElementId);
+        var straight = EdgeGeometry.Route(edge, s.Diagram);
+        Assert.Equal(2, straight.Count);
+        var middle = (straight[0] + straight[1]) / 2f;
+
+        s.Drag(middle, middle + new Vector2(0, 80));
+
+        var bent = EdgeGeometry.Route(edge, s.Diagram);
+        Assert.Equal(6, bent.Count);
+        Assert.True(IsOrthogonal(bent));
+        Assert.Equal(straight[0].X, bent[0].X, 2);
+        Assert.Equal(straight[^1].X, bent[^1].X, 2);
+        Assert.Equal(Viewport.SnapToGrid(middle + new Vector2(0, 80)).Y, bent[2].Y, 2);
+    }
+
+    [Fact]
+    public void DraggingTheEndSegmentSideways_KeepsTheEndOnTheBox_AndAddsAJog()
+    {
+        var (s, edge) = ZRoute();
+        var route = EdgeGeometry.Route(edge, s.Diagram);
+        var handle = (route[0] + route[1]) / 2f;
+
+        s.Drag(handle, handle + new Vector2(0, -64));
+
+        var moved = EdgeGeometry.Route(edge, s.Diagram);
+        Assert.Equal(route[0], moved[0]);
+        Assert.Equal(route[^1], moved[^1]);
+        Assert.True(moved.Count > route.Count);
+        Assert.True(IsOrthogonal(moved));
+    }
+
+    [Fact]
+    public void ACornerCannotBeDraggedSoThatTheEndTurnsBackIntoTheBox()
+    {
+        var (s, edge) = ZRoute();
+        var route = EdgeGeometry.Route(edge, s.Diagram);
+
+        // A forrás (A) jobb oldaláról induló szakasz csak előre, a doboztól elfelé mehet.
+        s.Drag(route[1], new Vector2(100, route[1].Y));
+
+        var moved = EdgeGeometry.Route(edge, s.Diagram);
+        Assert.True(moved[1].X >= route[0].X + EdgeBends.MinStub - 0.01f || edge.Corners.Count == 0);
+        Assert.True(IsOrthogonal(moved));
+    }
+
+    [Fact]
+    public void DoubleClickOnAHandle_ResetsTheAutomaticRoute()
+    {
+        var (s, edge) = ZRoute();
+        var route = EdgeGeometry.Route(edge, s.Diagram);
+        var handle = (route[1] + route[2]) / 2f;
+        s.Drag(handle, handle + new Vector2(80, 0));
+        Assert.NotEmpty(edge.Corners);
+        var moved = EdgeGeometry.Route(edge, s.Diagram);
+
+        var reset = s.Select.ResetCornersAt((moved[1] + moved[2]) / 2f);
+        Assert.NotNull(reset);
+        s.Stack.Execute(reset!);
+
+        Assert.Empty(edge.Corners);
+        Assert.Equal(route[1].X, EdgeGeometry.Route(edge, s.Diagram)[1].X, 2);
+    }
+
+    [Fact]
+    public void MovingBothBoxes_CarriesTheCornersAlong()
+    {
+        var (s, edge) = ZRoute();
+        var route = EdgeGeometry.Route(edge, s.Diagram);
+        var handle = (route[1] + route[2]) / 2f;
+        s.Drag(handle, handle + new Vector2(80, 0));
+        var before = EdgeGeometry.Route(edge, s.Diagram);
+        var corners = edge.Corners.ToList();
+
+        s.Selection.SelectNodes(s.Diagram.Nodes.Select(n => n.ElementId), additive: false);
+        s.Drag(new Vector2(80, 50), new Vector2(80 + 64, 50 + 32));
+
+        Assert.Equal(corners.Select(c => c + new Vector2(64, 32)), edge.Corners);
+        var after = EdgeGeometry.Route(edge, s.Diagram);
+        Assert.Equal(before.Select(p => p + new Vector2(64, 32)), after);
+    }
+
+    [Fact]
+    public void MovingOnlyOneBox_KeepsTheCornersInPlace_AndTheEndFollowsTheBox()
+    {
+        var (s, edge) = ZRoute();
+        var route = EdgeGeometry.Route(edge, s.Diagram);
+        var handle = (route[1] + route[2]) / 2f;
+        s.Drag(handle, handle + new Vector2(80, 0));
+        var corners = edge.Corners.ToList();
+
+        s.Selection.SelectNode(s.Diagram.Nodes[0].ElementId);
+        s.Drag(new Vector2(80, 50), new Vector2(80, 50 + 32));
+
+        Assert.Equal(corners, edge.Corners);
+        var moved = EdgeGeometry.Route(edge, s.Diagram);
+        Assert.Equal(route[0].Y + 32f, moved[0].Y, 2);
+        Assert.True(IsOrthogonal(moved));
+    }
+
+    [Fact]
+    public void ACornerRoute_ThatNoLongerFitsTheEnds_FallsBackToTheAutomaticRoute()
+    {
+        var (s, edge) = ZRoute();
+        // Három sarok a páros szakaszszámhoz nem illik a szemben álló vízszintes végekhez.
+        edge.Corners.AddRange(new[] { new Vector2(200, 50), new Vector2(200, 150), new Vector2(300, 150) });
+
+        var route = EdgeGeometry.Route(edge, s.Diagram);
+
+        Assert.True(IsOrthogonal(route));
+        Assert.Equal(4, route.Count);
+    }
+
+    [Fact]
+    public void Follow_BuildsTheRouteFromTheCorners_AndTheEndsFollowTheBoxes()
+    {
+        var corners = new[] { new Vector2(200, 50), new Vector2(200, 250) };
+
+        var route = EdgeBends.Follow(new Vector2(160, 70), NodeSide.Right, new Vector2(400, 250), NodeSide.Left, corners)!;
+
+        Assert.Equal(new[] { new Vector2(160, 70), new Vector2(200, 70), new Vector2(200, 250), new Vector2(400, 250) }, route);
+    }
+
+    [Fact]
+    public void Follow_RefusesRoutesThatWouldLeaveTheBoxBackwards()
+    {
+        var corners = new[] { new Vector2(100, 50), new Vector2(100, 250) };
+
+        Assert.Null(EdgeBends.Follow(new Vector2(160, 50), NodeSide.Right, new Vector2(400, 250), NodeSide.Left, corners));
+    }
+
+    [Fact]
+    public void TheCorners_AreSavedAndLoaded()
+    {
+        var (s, edge) = ZRoute();
+        var route = EdgeGeometry.Route(edge, s.Diagram);
+        var handle = (route[1] + route[2]) / 2f;
+        s.Drag(handle, handle + new Vector2(80, 0));
+        var path = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N") + ".uml.json");
+        try
+        {
+            var store = new UmlProjectStore();
+            store.Save(new UmlProject { Model = s.Model }, path);
+            var loaded = store.Load(path).Model.Diagrams.Single().Edges.Single();
+
+            Assert.Equal(edge.Corners, loaded.Corners);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
     }
 
     [Fact]
