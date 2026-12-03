@@ -584,7 +584,7 @@ public sealed class MainUi
                     DrawMembers(classifier);
                     break;
                 case UmlEnumeration enumeration:
-                    List(Loc.T("props.literals"), enumeration.Literals);
+                    DrawLiterals(enumeration);
                     break;
                 case UmlState state:
                     DrawStateProperties(state);
@@ -975,6 +975,58 @@ public sealed class MainUi
             }
         }
         _operationVisibility = operationVisibility;
+
+        if (_memberError is not null) Txt.Wrapped(_memberError);
+    }
+
+    private string _literalInput = "";
+    private int? _literalSlot;
+    private bool _focusLiteralInput;
+
+    /// <summary>
+    /// Enumeráció literáljai: ugyanaz a felépítés, mint az osztály tagjainál (ceruza = szerkesztés, x = törlés, alul a felvevő
+    /// sor), de csak a név adható meg: láthatóság, típus és static nincs.
+    /// </summary>
+    private void DrawLiterals(UmlEnumeration enumeration)
+    {
+        if (_slotOwner != enumeration.Id)
+        {
+            _attributeSlot = _operationSlot = _literalSlot = null;
+            _slotOwner = enumeration.Id;
+        }
+
+        Txt.Disabled(Loc.T("props.literals"));
+        foreach (var literal in enumeration.Literals.ToList())
+        {
+            if (EditButton("lit_" + literal))
+            {
+                _literalSlot = enumeration.Literals.IndexOf(literal);
+                _literalInput = literal;
+                _focusLiteralInput = true;
+                _memberError = null;
+                _state.Stack.Execute(new RemoveItemCommand<string>(Loc.T("command.removeMember"), enumeration.Literals, literal));
+                continue;
+            }
+            ImGui.SameLine();
+            if (ImGui.SmallButton("x###rm_lit_" + literal))
+                _state.Stack.Execute(new RemoveItemCommand<string>(Loc.T("command.removeMember"), enumeration.Literals, literal));
+            ImGui.SameLine();
+            Txt.Text(literal);
+        }
+
+        if (_focusLiteralInput) ImGui.SetKeyboardFocusHere();
+        _focusLiteralInput = false;
+        ImGui.SetNextItemWidth(-1);
+        if (ImGui.InputTextWithHint("###add_literal", Loc.T("props.addLiteral"), ref _literalInput, 256, ImGuiInputTextFlags.EnterReturnsTrue)
+            && _literalInput.Trim().Length > 0)
+        {
+            var error = UmlSyntax.ParseLiteral(_literalInput) is { Ok: true } parsed && enumeration.Literals.Contains(parsed.Value!)
+                ? SyntaxError.DuplicateName
+                : UmlSyntax.ParseLiteral(_literalInput).Error;
+            var slot = _literalSlot is { } at ? Math.Min(at, enumeration.Literals.Count) : (int?)null;
+            if (AddMember(error, () => ClassDiagramCommands.AddLiteral(enumeration, _literalInput, slot), ref _literalInput))
+                _literalSlot = null;
+        }
 
         if (_memberError is not null) Txt.Wrapped(_memberError);
     }

@@ -42,6 +42,8 @@
   "props.editMember": "Edit",
   "props.attributes": "Attributes",
   "props.operations": "Operations",
+  "props.addLiteral": "LITERAL_NAME",
+  "syntax.DuplicateName": "This name already exists.",
   "props.literals": "Literals",
   "props.relation": "Relation: {0} – {1}",
 

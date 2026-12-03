@@ -84,6 +84,17 @@ public static class ClassDiagramCommands
         return new InsertItemCommand<UmlOperation>("Művelet felvétele", owner.Operations, operation, index);
     }
 
+    /// <summary>
+    /// Literál felvétele egy enumerációba (a megadott helyre, alapból a végére). Hibás vagy már létező névnél null: egy
+    /// enumeráción belül a literálok nevei egyediek.
+    /// </summary>
+    public static ICommand? AddLiteral(UmlEnumeration owner, string text, int? index = null)
+    {
+        var parsed = UmlSyntax.ParseLiteral(text);
+        if (!parsed.Ok || owner.Literals.Contains(parsed.Value!)) return null;
+        return new InsertItemCommand<string>("Literál felvétele", owner.Literals, parsed.Value!, index);
+    }
+
     public static ICommand Rename(UmlElement element, string newName)
         => new SetValueCommand<string?>("Átnevezés", element.Name, newName, v => element.Name = v);
 

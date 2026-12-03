@@ -73,3 +73,57 @@ public class MemberEditingTests
         Assert.Equal(Visibility.Public, owner.Properties[1].Visibility);
     }
 }
+
+/// <summary>Enumeráció literáljai: csak név adható meg, a nevek egyediek.</summary>
+public class LiteralEditingTests
+{
+    [Theory]
+    [InlineData("RED", "RED")]
+    [InlineData("  green_2  ", "green_2")]
+    public void ALiteral_IsAPlainIdentifier(string text, string expected)
+    {
+        var parsed = UmlSyntax.ParseLiteral(text);
+
+        Assert.True(parsed.Ok);
+        Assert.Equal(expected, parsed.Value);
+    }
+
+    [Theory]
+    [InlineData("", SyntaxError.EmptyName)]
+    [InlineData("   ", SyntaxError.EmptyName)]
+    [InlineData("1ST", SyntaxError.InvalidName)]
+    [InlineData("two words", SyntaxError.InvalidName)]
+    [InlineData("+ RED", SyntaxError.InvalidName)]
+    [InlineData("RED: int", SyntaxError.InvalidName)]
+    [InlineData("static RED", SyntaxError.InvalidName)]
+    public void ALiteral_HasNoVisibilityTypeOrStatic(string text, SyntaxError error)
+    {
+        Assert.Equal(error, UmlSyntax.ParseLiteral(text).Error);
+    }
+
+    [Fact]
+    public void AddingLiterals_KeepsTheOrder_AndRefusesDuplicates()
+    {
+        var owner = new UmlEnumeration(ElementId.New());
+
+        ClassDiagramCommands.AddLiteral(owner, "A")!.Execute();
+        ClassDiagramCommands.AddLiteral(owner, "C")!.Execute();
+        ClassDiagramCommands.AddLiteral(owner, "B", 1)!.Execute();
+
+        Assert.Equal(new[] { "A", "B", "C" }, owner.Literals);
+        Assert.Null(ClassDiagramCommands.AddLiteral(owner, "B"));
+        Assert.Null(ClassDiagramCommands.AddLiteral(owner, "not valid"));
+    }
+
+    [Fact]
+    public void AnAddedLiteral_CanBeUndone()
+    {
+        var owner = new UmlEnumeration(ElementId.New());
+        var add = ClassDiagramCommands.AddLiteral(owner, "A")!;
+
+        add.Execute();
+        add.Undo();
+
+        Assert.Empty(owner.Literals);
+    }
+}

@@ -42,6 +42,8 @@
   "props.editMember": "Szerkesztés",
   "props.attributes": "Attribútumok",
   "props.operations": "Műveletek",
+  "props.addLiteral": "LITERAL_NEV",
+  "syntax.DuplicateName": "Ez a név már létezik.",
   "props.literals": "Literálok",
   "props.relation": "Kapcsolat: {0} – {1}",
 

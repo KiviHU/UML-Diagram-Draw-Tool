@@ -12,6 +12,7 @@ public enum SyntaxError
     MissingClosingParenthesis,
     InvalidParameter,
     UnexpectedText,
+    DuplicateName,
 }
 
 public readonly record struct ParseResult<T>(T? Value, SyntaxError Error)
@@ -181,6 +182,18 @@ public static class UmlSyntax
 
     public static string Display(UmlOperation o) =>
         Format(new OperationSignature(o.Visibility, o.Name ?? "", o.Parameters, o.ReturnType, IsStatic: false, o.IsAbstract));
+
+    /// <summary>
+    /// Enumerációs literál: egyetlen azonosító (betű, számjegy, aláhúzás; számjeggyel nem kezdődhet). Nincs benne láthatóság,
+    /// típus vagy static, ezért a szerkesztő sem kínálja ezeket.
+    /// </summary>
+    public static ParseResult<string> ParseLiteral(string text)
+    {
+        var rest = text.Trim();
+        if (rest.Length == 0) return Fail<string>(SyntaxError.EmptyName);
+        if (!IsIdentifier(rest)) return Fail<string>(SyntaxError.InvalidName);
+        return new(rest, SyntaxError.None);
+    }
 
     /// <summary>
     /// A tulajdonság szerkeszthető törzse: "név: Típus [mult] = érték", láthatóság és "static" nélkül (ezeket a szerkesztő külön
