@@ -115,6 +115,18 @@ public sealed class SequenceView
     /// <summary>A sor, amelybe a megadott y esik (a tartományon kívül a legközelebbi, a sorok után a Count).</summary>
     public int RowAtY(float y) => Math.Clamp((int)MathF.Floor((y - BodyTop) / RowGap), 0, Timeline.Count);
 
+    /// <summary>
+    /// Azok az üzenetek, amelyek sora a két magasság közé esik; egy sima kattintás (a két érték egyezik) a kattintott sor
+    /// üzenetét adja.
+    /// </summary>
+    public IReadOnlyList<ElementId> MessagesBetween(float y1, float y2)
+    {
+        var top = Math.Min(y1, y2) - RowGap / 2f;
+        var bottom = Math.Max(y1, y2) + RowGap / 2f;
+        return Timeline.Rows.Where(r => r.Message is not null && RowCenter(r.Index) >= top && RowCenter(r.Index) < bottom)
+            .Select(r => r.Message!.Id).ToList();
+    }
+
     // ---- vízszintes ----
 
     public bool HasLifeline(ElementId lifeline) => _lifelines.ContainsKey(lifeline);

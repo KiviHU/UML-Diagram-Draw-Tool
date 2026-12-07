@@ -74,6 +74,11 @@ public sealed class ToolPalette
         CanvasToolKind.MessageCreate, CanvasToolKind.MessageDestroy,
     };
 
+    private static readonly CanvasToolKind[] FragmentTools =
+    {
+        CanvasToolKind.FragmentAlt, CanvasToolKind.FragmentOpt, CanvasToolKind.FragmentLoop, CanvasToolKind.FragmentPar,
+    };
+
     private static readonly CanvasToolKind[] NoteTools =
     {
         CanvasToolKind.AddNote, CanvasToolKind.AddConstraint, CanvasToolKind.NoteLink,
@@ -118,6 +123,7 @@ public sealed class ToolPalette
 
         Group("tools.group.elements", "tools_elements", ElementToolsOf(kind));
         Group(RelationshipGroupKey(kind), "tools_relationships", RelationshipToolsOf(kind));
+        if (kind == DiagramKind.Sequence) Group("tools.group.fragments", "tools_fragments", FragmentTools);
         Group("tools.group.notes", "tools_notes", NoteTools);
 
         ImGui.End();

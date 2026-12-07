@@ -38,6 +38,9 @@ public enum CanvasToolKind
 
     // aktivitásdiagram: megszakítható régió és megszakító él
     AddInterruptibleRegion, InterruptingFlow,
+
+    // szekvenciadiagram: kombinált fragmens (a meglévő üzenetek fölött húzva)
+    FragmentAlt, FragmentOpt, FragmentLoop, FragmentPar,
 }
 
 public static class CanvasTools
@@ -47,6 +50,16 @@ public static class CanvasTools
              or CanvasToolKind.AddEnumeration or CanvasToolKind.AddPackage
              or CanvasToolKind.AddNote or CanvasToolKind.AddConstraint
              || kind.IsStateElement() || kind.IsActivityElement() || kind.IsSequenceElement() || kind.IsUseCaseElement();
+
+    /// <summary>A fragmens operátora az eszközből; null a nem fragmens-eszközöknél.</summary>
+    public static InteractionOperator? FragmentOperatorOf(this CanvasToolKind kind) => kind switch
+    {
+        CanvasToolKind.FragmentAlt => InteractionOperator.Alt,
+        CanvasToolKind.FragmentOpt => InteractionOperator.Opt,
+        CanvasToolKind.FragmentLoop => InteractionOperator.Loop,
+        CanvasToolKind.FragmentPar => InteractionOperator.Par,
+        _ => null,
+    };
 
     /// <summary>A használati eset diagram szereplőjét, használati esetét és rendszerhatárát létrehozó eszközök.</summary>
     public static bool IsUseCaseElement(this CanvasToolKind kind) =>
