@@ -29,6 +29,22 @@ public enum ActivityNodeKind
     SendSignal,
     /// <summary>Időesemény fogadása akció; a Text az időkifejezés (például "5 perc").</summary>
     AcceptTimeEvent,
+    /// <summary>Adattároló («datastore»): tartósan megőrzött adatok.</summary>
+    DataStore,
+    /// <summary>Központi puffer («centralBuffer»): több forrás és cél közötti átmeneti tároló.</summary>
+    CentralBuffer,
+    /// <summary>Aktivitásparaméter: az aktivitás bemenő vagy kimenő adata.</summary>
+    ActivityParameter,
+    /// <summary>Bemeneti pin az akció szélén.</summary>
+    InputPin,
+    /// <summary>Kimeneti pin az akció szélén.</summary>
+    OutputPin,
+    /// <summary>Értékpin: állandó bemenő érték; a Text az érték.</summary>
+    ValuePin,
+    /// <summary>Bemeneti expansion csomópont: a gyűjtemény elemenként kerül feldolgozásra.</summary>
+    ExpansionInput,
+    /// <summary>Kimeneti expansion csomópont: az elemenkénti eredmények gyűjteménye.</summary>
+    ExpansionOutput,
 }
 
 /// <summary>
@@ -59,6 +75,12 @@ public sealed class UmlActivityNode : UmlElement
     public bool IsFinal => Kind is ActivityNodeKind.ActivityFinal or ActivityNodeKind.FlowFinal;
     public bool IsAction => Kind is ActivityNodeKind.Action or ActivityNodeKind.CallActivity
         or ActivityNodeKind.AcceptEvent or ActivityNodeKind.SendSignal or ActivityNodeKind.AcceptTimeEvent;
+    /// <summary>Az akció szélére tapadó kis csomópont (pin vagy expansion csomópont).</summary>
+    public bool IsPin => Kind is ActivityNodeKind.InputPin or ActivityNodeKind.OutputPin or ActivityNodeKind.ValuePin
+        or ActivityNodeKind.ExpansionInput or ActivityNodeKind.ExpansionOutput;
+    /// <summary>Adatot hordozó csomópont: a hozzá futó él objektumfolyam.</summary>
+    public bool IsData => IsPin || Kind is ActivityNodeKind.Object or ActivityNodeKind.DataStore
+        or ActivityNodeKind.CentralBuffer or ActivityNodeKind.ActivityParameter;
     public bool IsControl => Kind is ActivityNodeKind.Initial or ActivityNodeKind.ActivityFinal or ActivityNodeKind.FlowFinal
         or ActivityNodeKind.Decision or ActivityNodeKind.Merge or ActivityNodeKind.Fork or ActivityNodeKind.Join;
 }
@@ -105,6 +127,9 @@ public sealed class UmlActivityEdge : UmlRelationship
     /// álló csomópont vagy maga a régió.
     /// </summary>
     public bool IsInterrupting { get; set; }
+
+    /// <summary>Kivételkezelő él: a forrás akcióban fellépő kivételt a cél akció kezeli.</summary>
+    public bool IsExceptionHandler { get; set; }
 
     public override IEnumerable<ElementId> Ends => new[] { Source, Target };
 }

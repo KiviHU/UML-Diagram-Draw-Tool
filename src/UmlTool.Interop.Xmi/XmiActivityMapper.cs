@@ -83,7 +83,7 @@ public static class XmiActivityMapper
                 case ActivityNodeKind.SendSignal:
                     node.Text = Blank(source.Name);
                     break;
-                case ActivityNodeKind.Object:
+                case ActivityNodeKind.Object or ActivityNodeKind.DataStore or ActivityNodeKind.ActivityParameter:
                     node.Name = Blank(source.Name);
                     node.Text = Blank(source.TypeName);
                     break;
@@ -134,7 +134,10 @@ public static class XmiActivityMapper
             "MergeNode" => ActivityNodeKind.Merge,
             "ForkNode" => ActivityNodeKind.Fork,
             "JoinNode" => ActivityNodeKind.Join,
-            "CentralBufferNode" or "DataStoreNode" or "ActivityParameterNode" => ActivityNodeKind.Object,
+            // A CentralBufferNode az egyszerű objektumcsomópontunk exportja is, ezért objektumként olvassuk vissza.
+            "CentralBufferNode" => ActivityNodeKind.Object,
+            "DataStoreNode" => ActivityNodeKind.DataStore,
+            "ActivityParameterNode" => ActivityNodeKind.ActivityParameter,
             "SendSignalAction" => ActivityNodeKind.SendSignal,
             "AcceptEventAction" => source.EventMetaclass == "TimeEvent" ? ActivityNodeKind.AcceptTimeEvent : ActivityNodeKind.AcceptEvent,
             _ => null,

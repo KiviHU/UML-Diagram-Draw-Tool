@@ -245,7 +245,18 @@ public sealed class AppState
             select.AfterMove = (roots, delta) => StateMachineCommands.ReparentOnMove(Model, diagram, roots, delta,
                 Localization.Loc.T("model.stateMachineRegion"));
         else if (diagram.Kind == DiagramKind.Activity)
-            select.AfterMove = (roots, delta) => ActivityCommands.ReassignPartitions(Model, diagram, roots, delta);
+        {
+            select.AfterMove = (roots, delta) =>
+            {
+                var commands = new[]
+                {
+                    ActivityCommands.ReassignPartitions(Model, diagram, roots, delta),
+                    ActivityCommands.AttachPins(Model, diagram, roots, delta),
+                }.OfType<ICommand>().ToArray();
+                return commands.Length == 0 ? null : new CompositeCommand("Mozgatás", commands);
+            };
+            select.AfterResize = (node, position, size) => ActivityCommands.FollowResize(Model, diagram, node, position, size);
+        }
         else if (diagram.Kind == DiagramKind.UseCase)
             select.AfterMove = (roots, delta) => UseCaseCommands.ReassignSubjects(Model, diagram, roots, delta);
 
