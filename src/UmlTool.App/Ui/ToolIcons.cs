@@ -233,6 +233,42 @@ internal static class ToolIcons
                 if (tool is CanvasToolKind.FragmentAlt or CanvasToolKind.FragmentPar) d.Dashed(3, 12, 26, 12);
                 break;
 
+            // ---- adatcsomópontok, pinek és további folyamok ----
+            case CanvasToolKind.AddDataStore:
+            case CanvasToolKind.AddCentralBuffer:
+            case CanvasToolKind.AddActivityParameter:
+                d.Rect(3, 3, 26, 15);
+                d.Line(7, 7, 22, 7);
+                if (tool == CanvasToolKind.AddDataStore) d.Line(3, 12, 26, 12);
+                if (tool == CanvasToolKind.AddActivityParameter) d.Rect(1, 7, 5, 11);
+                break;
+            case CanvasToolKind.AddInputPin:
+            case CanvasToolKind.AddOutputPin:
+            case CanvasToolKind.AddValuePin:
+                d.Rect(10, 4, 20, 14);
+                if (tool == CanvasToolKind.AddInputPin) { d.Line(1, MidY, 9, MidY); d.OpenArrow(10, MidY, 1); }
+                if (tool == CanvasToolKind.AddOutputPin) { d.Line(20, MidY, 27, MidY); d.OpenArrow(28, MidY, 1); }
+                if (tool == CanvasToolKind.AddValuePin) d.Line(13, MidY, 17, MidY);
+                break;
+            case CanvasToolKind.AddExpansionInput:
+            case CanvasToolKind.AddExpansionOutput:
+                d.Rect(3, 6, 9, 12);
+                d.Rect(9, 6, 15, 12);
+                d.Rect(15, 6, 21, 12);
+                d.Rect(21, 6, 27, 12);
+                break;
+            case CanvasToolKind.ObjectFlow:
+                d.Rect(1, 6, 7, 12);
+                d.Line(7, MidY, 25, MidY);
+                d.OpenArrow(26, MidY, 1);
+                break;
+            case CanvasToolKind.ExceptionFlow:
+                d.Line(2, 4, 12, 4);
+                d.Line(12, 4, 9, 13);
+                d.Line(9, 13, 20, MidY);
+                d.Rect(21, 6, 27, 12);
+                break;
+
             // ---- megszakítható régió és megszakító él ----
             case CanvasToolKind.AddInterruptibleRegion:
                 d.RoundRect(3, 1, 25, 17, 4f);
@@ -338,10 +374,20 @@ internal static class ToolIcons
             ActivityNodeKind.Object => CanvasToolKind.AddObject,
             ActivityNodeKind.AcceptEvent => CanvasToolKind.AddAcceptEvent,
             ActivityNodeKind.SendSignal => CanvasToolKind.AddSendSignal,
+            ActivityNodeKind.DataStore => CanvasToolKind.AddDataStore,
+            ActivityNodeKind.CentralBuffer => CanvasToolKind.AddCentralBuffer,
+            ActivityNodeKind.ActivityParameter => CanvasToolKind.AddActivityParameter,
+            ActivityNodeKind.InputPin => CanvasToolKind.AddInputPin,
+            ActivityNodeKind.OutputPin => CanvasToolKind.AddOutputPin,
+            ActivityNodeKind.ValuePin => CanvasToolKind.AddValuePin,
+            ActivityNodeKind.ExpansionInput => CanvasToolKind.AddExpansionInput,
+            ActivityNodeKind.ExpansionOutput => CanvasToolKind.AddExpansionOutput,
             _ => CanvasToolKind.AddAcceptTime,
         },
         UmlPartition => CanvasToolKind.AddPartition,
         UmlActivityEdge { IsInterrupting: true } => CanvasToolKind.InterruptingFlow,
+        UmlActivityEdge { IsExceptionHandler: true } => CanvasToolKind.ExceptionFlow,
+        UmlActivityEdge { IsObjectFlow: true } => CanvasToolKind.ObjectFlow,
         UmlActivityEdge => CanvasToolKind.ControlFlow,
         UmlInterruptibleRegion => CanvasToolKind.AddInterruptibleRegion,
         UmlInteraction => CanvasToolKind.AddLifeline,

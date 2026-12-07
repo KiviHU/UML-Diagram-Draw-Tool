@@ -241,6 +241,11 @@ public sealed class DeleteFromModelCommand : ICommand
                     grew = true;
         } while (grew);
 
+        // Az akció pinjei és expansion csomópontjai az akcióval együtt mennek.
+        foreach (var node in _model.Diagrams.SelectMany(d => d.Nodes))
+            if (node.ParentNodeId is { } host && ids.Contains(host) && _model.Find(node.ElementId) is UmlActivityNode { IsPin: true })
+                ids.Add(node.ElementId);
+
         foreach (var relationship in _model.Elements.OfType<UmlRelationship>())
             if (relationship.Ends.Any(ids.Contains)) ids.Add(relationship.Id);
 

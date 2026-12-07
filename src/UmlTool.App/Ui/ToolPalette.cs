@@ -46,11 +46,21 @@ public sealed class ToolPalette
         CanvasToolKind.AddAction, CanvasToolKind.AddCallActivity,
         CanvasToolKind.AddActivityInitial, CanvasToolKind.AddActivityFinal, CanvasToolKind.AddFlowFinal,
         CanvasToolKind.AddDecision, CanvasToolKind.AddMerge, CanvasToolKind.AddActivityFork, CanvasToolKind.AddActivityJoin,
-        CanvasToolKind.AddObject, CanvasToolKind.AddAcceptEvent, CanvasToolKind.AddSendSignal, CanvasToolKind.AddAcceptTime,
+        CanvasToolKind.AddAcceptEvent, CanvasToolKind.AddSendSignal, CanvasToolKind.AddAcceptTime,
         CanvasToolKind.AddPartition, CanvasToolKind.AddInterruptibleRegion,
     };
 
-    private static readonly CanvasToolKind[] ActivityRelationshipTools = { CanvasToolKind.ControlFlow, CanvasToolKind.InterruptingFlow };
+    private static readonly CanvasToolKind[] ActivityRelationshipTools =
+    {
+        CanvasToolKind.ControlFlow, CanvasToolKind.ObjectFlow, CanvasToolKind.InterruptingFlow, CanvasToolKind.ExceptionFlow,
+    };
+
+    private static readonly CanvasToolKind[] ActivityDataTools =
+    {
+        CanvasToolKind.AddObject, CanvasToolKind.AddDataStore, CanvasToolKind.AddCentralBuffer, CanvasToolKind.AddActivityParameter,
+        CanvasToolKind.AddInputPin, CanvasToolKind.AddOutputPin, CanvasToolKind.AddValuePin,
+        CanvasToolKind.AddExpansionInput, CanvasToolKind.AddExpansionOutput,
+    };
 
     private static readonly CanvasToolKind[] UseCaseElementTools =
     {
@@ -88,7 +98,7 @@ public sealed class ToolPalette
     public static CanvasToolKind[] ElementToolsOf(DiagramKind kind) => kind switch
     {
         DiagramKind.StateMachine => StateElementTools,
-        DiagramKind.Activity => ActivityElementTools,
+        DiagramKind.Activity => ActivityElementTools.Concat(ActivityDataTools).ToArray(),
         DiagramKind.Sequence => SequenceElementTools,
         DiagramKind.UseCase => UseCaseElementTools,
         _ => ElementTools,
@@ -103,8 +113,12 @@ public sealed class ToolPalette
         _ => RelationshipTools,
     };
 
-    private static string RelationshipGroupKey(DiagramKind kind) =>
-        kind == DiagramKind.Sequence ? "tools.group.messages" : "tools.group.relationships";
+    private static string RelationshipGroupKey(DiagramKind kind) => kind switch
+    {
+        DiagramKind.Sequence => "tools.group.messages",
+        DiagramKind.Activity => "tools.group.flows",
+        _ => "tools.group.relationships",
+    };
 
     /// <param name="defaultDockId">
     /// A modellböngésző dokkolóhelye: ha a lapnak még nincs mentett helye (régi elrendezésű imgui.ini-vel indulva), ide, a
@@ -121,7 +135,9 @@ public sealed class ToolPalette
         ToolButton(CanvasToolKind.Select);
         ImGui.Separator();
 
-        Group("tools.group.elements", "tools_elements", ElementToolsOf(kind));
+        // Az aktivitásdiagramon az adatcsomópontok külön csoportban állnak (a jobb gombos menü mindet együtt kínálja).
+        Group("tools.group.elements", "tools_elements", kind == DiagramKind.Activity ? ActivityElementTools : ElementToolsOf(kind));
+        if (kind == DiagramKind.Activity) Group("tools.group.data", "tools_data", ActivityDataTools);
         Group(RelationshipGroupKey(kind), "tools_relationships", RelationshipToolsOf(kind));
         if (kind == DiagramKind.Sequence) Group("tools.group.fragments", "tools_fragments", FragmentTools);
         Group("tools.group.notes", "tools_notes", NoteTools);

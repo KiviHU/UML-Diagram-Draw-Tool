@@ -198,8 +198,10 @@ public static class ModelValidator
 
             foreach (var node in nodes)
             {
-                var incoming = Activities.Incoming(model, node.Id).Count();
-                var outgoing = Activities.Outgoing(model, node.Id).ToList();
+                // Az akció pinjein át futó folyamok az akció folyamai is.
+                var ids = WithPins(model, node.Id);
+                var incoming = ids.Sum(id => Activities.Incoming(model, id).Count());
+                var outgoing = ids.SelectMany(id => Activities.Outgoing(model, id)).ToList();
 
                 switch (node.Kind)
                 {
@@ -227,7 +229,8 @@ public static class ModelValidator
                 }
 
                 // zsákutca: a végsőn kívül minden csomópontnak kell kimenő éle (az objektumcsomópont is továbbad)
-                if (!node.IsFinal && outgoing.Count == 0 && node.Kind != ActivityNodeKind.Decision)
+                if (!node.IsFinal && !node.IsPin && outgoing.Count == 0 && node.Kind is not (ActivityNodeKind.Decision
+                        or ActivityNodeKind.DataStore or ActivityNodeKind.ActivityParameter))
                     issues.Add(new ValidationIssue(ValidationCode.DeadEndNode, ValidationSeverity.Warning, node.Id));
 
                 if (node.PartitionId is { } partitionId
@@ -242,6 +245,20 @@ public static class ModelValidator
         }
     }
 
+    private static ElementId? HostOf(UmlModel model, ElementId node) =>
+        model.Find(node) is UmlActivityNode { IsPin: true }
+            ? model.Diagrams.SelectMany(d => d.Nodes).FirstOrDefault(n => n.ElementId == node && n.ParentNodeId is not null)?.ParentNodeId
+            : null;
+
+    private static List<ElementId> WithPins(UmlModel model, ElementId node)
+    {
+        var ids = new List<ElementId> { node };
+        ids.AddRange(model.Diagrams.SelectMany(d => d.Nodes)
+            .Where(n => n.ParentNodeId == node && model.Find(n.ElementId) is UmlActivityNode { IsPin: true })
+            .Select(n => n.ElementId).Distinct());
+        return ids;
+    }
+
     /// <summary>A kezdő csomópontokból az éleken át el nem érhető csomópontok (csak ha van kezdő csomópont).</summary>
     private static void CheckReachability(UmlModel model, List<UmlActivityNode> nodes, List<ValidationIssue> issues)
     {
@@ -251,10 +268,14 @@ public static class ModelValidator
         var reached = new HashSet<ElementId>(starts);
         var pending = new Stack<ElementId>(starts);
         while (pending.Count > 0)
-            foreach (var edge in Activities.Outgoing(model, pending.Pop()))
-                if (reached.Add(edge.Target)) pending.Push(edge.Target);
+            foreach (var edge in WithPins(model, pending.Pop()).SelectMany(id => Activities.Outgoing(model, id)))
+            {
+                var target = HostOf(model, edge.Target) ?? edge.Target;
+                if (reached.Add(target)) pending.Push(target);
+            }
 
-        foreach (var node in nodes.Where(n => !reached.Contains(n.Id)))
+        foreach (var node in nodes.Where(n => !reached.Contains(n.Id) && !n.IsPin
+                     && n.Kind is not (ActivityNodeKind.DataStore or ActivityNodeKind.ActivityParameter)))
             issues.Add(new ValidationIssue(ValidationCode.UnreachableNode, ValidationSeverity.Warning, node.Id));
     }
 

@@ -233,7 +233,7 @@ public static class DiagramLayouts
 {
     /// <summary>A diagramtípus elrendezése; a jegyzeteket külön kezeli (<see cref="NoteAwareLayout"/>).</summary>
     public static IDiagramLayout For(DiagramKind kind) =>
-        new NoteAwareLayout(kind == DiagramKind.Activity ? new RegionAwareLayout(Plain(kind)) : Plain(kind));
+        new NoteAwareLayout(kind == DiagramKind.Activity ? new PinAwareLayout(new RegionAwareLayout(Plain(kind))) : Plain(kind));
 
     private static IDiagramLayout Plain(DiagramKind kind) => kind switch
     {

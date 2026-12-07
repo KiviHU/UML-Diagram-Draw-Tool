@@ -185,6 +185,7 @@ public sealed class UmlProjectStore : IProjectStore
                 dto.Guard = activityEdge.Guard; dto.Weight = activityEdge.Weight;
                 dto.ObjectFlow = activityEdge.IsObjectFlow ? true : null;
                 dto.Interrupting = activityEdge.IsInterrupting ? true : null;
+                dto.ExceptionHandler = activityEdge.IsExceptionHandler ? true : null;
                 break;
             case UmlInteraction:
                 dto.Kind = "interaction";
@@ -386,6 +387,7 @@ public sealed class UmlProjectStore : IProjectStore
                 element = new UmlActivityEdge(id, End(dto.From), End(dto.To))
                 {
                     Guard = dto.Guard, Weight = dto.Weight, IsObjectFlow = dto.ObjectFlow ?? false, IsInterrupting = dto.Interrupting ?? false,
+                    IsExceptionHandler = dto.ExceptionHandler ?? false,
                 };
                 break;
             case "interaction":

@@ -211,7 +211,7 @@ public static class Clipboard
             UmlRealization r => new UmlRealization(id, Map(r.Client), Map(r.Supplier)),
             UmlActivityEdge e => new UmlActivityEdge(id, Map(e.Source), Map(e.Target))
             {
-                Guard = e.Guard, Weight = e.Weight, IsObjectFlow = e.IsObjectFlow, OwnerId = e.OwnerId,
+                Guard = e.Guard, Weight = e.Weight, IsObjectFlow = e.IsObjectFlow, IsExceptionHandler = e.IsExceptionHandler, OwnerId = e.OwnerId,
             },
             _ => throw new NotSupportedException(source.GetType().Name),
         };

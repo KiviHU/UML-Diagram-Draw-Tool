@@ -470,16 +470,21 @@ public static class XmiCoreExporter
         private XElement WriteActivity(UmlActivity activity, ILookup<string, UmlElement> children, XElement container)
         {
             var element = NewPackaged("uml:Activity", activity);
-            var nodes = children[activity.Id.Value].OfType<UmlActivityNode>().ToList();
+            // Az akcióhoz tapadt pinek nem kerülnek az exportba (mint a jegyzetek): a folyamuk az akcióhoz kapcsolódik.
+            var hosts = _model.Diagrams.SelectMany(d => d.Nodes)
+                .Where(n => n.ParentNodeId is not null && _model.Find(n.ElementId) is UmlActivityNode { IsPin: true })
+                .GroupBy(n => n.ElementId).ToDictionary(g => g.Key, g => g.First().ParentNodeId!.Value);
+            ElementId Exported(ElementId end) => hosts.TryGetValue(end, out var host) ? host : end;
+            var nodes = children[activity.Id.Value].OfType<UmlActivityNode>().Where(n => !hosts.ContainsKey(n.Id)).ToList();
             var nodeIds = nodes.Select(n => n.Id).ToHashSet();
             var edges = _model.Elements.OfType<UmlActivityEdge>()
-                .Where(e => nodeIds.Contains(e.Source) && nodeIds.Contains(e.Target)).ToList();
+                .Where(e => nodeIds.Contains(Exported(e.Source)) && nodeIds.Contains(Exported(e.Target))).ToList();
 
             foreach (var node in nodes)
             {
                 var result = WriteActivityNode(node, container);
-                var incoming = edges.Where(e => e.Target == node.Id).Select(e => e.Id.Value).ToList();
-                var outgoing = edges.Where(e => e.Source == node.Id).Select(e => e.Id.Value).ToList();
+                var incoming = edges.Where(e => Exported(e.Target) == node.Id).Select(e => e.Id.Value).ToList();
+                var outgoing = edges.Where(e => Exported(e.Source) == node.Id).Select(e => e.Id.Value).ToList();
                 if (incoming.Count > 0) result.SetAttributeValue("incoming", string.Join(" ", incoming));
                 if (outgoing.Count > 0) result.SetAttributeValue("outgoing", string.Join(" ", outgoing));
                 if (node.PartitionId is { } partition && _model.Find(partition) is UmlPartition)
@@ -487,7 +492,13 @@ public static class XmiCoreExporter
                 element.Add(result);
             }
 
-            foreach (var edge in edges) element.Add(WriteActivityEdge(edge));
+            foreach (var edge in edges)
+            {
+                var written = WriteActivityEdge(edge);
+                written.SetAttributeValue("source", Exported(edge.Source).Value);
+                written.SetAttributeValue("target", Exported(edge.Target).Value);
+                element.Add(written);
+            }
 
             foreach (var partition in children[activity.Id.Value].OfType<UmlPartition>())
             {
@@ -515,7 +526,11 @@ public static class XmiCoreExporter
                 ActivityNodeKind.Merge => "uml:MergeNode",
                 ActivityNodeKind.Fork => "uml:ForkNode",
                 ActivityNodeKind.Join => "uml:JoinNode",
-                ActivityNodeKind.Object => "uml:CentralBufferNode",
+                // A pinek közül csak a leválasztottak jutnak ide (lásd WriteActivity).
+                ActivityNodeKind.Object or ActivityNodeKind.CentralBuffer or ActivityNodeKind.InputPin or ActivityNodeKind.OutputPin
+                    or ActivityNodeKind.ValuePin or ActivityNodeKind.ExpansionInput or ActivityNodeKind.ExpansionOutput => "uml:CentralBufferNode",
+                ActivityNodeKind.DataStore => "uml:DataStoreNode",
+                ActivityNodeKind.ActivityParameter => "uml:ActivityParameterNode",
                 ActivityNodeKind.SendSignal => "uml:SendSignalAction",
                 _ => "uml:AcceptEventAction",
             };
@@ -531,7 +546,7 @@ public static class XmiCoreExporter
                     result.SetAttributeValue("behavior", called.Value);
                     break;
 
-                case ActivityNodeKind.Object:
+                case ActivityNodeKind.Object or ActivityNodeKind.DataStore or ActivityNodeKind.CentralBuffer or ActivityNodeKind.ActivityParameter:
                     ApplyType(result, node.Text);
                     break;
 

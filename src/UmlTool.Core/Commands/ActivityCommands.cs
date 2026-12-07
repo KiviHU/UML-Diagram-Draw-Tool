@@ -4,7 +4,7 @@ using UmlTool.Core.Model;
 namespace UmlTool.Core.Commands;
 
 /// <summary>Miért nem húzható egy él két aktivitás-csomópont között.</summary>
-public enum ActivityEdgeIssue { None, NotANode, FromFinal, ToInitial, SelfOnControl, NotInRegion, TargetInsideRegion }
+public enum ActivityEdgeIssue { None, NotANode, FromFinal, ToInitial, SelfOnControl, NotInRegion, TargetInsideRegion, NoDataEnd, NotAnAction }
 
 /// <summary>Az aktivitásdiagram méretei.</summary>
 public static class ActivityGeometry
@@ -21,8 +21,16 @@ public static class ActivityGeometry
     public static readonly Vector2 PartitionSize = new(240, 420);
     public static readonly Vector2 RegionSize = new(260, 180);
 
+    public static readonly Vector2 PinSize = new(14, 14);
+    public static readonly Vector2 ExpansionSize = new(48, 14);
+    /// <summary>Ilyen közel az akció széléhez tapad a pin.</summary>
+    public const float PinSnapDistance = 24f;
+
     public static Vector2 DefaultSize(ActivityNodeKind kind) => kind switch
     {
+        ActivityNodeKind.InputPin or ActivityNodeKind.OutputPin or ActivityNodeKind.ValuePin => PinSize,
+        ActivityNodeKind.ExpansionInput or ActivityNodeKind.ExpansionOutput => ExpansionSize,
+        ActivityNodeKind.DataStore or ActivityNodeKind.CentralBuffer or ActivityNodeKind.ActivityParameter => ObjectSize,
         ActivityNodeKind.Initial => InitialSize,
         ActivityNodeKind.ActivityFinal => ActivityFinalSize,
         ActivityNodeKind.FlowFinal => FlowFinalSize,
@@ -61,15 +69,21 @@ public static class ActivityCommands
         ActivityNodeKind kind, Vector2 position, string? name = null, string? text = null, Vector2? size = null)
     {
         var nodeSize = size ?? ActivityGeometry.DefaultSize(kind);
-        var node = new UmlActivityNode(ElementId.New(), kind)
+        var node = new UmlActivityNode(ElementId.New(), kind) { Name = name, Text = text, OwnerId = activity.Id };
+        ElementId? host = null;
+        if (node.IsPin && HostFor(model, diagram, position + nodeSize / 2f) is { } action)
         {
-            Name = name, Text = text, OwnerId = activity.Id,
-            PartitionId = PartitionAt(model, diagram, position + nodeSize / 2f),
-        };
+            host = action.ElementId;
+            position = OnBorder(action.Position, action.Size, position + nodeSize / 2f) - nodeSize / 2f;
+        }
+        node.PartitionId = PartitionAt(model, diagram, position + nodeSize / 2f);
         var command = new CompositeCommand("Csomópont létrehozása", new ICommand[]
         {
             new AddElementCommand(model, node),
-            new AddNodeCommand(diagram, new DiagramNode(node.Id, position, nodeSize)),
+            new AddNodeCommand(diagram, new DiagramNode(node.Id, position, nodeSize)
+            {
+                ParentNodeId = host, ZOrder = node.IsPin ? PinZOrder : 0,
+            }),
         });
         return (command, node);
     }
@@ -86,6 +100,117 @@ public static class ActivityCommands
             new AddNodeCommand(diagram, lane),
         });
         return (command, partition);
+    }
+
+    /// <summary>A pinek az akciójuk fölött állnak.</summary>
+    public const int PinZOrder = 10;
+
+    /// <summary>Az akció, amelynek a szélére a megadott pontból a pin tapadhat; null, ha nincs ilyen közel.</summary>
+    public static DiagramNode? HostFor(UmlModel model, Diagram diagram, Vector2 point)
+    {
+        DiagramNode? best = null;
+        var bestDistance = ActivityGeometry.PinSnapDistance;
+        foreach (var node in diagram.Nodes)
+        {
+            if (model.Find(node.ElementId) is not UmlActivityNode { IsAction: true }) continue;
+            var distance = Vector2.Distance(point, OnBorder(node.Position, node.Size, point));
+            if (distance > bestDistance) continue;
+            best = node;
+            bestDistance = distance;
+        }
+        return best;
+    }
+
+    /// <summary>A téglalap szélének a ponthoz legközelebbi pontja (belső pontnál a legközelebbi oldalon).</summary>
+    public static Vector2 OnBorder(Vector2 position, Vector2 size, Vector2 point)
+    {
+        var max = position + size;
+        var p = Vector2.Clamp(point, position, max);
+        var left = p.X - position.X;
+        var right = max.X - p.X;
+        var top = p.Y - position.Y;
+        var bottom = max.Y - p.Y;
+        var nearest = MathF.Min(MathF.Min(left, right), MathF.Min(top, bottom));
+        if (nearest == left) return new Vector2(position.X, p.Y);
+        if (nearest == right) return new Vector2(max.X, p.Y);
+        return nearest == top ? new Vector2(p.X, position.Y) : new Vector2(p.X, max.Y);
+    }
+
+    /// <summary>
+    /// A mozgatott pinek újra az akció szélére tapadnak (vagy leválnak, ha messzire húzták őket). A modell még a mozgatás
+    /// előtti állapotban van; a parancs a mozgatás után fut. Null, ha nincs teendő.
+    /// </summary>
+    public static ICommand? AttachPins(UmlModel model, Diagram diagram, IEnumerable<DiagramNode> moved, Vector2 delta)
+    {
+        var commands = new List<ICommand>();
+        foreach (var pin in moved.Where(n => model.Find(n.ElementId) is UmlActivityNode { IsPin: true }))
+        {
+            var position = pin.Position + delta;
+            var center = position + pin.Size / 2f;
+            var host = HostFor(model, diagram, center);
+            var target = host is null ? position : OnBorder(host.Position, host.Size, center) - pin.Size / 2f;
+            if (host?.ElementId != pin.ParentNodeId)
+                commands.Add(new SetValueCommand<ElementId?>("Pin", pin.ParentNodeId, host?.ElementId, v => pin.ParentNodeId = v));
+            if (target != position)
+                commands.Add(new SetValueCommand<Vector2>("Pin", position, target, v => pin.Position = v));
+        }
+        return commands.Count == 0 ? null : new CompositeCommand("Pin", commands);
+    }
+
+    /// <summary>Az átméretezett akció pinjei az oldalukon, arányos helyen maradnak. Null, ha nincs pinje.</summary>
+    public static ICommand? FollowResize(UmlModel model, Diagram diagram, DiagramNode host, Vector2 position, Vector2 size)
+    {
+        var commands = new List<ICommand>();
+        foreach (var pin in diagram.Nodes.Where(n => n.ParentNodeId == host.ElementId
+                     && model.Find(n.ElementId) is UmlActivityNode { IsPin: true }))
+        {
+            var relative = (pin.Position + pin.Size / 2f - host.Position) / Vector2.Max(host.Size, Vector2.One);
+            var target = position + relative * size - pin.Size / 2f;
+            if (target != pin.Position)
+                commands.Add(new SetValueCommand<Vector2>("Pin", pin.Position, target, v => pin.Position = v));
+        }
+        return commands.Count == 0 ? null : new CompositeCommand("Pin", commands);
+    }
+
+    /// <summary>Objektumfolyam: legalább az egyik vége adatcsomópont vagy döntés, összevonás, fork, join.</summary>
+    public static ActivityEdgeIssue CheckObjectFlow(UmlModel model, ElementId source, ElementId target)
+    {
+        var issue = CheckEdge(model, source, target);
+        if (issue != ActivityEdgeIssue.None) return issue;
+        static bool Carries(UmlElement? e) => e is UmlActivityNode n
+            && (n.IsData || n.Kind is ActivityNodeKind.Decision or ActivityNodeKind.Merge or ActivityNodeKind.Fork or ActivityNodeKind.Join);
+        return Carries(model.Find(source)) || Carries(model.Find(target)) ? ActivityEdgeIssue.None : ActivityEdgeIssue.NoDataEnd;
+    }
+
+    /// <summary>Kivételkezelő él: akcióból akcióba.</summary>
+    public static ActivityEdgeIssue CheckExceptionHandler(UmlModel model, ElementId source, ElementId target)
+    {
+        var issue = CheckEdge(model, source, target);
+        if (issue != ActivityEdgeIssue.None) return issue;
+        return source != target && model.Find(source) is UmlActivityNode { IsAction: true }
+               && model.Find(target) is UmlActivityNode { IsAction: true }
+            ? ActivityEdgeIssue.None
+            : ActivityEdgeIssue.NotAnAction;
+    }
+
+    public static ICommand ConnectObjectFlow(UmlModel model, Diagram diagram, ElementId source, ElementId target) =>
+        Connect(model, diagram, source, target, CheckObjectFlow(model, source, target), e => e.IsObjectFlow = true);
+
+    public static ICommand ConnectExceptionHandler(UmlModel model, Diagram diagram, ElementId source, ElementId target) =>
+        Connect(model, diagram, source, target, CheckExceptionHandler(model, source, target), e => e.IsExceptionHandler = true);
+
+    private static ICommand Connect(UmlModel model, Diagram diagram, ElementId source, ElementId target, ActivityEdgeIssue issue,
+        Action<UmlActivityEdge> setup)
+    {
+        if (issue != ActivityEdgeIssue.None)
+            throw new InvalidOperationException($"Az él nem húzható: {issue}.");
+        var edge = new UmlActivityEdge(ElementId.New(), source, target) { OwnerId = model.Find(source)?.OwnerId };
+        setup(edge);
+        return new CompositeCommand("Folyam rajzolása", new ICommand[]
+        {
+            new AddElementCommand(model, edge),
+            new AddEdgeCommand(diagram, new DiagramEdge(edge.Id, source, target)),
+        });
     }
 
     /// <summary>A partíciók a csomópontok mögött állnak.</summary>
@@ -246,8 +371,8 @@ public static class ActivityCommands
         var edge = new UmlActivityEdge(ElementId.New(), source, target)
         {
             Guard = string.IsNullOrWhiteSpace(guard) ? null : guard,
-            IsObjectFlow = model.Find(source) is UmlActivityNode { Kind: ActivityNodeKind.Object }
-                        || model.Find(target) is UmlActivityNode { Kind: ActivityNodeKind.Object },
+            IsObjectFlow = model.Find(source) is UmlActivityNode { IsData: true }
+                        || model.Find(target) is UmlActivityNode { IsData: true },
             OwnerId = (model.Find(source) as UmlActivityNode)?.OwnerId,
         };
         return new CompositeCommand("Folyam rajzolása", new ICommand[]

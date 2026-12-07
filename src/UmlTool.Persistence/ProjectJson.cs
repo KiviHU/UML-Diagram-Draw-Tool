@@ -59,6 +59,7 @@ internal sealed class ElementDto
 
     // aktivitás: megszakító él (activityEdge) és megszakítható régió (interruptibleRegion)
     public bool? Interrupting { get; set; }
+    public bool? ExceptionHandler { get; set; }
     public string? CalledId { get; set; }
     public string? PartitionId { get; set; }
     public string? Weight { get; set; }

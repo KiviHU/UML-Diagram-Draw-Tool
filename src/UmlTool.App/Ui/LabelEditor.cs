@@ -34,7 +34,8 @@ public static class LabelEditor
         UmlLifeline lifeline => new LabelEdit(SequenceCommands.LifelineLabel(lifeline), text => SequenceCommands.SetLifelineLabel(lifeline, text)),
 
         // Az események szövege a felirat; a többi csomópontnál a név.
-        UmlActivityNode { Kind: ActivityNodeKind.AcceptEvent or ActivityNodeKind.SendSignal or ActivityNodeKind.AcceptTimeEvent } eventNode =>
+        UmlActivityNode { Kind: ActivityNodeKind.AcceptEvent or ActivityNodeKind.SendSignal or ActivityNodeKind.AcceptTimeEvent
+            or ActivityNodeKind.ValuePin } eventNode =>
             new LabelEdit(eventNode.Text ?? "", text => text.Trim() == (eventNode.Text ?? "") ? null : ActivityCommands.SetText(eventNode, text)),
 
         UmlAssociation or UmlDependency or UmlClassifier or UmlEnumeration or UmlPackage or UmlActor or UmlUseCase or UmlSubject

@@ -41,6 +41,11 @@ public enum CanvasToolKind
 
     // szekvenciadiagram: kombinált fragmens (a meglévő üzenetek fölött húzva)
     FragmentAlt, FragmentOpt, FragmentLoop, FragmentPar,
+
+    // aktivitásdiagram: további adatcsomópontok (az Add* tagok összefüggő tartomány) és folyamok
+    AddDataStore, AddCentralBuffer, AddActivityParameter, AddInputPin, AddOutputPin, AddValuePin,
+    AddExpansionInput, AddExpansionOutput,
+    ObjectFlow, ExceptionFlow,
 }
 
 public static class CanvasTools
@@ -100,7 +105,8 @@ public static class CanvasTools
 
     /// <summary>Az aktivitásdiagram csomópontjait és sávját létrehozó eszközök.</summary>
     public static bool IsActivityElement(this CanvasToolKind kind) =>
-        kind is >= CanvasToolKind.AddAction and <= CanvasToolKind.AddPartition or CanvasToolKind.AddInterruptibleRegion;
+        kind is >= CanvasToolKind.AddAction and <= CanvasToolKind.AddPartition or CanvasToolKind.AddInterruptibleRegion
+            or >= CanvasToolKind.AddDataStore and <= CanvasToolKind.AddExpansionOutput;
 
     /// <summary>Az aktivitás-csomópont fajtája az eszközből; null a partíciónál és a nem aktivitás-eszközöknél.</summary>
     public static ActivityNodeKind? ActivityKindOf(this CanvasToolKind kind) => kind switch
@@ -118,6 +124,14 @@ public static class CanvasTools
         CanvasToolKind.AddAcceptEvent => ActivityNodeKind.AcceptEvent,
         CanvasToolKind.AddSendSignal => ActivityNodeKind.SendSignal,
         CanvasToolKind.AddAcceptTime => ActivityNodeKind.AcceptTimeEvent,
+        CanvasToolKind.AddDataStore => ActivityNodeKind.DataStore,
+        CanvasToolKind.AddCentralBuffer => ActivityNodeKind.CentralBuffer,
+        CanvasToolKind.AddActivityParameter => ActivityNodeKind.ActivityParameter,
+        CanvasToolKind.AddInputPin => ActivityNodeKind.InputPin,
+        CanvasToolKind.AddOutputPin => ActivityNodeKind.OutputPin,
+        CanvasToolKind.AddValuePin => ActivityNodeKind.ValuePin,
+        CanvasToolKind.AddExpansionInput => ActivityNodeKind.ExpansionInput,
+        CanvasToolKind.AddExpansionOutput => ActivityNodeKind.ExpansionOutput,
         _ => null,
     };
 
@@ -128,7 +142,8 @@ public static class CanvasTools
     public static bool IsRelationship(this CanvasToolKind kind) =>
         kind is CanvasToolKind.Association or CanvasToolKind.Aggregation or CanvasToolKind.Composition
              or CanvasToolKind.Generalization or CanvasToolKind.Dependency or CanvasToolKind.Transition or CanvasToolKind.Realization
-             or CanvasToolKind.ControlFlow or CanvasToolKind.InterruptingFlow or CanvasToolKind.NoteLink || kind.IsMessageTool() || kind.IsUseCaseConnectionTool();
+             or CanvasToolKind.ControlFlow or CanvasToolKind.InterruptingFlow or CanvasToolKind.NoteLink
+             or CanvasToolKind.ObjectFlow or CanvasToolKind.ExceptionFlow || kind.IsMessageTool() || kind.IsUseCaseConnectionTool();
 
     /// <summary>Az új modellelem az eszköz fajtája szerint. Az elnevezés a hívó dolga (a Core nem tartalmaz szöveget).</summary>
     public static UmlElement CreateElement(CanvasToolKind kind, string name)
@@ -350,6 +365,20 @@ public sealed class EdgeTool
             LastActivityIssue = ActivityCommands.CheckInterruptingEdge(_model, _diagram, source, target.Value);
             if (LastActivityIssue != ActivityEdgeIssue.None) return false;
             _stack.Execute(ActivityCommands.ConnectInterrupting(_model, _diagram, source, target.Value));
+            _selection.SelectEdge(_diagram.Edges[^1].ElementId);
+            return true;
+        }
+
+        if (Kind is CanvasToolKind.ObjectFlow or CanvasToolKind.ExceptionFlow)
+        {
+            var exception = Kind == CanvasToolKind.ExceptionFlow;
+            LastActivityIssue = exception
+                ? ActivityCommands.CheckExceptionHandler(_model, source, target.Value)
+                : ActivityCommands.CheckObjectFlow(_model, source, target.Value);
+            if (LastActivityIssue != ActivityEdgeIssue.None) return false;
+            _stack.Execute(exception
+                ? ActivityCommands.ConnectExceptionHandler(_model, _diagram, source, target.Value)
+                : ActivityCommands.ConnectObjectFlow(_model, _diagram, source, target.Value));
             _selection.SelectEdge(_diagram.Edges[^1].ElementId);
             return true;
         }

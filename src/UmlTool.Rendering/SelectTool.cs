@@ -115,6 +115,9 @@ public sealed class SelectTool
         return null;
     }
 
+    /// <summary>Átméretezés kísérő parancsa (az aktivitás pinjei követik az akciót).</summary>
+    public Func<DiagramNode, Vector2, Vector2, ICommand?>? AfterResize { get; set; }
+
     /// <summary>Az áthelyezett él új magassága húzás közben (a vászon vezetővonalat rajzolhat); null, ha nem húzunk élt.</summary>
     public float? EdgeDragY => State == SelectState.DragEdgeRow ? _edgeDragY : null;
 
@@ -337,7 +340,12 @@ public sealed class SelectTool
 
             case SelectState.Resize:
                 if (_previewPosition != _resizing!.Position || _previewSize != _resizing.Size)
-                    _stack.Execute(new ResizeNodeCommand(_resizing, _previewPosition, _previewSize));
+                {
+                    // A kísérő parancs a régi méretből számol, ezért az átméretezés előtt készül el, de utána fut.
+                    var follow = AfterResize?.Invoke(_resizing, _previewPosition, _previewSize);
+                    var resize = new ResizeNodeCommand(_resizing, _previewPosition, _previewSize);
+                    _stack.Execute(follow is null ? resize : new CompositeCommand(resize.Name, new ICommand[] { resize, follow }));
+                }
                 break;
 
             case SelectState.RubberBand:

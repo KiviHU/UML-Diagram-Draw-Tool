@@ -28,12 +28,14 @@ public sealed class ActivityNotation : INotationRenderer
         if (element is not UmlActivityNode activityNode) return ActivityGeometry.ActionSize;
 
         var size = ActivityGeometry.DefaultSize(activityNode.Kind);
-        if (activityNode.IsControl || activityNode.Kind == ActivityNodeKind.AcceptTimeEvent) return size;
+        if (activityNode.IsControl || activityNode.IsPin || activityNode.Kind == ActivityNodeKind.AcceptTimeEvent) return size;
 
         var width = surface.MeasureText(LabelOf(activityNode, model), NotationStyle.NameSize).X + 2 * NotationStyle.Padding + 8;
         // Az esemény-alakzatok egyik oldalán a csúcs vagy a bevágás elvesz a szélességből.
         if (activityNode.Kind is ActivityNodeKind.AcceptEvent or ActivityNodeKind.SendSignal) width += 16;
         if (activityNode.Kind == ActivityNodeKind.CallActivity) width += 18;
+        if (KeywordOf(activityNode.Kind) is { } stereotype)
+            width = Math.Max(width, surface.MeasureText(stereotype, NotationStyle.LabelSize).X + 2 * NotationStyle.Padding);
         return new Vector2(Math.Max(size.X, width), size.Y);
     }
 
@@ -45,7 +47,8 @@ public sealed class ActivityNotation : INotationRenderer
         model.Find(node.ElementId) is UmlActivityNode
         {
             Kind: ActivityNodeKind.Initial or ActivityNodeKind.ActivityFinal or ActivityNodeKind.FlowFinal
-                or ActivityNodeKind.Decision or ActivityNodeKind.Merge,
+                or ActivityNodeKind.Decision or ActivityNodeKind.Merge or ActivityNodeKind.InputPin
+                or ActivityNodeKind.OutputPin or ActivityNodeKind.ValuePin,
         }
             ? PortStyle.CenterOnly
             : PortStyle.Full;
@@ -57,6 +60,7 @@ public sealed class ActivityNotation : INotationRenderer
         UmlActivityNode { Kind: ActivityNodeKind.Fork or ActivityNodeKind.Join } => new NodeSizing(new Vector2(8, 8), true),
         UmlActivityNode { IsControl: true } or UmlActivityNode { Kind: ActivityNodeKind.AcceptTimeEvent } =>
             new NodeSizing(ActivityGeometry.DefaultSize(((UmlActivityNode)model.Find(node.ElementId)!).Kind), false),
+        UmlActivityNode { IsPin: true } pin => new NodeSizing(ActivityGeometry.DefaultSize(pin.Kind), false),
         _ => NodeSizing.Default,
     };
 
@@ -241,6 +245,29 @@ public sealed class ActivityNotation : INotationRenderer
                 LabelInside(s, min, max, label);
                 break;
 
+            case ActivityNodeKind.DataStore or ActivityNodeKind.CentralBuffer or ActivityNodeKind.ActivityParameter:
+                s.Rect(min, max, stroke, NotationStyle.NodeFill, thickness);
+                var keyword = KeywordOf(element.Kind)!;
+                var keywordSize = s.MeasureText(keyword, NotationStyle.LabelSize);
+                s.Text(new Vector2(center.X - keywordSize.X / 2f, min.Y + 4), keyword, NotationStyle.TextMuted, NotationStyle.LabelSize);
+                LabelInside(s, new Vector2(min.X, min.Y + keywordSize.Y), max, label);
+                break;
+
+            case ActivityNodeKind.InputPin or ActivityNodeKind.OutputPin or ActivityNodeKind.ValuePin:
+                s.Rect(min, max, stroke, NotationStyle.NodeFill, thickness);
+                if (element.Kind == ActivityNodeKind.ValuePin) s.Ellipse(center, new Vector2(2.5f), ink, ink, 1f);
+                if (label.Length > 0) s.Text(new Vector2(max.X + 3, max.Y + 1), label, NotationStyle.Text, NotationStyle.LabelSize);
+                break;
+
+            case ActivityNodeKind.ExpansionInput or ActivityNodeKind.ExpansionOutput:
+                // Négy összeérő rekesz: gyűjtemény.
+                var cell = node.Size.X / 4f;
+                for (var i = 0; i < 4; i++)
+                    s.Rect(new Vector2(min.X + i * cell, min.Y), new Vector2(min.X + (i + 1) * cell, max.Y),
+                        stroke, NotationStyle.NodeFill, thickness);
+                if (label.Length > 0) s.Text(new Vector2(max.X + 3, max.Y + 1), label, NotationStyle.Text, NotationStyle.LabelSize);
+                break;
+
             case ActivityNodeKind.AcceptEvent:
                 // Bevágott bal oldal: a beérkező eseményre vár.
                 s.Polygon(new[]
@@ -329,7 +356,15 @@ public sealed class ActivityNotation : INotationRenderer
 
         if (model.Find(edge.ElementId) is UmlActivityEdge activityEdge)
         {
-            if (activityEdge.IsInterrupting) DrawLightning(surface, route, color, thickness);
+            if (activityEdge.IsInterrupting || activityEdge.IsExceptionHandler) DrawLightning(surface, route, color, thickness);
+            if (activityEdge.IsExceptionHandler)
+            {
+                // A kivételt fogadó bemenet: kis négyzet a nyíl hegye előtt, így eltér a megszakító éltől.
+                var direction = route[^1] - route[^2];
+                direction = direction.LengthSquared() < 1e-6f ? new Vector2(1, 0) : Vector2.Normalize(direction);
+                var input = route[^1] - direction * (NotationStyle.ArrowSize + 6f);
+                surface.Rect(input - new Vector2(4), input + new Vector2(4), color, NotationStyle.Background, thickness);
+            }
             var label = EdgeLabel(activityEdge);
             if (label.Length > 0) DrawLabel(surface, route, label);
         }
@@ -388,12 +423,22 @@ public sealed class ActivityNotation : INotationRenderer
     {
         ActivityNodeKind.AcceptEvent or ActivityNodeKind.SendSignal or ActivityNodeKind.AcceptTimeEvent =>
             node.Text ?? node.Name ?? "",
-        ActivityNodeKind.Object => string.IsNullOrEmpty(node.Text)
+        ActivityNodeKind.ValuePin => node.Text ?? node.Name ?? "",
+        ActivityNodeKind.Object or ActivityNodeKind.DataStore or ActivityNodeKind.CentralBuffer
+            or ActivityNodeKind.ActivityParameter => string.IsNullOrEmpty(node.Text)
             ? node.Name ?? ""
             : string.IsNullOrEmpty(node.Name) ? ":" + node.Text : node.Name + " : " + node.Text,
         ActivityNodeKind.CallActivity when node.CalledActivityId is { } id && model.Find(id) is { Name: { Length: > 0 } called }
             && string.IsNullOrEmpty(node.Name) => called,
         _ => node.Name ?? "",
+    };
+
+    private static string? KeywordOf(ActivityNodeKind kind) => kind switch
+    {
+        ActivityNodeKind.DataStore => "«datastore»",
+        ActivityNodeKind.CentralBuffer => "«centralBuffer»",
+        ActivityNodeKind.ActivityParameter => "«parameter»",
+        _ => null,
     };
 
     private static void DrawLabel(IDrawSurface s, List<Vector2> route, string text)

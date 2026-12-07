@@ -614,8 +614,10 @@ public sealed class CanvasView
         }
 
         var nodeKind = kind.ActivityKindOf()!.Value;
-        var named = nodeKind is ActivityNodeKind.Action or ActivityNodeKind.CallActivity or ActivityNodeKind.Object;
-        var texted = nodeKind is ActivityNodeKind.AcceptEvent or ActivityNodeKind.SendSignal or ActivityNodeKind.AcceptTimeEvent;
+        var named = nodeKind is ActivityNodeKind.Action or ActivityNodeKind.CallActivity or ActivityNodeKind.Object
+            or ActivityNodeKind.DataStore or ActivityNodeKind.CentralBuffer or ActivityNodeKind.ActivityParameter;
+        var texted = nodeKind is ActivityNodeKind.AcceptEvent or ActivityNodeKind.SendSignal or ActivityNodeKind.AcceptTimeEvent
+            or ActivityNodeKind.ValuePin;
         var name = named ? _state.NewName(Loc.T(key)) : null;
         var text = texted ? Loc.T(key) : null;
 
