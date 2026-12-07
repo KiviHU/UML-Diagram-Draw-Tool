@@ -36,6 +36,8 @@ public sealed class CanvasView
     private bool _leftActive;
     private bool _canvasHovered;
     private CanvasToolKind _leftTool;
+    private Vector2 _fragmentStart;
+    private Vector2 _fragmentEnd;
     private Vector2 _contextWorld;
 
     // helyben szerkesztés
@@ -263,7 +265,11 @@ public sealed class CanvasView
             else
             {
                 _leftActive = true;
-                if (_leftTool.IsRelationship())
+                if (_leftTool.FragmentOperatorOf() is not null)
+                {
+                    _fragmentStart = _fragmentEnd = world;
+                }
+                else if (_leftTool.IsRelationship())
                 {
                     edges.Kind = _leftTool;
                     edges.MouseDown(world);
@@ -278,7 +284,16 @@ public sealed class CanvasView
         if (_leftActive)
         {
             var down = ImGui.IsMouseDown(ImGuiMouseButton.Left);
-            if (_leftTool.IsRelationship())
+            if (_leftTool.FragmentOperatorOf() is { } fragmentOperator)
+            {
+                if (down) _fragmentEnd = world;
+                else
+                {
+                    WrapDragged(diagram, fragmentOperator, _fragmentStart.Y, world.Y);
+                    _leftActive = false;
+                }
+            }
+            else if (_leftTool.IsRelationship())
             {
                 if (down) edges.MouseMove(world);
                 else { edges.MouseUp(world); _leftActive = false; }
@@ -724,6 +739,19 @@ public sealed class CanvasView
         ImGui.EndPopup();
     }
 
+    /// <summary>A fragmens-eszköz felengedése: a húzott magasságtartomány üzenetei keretbe kerülnek.</summary>
+    private void WrapDragged(Diagram diagram, InteractionOperator op, float fromY, float toY)
+    {
+        if (diagram.Kind != DiagramKind.Sequence) return;
+        var messages = SequenceView.Of(diagram, _state.Model).MessagesBetween(fromY, toY);
+        var wrap = SequenceCommands.WrapMessages(_state.Model, messages, op,
+            op == InteractionOperator.Par ? null : Loc.T("seq.guard.default"));
+        if (wrap is null) return; // üres helyen húzva az eszköz aktív marad
+
+        _state.Stack.Execute(wrap.Value.Command);
+        _state.ActiveTool = CanvasToolKind.Select;
+    }
+
     /// <summary>
     /// A szekvenciadiagram helyi menüje: a kijelölt üzenetek becsomagolása kombinált fragmensbe, és a kattintás alatti
     /// fragmens módosítása (operátor, új operandus, őrfeltétel, megszüntetés).
@@ -850,6 +878,13 @@ public sealed class CanvasView
         // Üzenet áthúzása közben a cél sora vezetővonallal jelenik meg.
         if (select.EdgeDragY is { } guideY && notation.ContentBounds(diagram, model) is { } guideBounds)
             surface.Line(new Vector2(guideBounds.Min.X - 20f, guideY), new Vector2(guideBounds.Max.X + 20f, guideY), NotationStyle.Accent, 1.5f);
+
+        // Fragmens-eszköz húzása: a keretbe kerülő magasságtartomány sávja.
+        if (_leftActive && _leftTool.FragmentOperatorOf() is not null
+            && notation.ContentBounds(diagram, model) is { } fragmentBounds)
+            surface.Rect(new Vector2(fragmentBounds.Min.X - 20f, Math.Min(_fragmentStart.Y, _fragmentEnd.Y)),
+                new Vector2(fragmentBounds.Max.X + 20f, Math.Max(_fragmentStart.Y, _fragmentEnd.Y)),
+                NotationStyle.Accent, NotationStyle.AccentFill, 1f);
 
         // Keretes kijelölés.
         if (select.RubberBand is { } band)

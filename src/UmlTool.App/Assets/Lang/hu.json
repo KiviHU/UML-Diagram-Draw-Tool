@@ -26,6 +26,11 @@
   "tools.group.relationships": "Kapcsolatok",
   "tools.group.messages": "Üzenetek",
   "tools.group.notes": "Jegyzetek",
+  "tools.group.fragments": "Fragmensek",
+  "tool.fragmentalt": "alt (elágazás)",
+  "tool.fragmentopt": "opt (opcionális)",
+  "tool.fragmentloop": "loop (ciklus)",
+  "tool.fragmentpar": "par (párhuzamos)",
   "panel.canvas": "Vászon",
 
   "diagram.defaultName": "Osztálydiagram",

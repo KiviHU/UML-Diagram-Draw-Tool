@@ -221,6 +221,18 @@ internal static class ToolIcons
                 d.Line(25, 4, 17, 14);
                 break;
 
+            // ---- kombinált fragmens: keret a bal felső operátorfüllel; az operátort a címke mondja meg ----
+            case CanvasToolKind.FragmentAlt:
+            case CanvasToolKind.FragmentOpt:
+            case CanvasToolKind.FragmentLoop:
+            case CanvasToolKind.FragmentPar:
+                d.Rect(2, 2, 27, 16);
+                d.Line(2, 8, 11, 8);
+                d.Line(11, 8, 14, 5);
+                d.Line(14, 5, 14, 2);
+                if (tool is CanvasToolKind.FragmentAlt or CanvasToolKind.FragmentPar) d.Dashed(3, 12, 26, 12);
+                break;
+
             // ---- megszakítható régió és megszakító él ----
             case CanvasToolKind.AddInterruptibleRegion:
                 d.RoundRect(3, 1, 25, 17, 4f);

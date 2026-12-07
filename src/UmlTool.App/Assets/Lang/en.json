@@ -26,6 +26,11 @@
   "tools.group.relationships": "Relationships",
   "tools.group.messages": "Messages",
   "tools.group.notes": "Notes",
+  "tools.group.fragments": "Fragments",
+  "tool.fragmentalt": "alt (alternatives)",
+  "tool.fragmentopt": "opt (optional)",
+  "tool.fragmentloop": "loop",
+  "tool.fragmentpar": "par (parallel)",
   "panel.canvas": "Canvas",
 
   "diagram.defaultName": "Class diagram",

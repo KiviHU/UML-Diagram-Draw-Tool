@@ -222,9 +222,47 @@ public static class SequenceCommands
         if (model.Find(first) is not UmlMessage a || model.Find(last) is not UmlMessage b) return null;
         if (a.OwnerId is not { } container || a.OwnerId != b.OwnerId) return null;
 
-        var lo = Math.Min(a.Order, b.Order);
-        var hi = Math.Max(a.Order, b.Order);
+        return WrapRange(model, container, Math.Min(a.Order, b.Order), Math.Max(a.Order, b.Order), op, guard);
+    }
 
+    /// <summary>
+    /// Tetszőleges üzenetek becsomagolása (a fragmens-eszköz húzása): a fragmens a legszűkebb olyan tárolóba (interakció vagy
+    /// operandus) kerül, amely mindegyiket tartalmazza; a csak részben érintett beágyazott fragmens egészben kerül bele.
+    /// Null, ha nincs üzenet.
+    /// </summary>
+    public static (ICommand Command, UmlCombinedFragment Fragment)? WrapMessages(UmlModel model, IReadOnlyList<ElementId> messages,
+        InteractionOperator op, string? guard = null)
+    {
+        // Egy elem tárolói belülről kifelé; a fragmens maga nem tároló (csak az operandusai és az interakció).
+        List<(ElementId Container, UmlElement Child)> Chain(UmlElement element)
+        {
+            var chain = new List<(ElementId, UmlElement)>();
+            while (element.OwnerId is { } owner && model.Find(owner) is { } parent)
+            {
+                if (parent is not UmlCombinedFragment) chain.Add((owner, element));
+                if (parent is UmlInteraction) break;
+                element = parent;
+            }
+            return chain;
+        }
+
+        var chains = messages.Select(model.Find).OfType<UmlMessage>().Select(Chain).ToList();
+        if (chains.Count == 0) return null;
+
+        foreach (var (container, _) in chains[0])
+        {
+            if (!chains.All(chain => chain.Any(step => step.Container == container))) continue;
+            var extents = chains.Select(chain => Sequences.Extent(model, chain.First(step => step.Container == container).Child))
+                .Where(extent => extent is not null).Select(extent => extent!.Value).ToList();
+            if (extents.Count == 0) return null;
+            return WrapRange(model, container, extents.Min(e => e.First), extents.Max(e => e.Last), op, guard);
+        }
+        return null;
+    }
+
+    private static (ICommand Command, UmlCombinedFragment Fragment)? WrapRange(UmlModel model, ElementId container, double lo, double hi,
+        InteractionOperator op, string? guard)
+    {
         var inside = new List<UmlElement>();
         foreach (var child in Sequences.ChildrenOf(model, container))
         {
