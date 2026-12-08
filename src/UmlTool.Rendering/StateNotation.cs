@@ -110,8 +110,8 @@ public sealed class StateNotation : INotationRenderer
         var header = StateMachineGeometry.HeaderHeightOf(state);
         var title = StateTitle(state, model);
         var hasDivider = composite || rows.Count > 0;
-        var titleY = hasDivider ? min.Y + 6 : min.Y + (node.Size.Y - NotationStyle.NameSize) / 2f - 1;
-        CenteredText(s, min.X, max.X, titleY, title, NotationStyle.NameSize, NotationStyle.Text);
+        if (hasDivider) CenteredText(s, min.X, max.X, min.Y + 6, title, NotationStyle.NameSize, NotationStyle.Text);
+        else TextFit.DrawCentered(s, min, max, title, NotationStyle.Text, NotationStyle.NameSize);
 
         if (state is UmlSubmachineState) DrawSubmachineIcon(s, max, stroke);
 

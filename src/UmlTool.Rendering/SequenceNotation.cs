@@ -189,10 +189,7 @@ public sealed class SequenceNotation : INotationRenderer
         else
         {
             surface.Rect(min, max, stroke, NotationStyle.NodeFill, thickness);
-            surface.PushClip(min, max);
-            var size = surface.MeasureText(label, NotationStyle.NameSize);
-            surface.Text(new Vector2(x - size.X / 2f, (min.Y + max.Y) / 2f - size.Y / 2f), label, NotationStyle.Text, NotationStyle.NameSize);
-            surface.PopClip();
+            TextFit.DrawCentered(surface, min, max, label, NotationStyle.Text, NotationStyle.NameSize);
         }
     }
 

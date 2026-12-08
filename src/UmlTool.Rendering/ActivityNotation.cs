@@ -465,12 +465,7 @@ public sealed class ActivityNotation : INotationRenderer
 
     private static void LabelInside(IDrawSurface s, Vector2 min, Vector2 max, string text)
     {
-        if (text.Length == 0) return;
-        s.PushClip(min, max);
-        var size = s.MeasureText(text, NotationStyle.NameSize);
-        s.Text(new Vector2(min.X + (max.X - min.X - size.X) / 2f, min.Y + (max.Y - min.Y - size.Y) / 2f - 1), text,
-            NotationStyle.Text, NotationStyle.NameSize);
-        s.PopClip();
+        TextFit.DrawCentered(s, min, max, text, NotationStyle.Text, NotationStyle.NameSize);
     }
 
     private static void CenteredText(IDrawSurface s, float left, float right, float y, string text, float size, Color color)
