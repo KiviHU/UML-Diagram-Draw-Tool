@@ -201,10 +201,13 @@ public sealed class UmlProjectStore : IProjectStore
                 dto.From = message.Source.Value; dto.To = message.Target.Value;
                 dto.MessageKind = message.Kind.ToString();
                 dto.Order = message.Order;
+                dto.BarOffset = message.BarOffset == 0f ? null : message.BarOffset;
+                dto.ReplyPinned = message.ReplyPinned ? true : null;
                 break;
             case UmlCombinedFragment fragment:
                 dto.Kind = "combinedFragment";
                 dto.InteractionOperator = fragment.Operator.ToString();
+                dto.Order = fragment.EmptyOrder;
                 break;
             case UmlOperand operand:
                 dto.Kind = "operand";
@@ -405,10 +408,15 @@ public sealed class UmlProjectStore : IProjectStore
                 element = new UmlMessage(id, End(dto.From), End(dto.To), ParseEnum<MessageKind>(dto.MessageKind ?? ""))
                 {
                     Order = dto.Order ?? 0,
+                    BarOffset = dto.BarOffset ?? 0f,
+                    ReplyPinned = dto.ReplyPinned ?? false,
                 };
                 break;
             case "combinedFragment":
-                element = new UmlCombinedFragment(id, ParseEnum<InteractionOperator>(dto.InteractionOperator ?? ""));
+                element = new UmlCombinedFragment(id, ParseEnum<InteractionOperator>(dto.InteractionOperator ?? ""))
+                {
+                    EmptyOrder = dto.Order,
+                };
                 break;
             case "operand":
                 element = new UmlOperand(id) { Guard = dto.Guard, Position = dto.Position ?? 0 };

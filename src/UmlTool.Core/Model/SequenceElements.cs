@@ -78,6 +78,12 @@ public sealed class UmlMessage : UmlRelationship
     /// </summary>
     public double Order { get; set; }
 
+    /// <summary>A hívás által nyitott futási specifikáció alsó végének kézi eltolása a magától adódó helyhez képest.</summary>
+    public float BarOffset { get; set; }
+
+    /// <summary>A hívás válasza a futási sáv aljához van rögzítve: együtt mozognak.</summary>
+    public bool ReplyPinned { get; set; }
+
     public override IEnumerable<ElementId> Ends => new[] { Source, Target };
 }
 
@@ -90,6 +96,12 @@ public sealed class UmlCombinedFragment : UmlElement
     public UmlCombinedFragment(ElementId id, InteractionOperator op) : base(id) => Operator = op;
 
     public InteractionOperator Operator { get; set; }
+
+    /// <summary>
+    /// Az üres keret helye az időrendben (az üzenetek sorszámával összevethető). Üzenetet tartalmazó keretnél nem számít;
+    /// null: a végére kerül.
+    /// </summary>
+    public double? EmptyOrder { get; set; }
 }
 
 /// <summary>A kombinált fragmens egy része: őrfeltétel ("[feltétel]") és a tartalma. A sorrendet a <see cref="Position"/> adja.</summary>
@@ -165,7 +177,7 @@ public static class Sequences
                 continue;
             }
             var orders = MessagesWithin(model, child).Select(m => m.Order).ToList();
-            keyed.Add((orders.Count == 0 ? double.MaxValue : orders.Min(), child));
+            keyed.Add((orders.Count == 0 ? (child as UmlCombinedFragment)?.EmptyOrder ?? double.MaxValue : orders.Min(), child));
         }
         return keyed.OrderBy(k => k.Key).Select(k => k.Element).ToList();
     }
@@ -257,7 +269,15 @@ public static class Sequences
                 case MessageKind.Reply:
                     // A legutóbbi nyitott hívás, amelyre ez a válasz megy (a hívás célja a válasz forrása, a hívó a válasz célja).
                     var call = open.LastOrDefault(c => c.Target == message.Source && c.Source == message.Target);
-                    if (call is null) break;
+                    if (call is null)
+                    {
+                        // Az alt másik ágának válasza ugyanarra a hívásra: a sáv az utolsó ág válaszáig tart.
+                        var index = result.FindLastIndex(a => a.Lifeline == message.Source && a.EndMessage is { } id
+                            && model.Find(a.StartMessage) is UmlMessage start && start.Source == message.Target
+                            && model.Find(id) is UmlMessage first && InOtherBranch(model, first, message));
+                        if (index >= 0) result[index] = result[index] with { End = message.Order };
+                        break;
+                    }
                     open.Remove(call);
                     result.Add(new Activation(call.Target, call.Order, message.Order, call.Id, message.Id));
                     break;
@@ -268,5 +288,24 @@ public static class Sequences
             result.Add(new Activation(call.Target, call.Order, lastOrder, call.Id, null));
 
         return result.OrderBy(a => a.Start).ToList();
+    }
+
+    /// <summary>Igaz, ha a két elem ugyanannak az alt keretnek két különböző ágában (operandusában) áll.</summary>
+    private static bool InOtherBranch(UmlModel model, UmlElement first, UmlElement second)
+    {
+        Dictionary<ElementId, ElementId> Branches(UmlElement element)
+        {
+            var branches = new Dictionary<ElementId, ElementId>();
+            for (var depth = 0; depth < 64 && element.OwnerId is { } id && model.Find(id) is { } owner; depth++)
+            {
+                if (owner is UmlOperand { OwnerId: { } fragment } && model.Find(fragment) is UmlCombinedFragment { Operator: InteractionOperator.Alt })
+                    branches[fragment] = owner.Id;
+                element = owner;
+            }
+            return branches;
+        }
+
+        var other = Branches(second);
+        return Branches(first).Any(b => other.TryGetValue(b.Key, out var operand) && operand != b.Value);
     }
 }

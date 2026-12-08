@@ -59,7 +59,9 @@ public sealed class SequenceView
             foreach (var activation in Sequences.Activations(model, Interaction.Id))
             {
                 if (!rowOf.TryGetValue(activation.StartMessage, out var start)) continue;
-                var end = activation.EndMessage is { } endMessage && rowOf.TryGetValue(endMessage, out var endRow) ? endRow : Math.Max(start, Timeline.Count - 1);
+                var end = activation.EndMessage is not null
+                    ? Timeline.Rows.Where(r => r.Message is { } m && m.Order <= activation.End).Select(r => r.Index).DefaultIfEmpty(start).Max()
+                    : Math.Max(start, Timeline.Count - 1);
                 if (!perLifeline.TryGetValue(activation.Lifeline, out var list)) perLifeline[activation.Lifeline] = list = new List<(int, int)>();
                 // A beágyazott (átfedő) sávok lépcsőzve állnak: az index az őket megelőző, még nyitott sávok száma.
                 var index = list.Count(other => other.End >= start);
@@ -98,7 +100,7 @@ public sealed class SequenceView
         {
             switch (element)
             {
-                case UmlMessage m: hash.Add(m.Id); hash.Add(m.Order); hash.Add(m.OwnerId); hash.Add(m.Kind); hash.Add(m.Source); hash.Add(m.Target); break;
+                case UmlMessage m: hash.Add(m.Id); hash.Add(m.Order); hash.Add(m.OwnerId); hash.Add(m.Kind); hash.Add(m.Source); hash.Add(m.Target); hash.Add(m.BarOffset); hash.Add(m.ReplyPinned); break;
                 case UmlOperand o: hash.Add(o.Id); hash.Add(o.OwnerId); hash.Add(o.Position); break;
                 case UmlCombinedFragment f: hash.Add(f.Id); hash.Add(f.OwnerId); hash.Add(f.Operator); break;
                 case UmlLifeline l: hash.Add(l.Id); hash.Add(l.IsActor); break;
@@ -125,6 +127,32 @@ public sealed class SequenceView
         var bottom = Math.Max(y1, y2) + RowGap / 2f;
         return Timeline.Rows.Where(r => r.Message is not null && RowCenter(r.Index) >= top && RowCenter(r.Index) < bottom)
             .Select(r => r.Message!.Id).ToList();
+    }
+
+    /// <summary>A tároló azon üzenetei és fragmensei, amelyek teteje a megadott magasság alatt van.</summary>
+    public IReadOnlyList<UmlElement> ChildrenBelow(ElementId container, float y) =>
+        Sequences.ChildrenOf(Model, container)
+            .Where(child => child is UmlMessage
+                ? Timeline.RowOf(child.Id) is var row && row >= 0 && RowCenter(row) > y
+                : Timeline.FrameOf(child.Id) is { } frame && RowTop(frame.FirstRow) > y)
+            .ToList();
+
+    /// <summary>
+    /// A keret, amelyet a pontnál meg lehet fogni: a bal felső operátorfül vagy a keret széle (a legbelső nyer); null, ha a
+    /// pont egyiken sincs.
+    /// </summary>
+    public FrameSpan? FrameGripAt(Vector2 point)
+    {
+        const float edge = 6f;
+        foreach (var frame in Timeline.Frames.OrderByDescending(f => f.Depth))
+        {
+            var (min, max) = FrameRect(frame);
+            if (point.X < min.X - edge || point.X > max.X + edge || point.Y < min.Y - edge || point.Y > max.Y + edge) continue;
+            var tab = point.X <= min.X + 50f && point.Y <= min.Y + 22f;
+            var border = point.X <= min.X + edge || point.X >= max.X - edge || point.Y <= min.Y + edge || point.Y >= max.Y - edge;
+            if (tab || border) return frame;
+        }
+        return null;
     }
 
     // ---- vízszintes ----
@@ -163,7 +191,51 @@ public sealed class SequenceView
 
     /// <summary>A futási specifikációk sávjai: életvonal, felső és alsó y, és a lépcsőzés indexe.</summary>
     public IEnumerable<(ElementId Lifeline, float Top, float Bottom, int Index)> ActivationBars() =>
-        _activations.Select(a => (a.Activation.Lifeline, RowCenter(a.StartRow), RowCenter(a.EndRow), a.Index));
+        _activations.Select(a => (a.Activation.Lifeline, RowCenter(a.StartRow), BarBottom(a.Activation, a.StartRow, a.EndRow), a.Index));
+
+    private float BarBottom(Activation activation, int startRow, int endRow)
+    {
+        var offset = Model.Find(activation.StartMessage) is UmlMessage m ? m.BarOffset : 0f;
+        var bottom = RowCenter(endRow) + offset;
+        return offset == 0f ? bottom : Math.Clamp(bottom, RowCenter(startRow) + 10f, Math.Max(RowCenter(startRow) + 10f, BodyBottom));
+    }
+
+    /// <summary>
+    /// Az üzenethez (hívás vagy a sáv alján álló válasz) tartozó sáv: a nyitó hívás, a sáv teteje, alja, magától adódó alja, és
+    /// a sávot záró sorban álló válasz (null, ha nincs válasz). Null, ha az üzenethez nincs sáv.
+    /// </summary>
+    public (ElementId Call, float Top, float Bottom, float NaturalBottom, ElementId? Reply)? BarOf(ElementId message)
+    {
+        foreach (var a in _activations)
+        {
+            var reply = a.Activation.EndMessage is null
+                ? null
+                : Timeline.Rows.Where(r => r.Index == a.EndRow).Select(r => r.Message?.Id).FirstOrDefault();
+            if (a.Activation.StartMessage != message && reply != message) continue;
+            return (a.Activation.StartMessage, RowCenter(a.StartRow), BarBottom(a.Activation, a.StartRow, a.EndRow),
+                RowCenter(a.EndRow), reply);
+        }
+        return null;
+    }
+
+    /// <summary>A rögzített válasz sávja: ha az üzenet egy rögzítést kérő hívás sávalji válasza.</summary>
+    public (ElementId Call, float Top, float Bottom, float NaturalBottom, ElementId? Reply)? PinnedBarOf(ElementId reply) =>
+        BarOf(reply) is { } bar && bar.Reply == reply && Model.Find(bar.Call) is UmlMessage { ReplyPinned: true } ? bar : null;
+
+    /// <summary>
+    /// A sáv, amelynek az alja a pontnál megfogható: a sávot nyitó üzenet, a sáv teteje és a magától adódó alja.
+    /// </summary>
+    public (ElementId Call, float Top, float Bottom, float NaturalBottom)? BarGripAt(Vector2 point)
+    {
+        foreach (var a in _activations.OrderByDescending(a => a.Index))
+        {
+            var left = LifelineX(a.Activation.Lifeline) - BarHalf + a.Index * BarHalf;
+            var bottom = BarBottom(a.Activation, a.StartRow, a.EndRow);
+            if (point.X >= left - 3f && point.X <= left + 2 * BarHalf + 3f && MathF.Abs(point.Y - bottom) <= 7f)
+                return (a.Activation.StartMessage, RowCenter(a.StartRow), bottom, RowCenter(a.EndRow));
+        }
+        return null;
+    }
 
     /// <summary>Az üzenet által nyitott vagy zárt futási specifikáció(k) téglalapja (a kijelölt üzenet kiemeléséhez).</summary>
     public IEnumerable<(Vector2 Min, Vector2 Max)> BarRectsOfMessage(ElementId message)
@@ -171,13 +243,15 @@ public sealed class SequenceView
         foreach (var a in _activations.Where(a => a.Activation.StartMessage == message || a.Activation.EndMessage == message))
         {
             var left = LifelineX(a.Activation.Lifeline) - BarHalf + a.Index * BarHalf;
-            yield return (new Vector2(left, RowCenter(a.StartRow)), new Vector2(left + 2 * BarHalf, RowCenter(a.EndRow)));
+            yield return (new Vector2(left, RowCenter(a.StartRow)),
+                new Vector2(left + 2 * BarHalf, BarBottom(a.Activation, a.StartRow, a.EndRow)));
         }
     }
 
     /// <summary>Az életvonalon a sorban nyitott sávok száma (a sáv a hívás és a válasz soráig tart).</summary>
-    private int ActivationsAt(ElementId lifeline, int row) =>
-        _activations.Count(a => a.Activation.Lifeline == lifeline && a.StartRow <= row && a.EndRow >= row);
+    private int ActivationsAt(ElementId lifeline, int row, float y) =>
+        _activations.Count(a => a.Activation.Lifeline == lifeline && a.StartRow <= row
+            && BarBottom(a.Activation, a.StartRow, a.EndRow) >= y);
 
     // ---- üzenetek ----
 
@@ -192,13 +266,14 @@ public sealed class SequenceView
         if (row < 0 || !_lifelines.TryGetValue(message.Source, out var source) || !_lifelines.TryGetValue(message.Target, out var target))
             return null;
 
-        var y = RowCenter(row);
+        // A rögzített válasz a sáv aljával együtt mozog.
+        var y = PinnedBarOf(message.Id)?.Bottom ?? RowCenter(row);
         var sourceX = LifelineX(message.Source);
         var targetX = LifelineX(message.Target);
 
         if (message.Source == message.Target)
         {
-            var offset = BarExtent(message.Source, row, toRight: true);
+            var offset = BarExtent(message.Source, row, y, toRight: true);
             return new List<Vector2>
             {
                 new(sourceX + offset, y - 8f), new(sourceX + offset + SelfLoopWidth, y - 8f),
@@ -207,18 +282,18 @@ public sealed class SequenceView
         }
 
         var toRight = targetX > sourceX;
-        var start = sourceX + (toRight ? BarExtent(message.Source, row, true) : -BarExtent(message.Source, row, false));
+        var start = sourceX + (toRight ? BarExtent(message.Source, row, y, true) : -BarExtent(message.Source, row, y, false));
         var end = message.Kind == MessageKind.Create
             ? targetX + (toRight ? -target.Size.X / 2f : target.Size.X / 2f)
-            : targetX + (toRight ? -BarExtent(message.Target, row, false) : BarExtent(message.Target, row, true));
+            : targetX + (toRight ? -BarExtent(message.Target, row, y, false) : BarExtent(message.Target, row, y, true));
 
         return new List<Vector2> { new(start, y), new(end, y) };
     }
 
     /// <summary>Az életvonal közepétől a sáv széléig mért távolság a megadott oldalon; 0, ha a sorban nincs sáv.</summary>
-    private float BarExtent(ElementId lifeline, int row, bool toRight)
+    private float BarExtent(ElementId lifeline, int row, float y, bool toRight)
     {
-        var open = ActivationsAt(lifeline, row);
+        var open = ActivationsAt(lifeline, row, y);
         if (open == 0) return 0f;
         return toRight ? BarHalf + (open - 1) * BarHalf : BarHalf;
     }

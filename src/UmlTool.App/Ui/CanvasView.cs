@@ -38,6 +38,8 @@ public sealed class CanvasView
     private CanvasToolKind _leftTool;
     private Vector2 _fragmentStart;
     private Vector2 _fragmentEnd;
+    private ElementId? _draggedFrame;
+    private (ElementId Call, float Top, float Bottom, float NaturalBottom)? _draggedBar;
     private Vector2 _contextWorld;
 
     // helyben szerkesztés
@@ -257,7 +259,11 @@ public sealed class CanvasView
         if (hovered && !overEditor && !handledDouble && ImGui.IsMouseClicked(ImGuiMouseButton.Left))
         {
             _leftTool = _state.ActiveTool;
-            if (_leftTool.IsPlacement())
+            if (_leftTool == CanvasToolKind.FragmentOperand)
+            {
+                AddOperandAt(diagram, world);
+            }
+            else if (_leftTool.IsPlacement())
             {
                 Place(diagram, _leftTool, world);
                 _state.ActiveTool = CanvasToolKind.Select;
@@ -274,6 +280,19 @@ public sealed class CanvasView
                     edges.Kind = _leftTool;
                     edges.MouseDown(world);
                 }
+                else if (diagram.Kind == DiagramKind.Sequence && SequenceView.Of(diagram, _state.Model).BarGripAt(world) is { } bar)
+                {
+                    _draggedBar = bar;
+                    _fragmentStart = _fragmentEnd = world;
+                }
+                else if (diagram.Kind == DiagramKind.Sequence
+                         && SequenceView.Of(diagram, _state.Model).FrameGripAt(world) is { } grip
+                         && HitTester.Hit(diagram, world, 1f / viewport.Scale, _state.Selection.Nodes, null, _state.Selection.Edges,
+                             select.HitArea).Kind != HitKind.Edge)
+                {
+                    _draggedFrame = grip.Fragment.Id;
+                    _fragmentStart = _fragmentEnd = world;
+                }
                 else
                 {
                     select.MouseDown(world, additive: io.KeyShift || io.KeyCtrl);
@@ -284,7 +303,27 @@ public sealed class CanvasView
         if (_leftActive)
         {
             var down = ImGui.IsMouseDown(ImGuiMouseButton.Left);
-            if (_leftTool.FragmentOperatorOf() is { } fragmentOperator)
+            if (_draggedBar is { } draggedBar)
+            {
+                if (down) _fragmentEnd = world;
+                else
+                {
+                    DropBar(draggedBar, _fragmentStart.Y, world.Y);
+                    _draggedBar = null;
+                    _leftActive = false;
+                }
+            }
+            else if (_draggedFrame is { } draggedFrame)
+            {
+                if (down) _fragmentEnd = world;
+                else
+                {
+                    DropFrame(diagram, draggedFrame, _fragmentStart.Y, world.Y);
+                    _draggedFrame = null;
+                    _leftActive = false;
+                }
+            }
+            else if (_leftTool.FragmentOperatorOf() is { } fragmentOperator)
             {
                 if (down) _fragmentEnd = world;
                 else
@@ -327,6 +366,8 @@ public sealed class CanvasView
         {
             select.Cancel();
             edges.Cancel();
+            _draggedFrame = null;
+            _draggedBar = null;
             _leftActive = false;
             _state.ActiveTool = CanvasToolKind.Select;
         }
@@ -741,14 +782,56 @@ public sealed class CanvasView
         ImGui.EndPopup();
     }
 
+    /// <summary>Az operandus-eszköz: a kattintott keretben a kattintás magasságában új ág kezdődik.</summary>
+    private void AddOperandAt(Diagram diagram, Vector2 world)
+    {
+        if (diagram.Kind != DiagramKind.Sequence) return;
+        var view = SequenceView.Of(diagram, _state.Model);
+        if (view.FrameAt(world) is not { } frame || view.OperandAt(frame, world.Y) is not { } span) return; // kereten kívül aktív marad
+
+        var added = SequenceCommands.SplitOperand(_state.Model, frame.Fragment, span.Operand,
+            view.ChildrenBelow(span.Operand.Id, world.Y), frame.Fragment.Operator == InteractionOperator.Alt ? "else" : null);
+        _state.Stack.Execute(added.Command);
+        _state.ActiveTool = CanvasToolKind.Select;
+    }
+
+    /// <summary>A sáv aljának elengedése; a magától adódó hely közelében visszaugrik oda.</summary>
+    private void DropBar((ElementId Call, float Top, float Bottom, float NaturalBottom) bar, float fromY, float toY)
+    {
+        if (_state.Model.Find(bar.Call) is not UmlMessage call || MathF.Abs(toY - fromY) < 3f) return;
+        var bottom = Math.Max(bar.Top + 10f, bar.Bottom + toY - fromY);
+        if (call.ReplyPinned && _state.ActiveDiagram is { } diagram && SequenceView.Of(diagram, _state.Model).BarOf(call.Id)?.Reply is not null)
+        {
+            if (_state.MovePinnedReply(diagram, call.Id, bottom) is { } together) _state.Stack.Execute(together);
+            return;
+        }
+        var offset = MathF.Abs(bottom - bar.NaturalBottom) < 8f ? 0f : bottom - bar.NaturalBottom;
+        if (offset != call.BarOffset) _state.Stack.Execute(SequenceCommands.SetBarOffset(call, offset));
+    }
+
+    /// <summary>A megfogott keret elengedése: a tartalmával az elengedés sorába kerül.</summary>
+    private void DropFrame(Diagram diagram, ElementId fragmentId, float fromY, float toY)
+    {
+        if (_state.Model.Find(fragmentId) is not UmlCombinedFragment fragment || MathF.Abs(toY - fromY) < 6f) return;
+        var view = SequenceView.Of(diagram, _state.Model);
+        if (SequenceCommands.MoveFragment(_state.Model, view.Timeline, fragment, view.RowAtY(toY)) is { } command)
+            _state.Stack.Execute(command);
+    }
+
     /// <summary>A fragmens-eszköz felengedése: a húzott magasságtartomány üzenetei keretbe kerülnek.</summary>
     private void WrapDragged(Diagram diagram, InteractionOperator op, float fromY, float toY)
     {
         if (diagram.Kind != DiagramKind.Sequence) return;
-        var messages = SequenceView.Of(diagram, _state.Model).MessagesBetween(fromY, toY);
-        var wrap = SequenceCommands.WrapMessages(_state.Model, messages, op,
-            op == InteractionOperator.Par ? null : Loc.T("seq.guard.default"));
-        if (wrap is null) return; // üres helyen húzva az eszköz aktív marad
+        var view = SequenceView.Of(diagram, _state.Model);
+        var messages = view.MessagesBetween(fromY, toY);
+        var guard = op == InteractionOperator.Par ? null : Loc.T("seq.guard.default");
+        // Üres helyen húzva üres keret kerül le, amelybe utána rajzolhatók az üzenetek.
+        var row = view.RowAtY(Math.Min(fromY, toY));
+        var wrap = messages.Count > 0
+            ? SequenceCommands.WrapMessages(_state.Model, messages, op, guard)
+            : SequenceCommands.AddEmptyFragment(_state.Model,
+                view.Timeline.InsertionPoint(row).Container, op, guard, view.Timeline.OrderAt(_state.Model, row).Order);
+        if (wrap is null) return;
 
         _state.Stack.Execute(wrap.Value.Command);
         _state.ActiveTool = CanvasToolKind.Select;
@@ -777,6 +860,11 @@ public sealed class CanvasView
             }
             ImGui.EndMenu();
         }
+
+        // A hívás vagy a válasza kijelölve: a válasz a sáv aljához rögzíthető.
+        if (selected.Count == 1 && view.BarOf(selected[0].Id) is { Reply: not null } bar && model.Find(bar.Call) is UmlMessage call
+            && ImGui.MenuItem(Loc.Id("seq.pinReply", "ctx_seq_pin"), "", call.ReplyPinned))
+            _state.Stack.Execute(SequenceCommands.SetReplyPinned(call, !call.ReplyPinned));
 
         if (view.FrameAt(_contextWorld) is not { } frame) return;
         var fragment = frame.Fragment;
@@ -887,6 +975,18 @@ public sealed class CanvasView
             surface.Rect(new Vector2(fragmentBounds.Min.X - 20f, Math.Min(_fragmentStart.Y, _fragmentEnd.Y)),
                 new Vector2(fragmentBounds.Max.X + 20f, Math.Max(_fragmentStart.Y, _fragmentEnd.Y)),
                 NotationStyle.Accent, NotationStyle.AccentFill, 1f);
+
+        // Keret áthúzása közben a cél sora vezetővonallal jelenik meg.
+        if (_draggedFrame is not null && _leftActive && notation.ContentBounds(diagram, model) is { } dragBounds)
+            surface.Line(new Vector2(dragBounds.Min.X - 20f, _fragmentEnd.Y), new Vector2(dragBounds.Max.X + 20f, _fragmentEnd.Y),
+                NotationStyle.Accent, 1.5f);
+
+        // A sáv aljának húzása közben vonal mutatja az új véget.
+        if (_draggedBar is { } shownBar && _leftActive && notation.ContentBounds(diagram, model) is { } barBounds)
+        {
+            var y = Math.Max(shownBar.Top + 10f, shownBar.Bottom + _fragmentEnd.Y - _fragmentStart.Y);
+            surface.Line(new Vector2(barBounds.Min.X - 20f, y), new Vector2(barBounds.Max.X + 20f, y), NotationStyle.Accent, 1.5f);
+        }
 
         // Keretes kijelölés.
         if (select.RubberBand is { } band)
