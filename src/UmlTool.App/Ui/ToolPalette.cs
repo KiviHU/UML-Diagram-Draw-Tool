@@ -87,6 +87,7 @@ public sealed class ToolPalette
     private static readonly CanvasToolKind[] FragmentTools =
     {
         CanvasToolKind.FragmentAlt, CanvasToolKind.FragmentOpt, CanvasToolKind.FragmentLoop, CanvasToolKind.FragmentPar,
+        CanvasToolKind.FragmentOperand,
     };
 
     private static readonly CanvasToolKind[] NoteTools =

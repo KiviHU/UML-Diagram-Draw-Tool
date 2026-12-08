@@ -46,6 +46,9 @@ public enum CanvasToolKind
     AddDataStore, AddCentralBuffer, AddActivityParameter, AddInputPin, AddOutputPin, AddValuePin,
     AddExpansionInput, AddExpansionOutput,
     ObjectFlow, ExceptionFlow,
+
+    // szekvenciadiagram: új ág (operandus) a kattintott kerethez
+    FragmentOperand,
 }
 
 public static class CanvasTools

@@ -280,8 +280,9 @@ public sealed class AppState
         if (SequenceCommands.CheckMessage(Model, interaction.Id, source, target, kind) != MessageIssue.None) return null;
 
         var view = SequenceView.Of(diagram, Model);
-        var (container, after) = view.Timeline.InsertionPoint(view.RowAtY(world.Y));
-        var order = Sequences.OrderAfter(Model, interaction.Id, after?.Id);
+        var row = view.RowAtY(world.Y);
+        var (container, _) = view.Timeline.InsertionPoint(row);
+        var (order, _) = view.Timeline.OrderAt(Model, row);
         var name = kind is MessageKind.Sync or MessageKind.Async ? Localization.Loc.T("new.message") : null;
 
         var operand = container == interaction.Id ? null : (ElementId?)container;
@@ -306,8 +307,36 @@ public sealed class AppState
         if (Sequences.Of(Model, diagram) is not { } interaction || Model.Find(edge.ElementId) is not UmlMessage message) return null;
 
         var view = SequenceView.Of(diagram, Model);
-        var (container, after) = view.Timeline.InsertionPoint(view.RowAtY(world.Y));
-        return SequenceCommands.MoveMessageAfter(Model, interaction.Id, message, after?.Id, container);
+        if (view.PinnedBarOf(message.Id) is { } pinned) return MovePinnedReply(diagram, pinned.Call, world.Y);
+        return ReorderMessage(view, interaction, message, world.Y);
+    }
+
+    private ICommand? ReorderMessage(SequenceView view, UmlInteraction interaction, UmlMessage message, float y)
+    {
+        var row = view.RowAtY(y);
+        var (container, _) = view.Timeline.InsertionPoint(row);
+        var (order, next) = view.Timeline.OrderAt(Model, row, message.Id);
+        return SequenceCommands.MoveMessageTo(Model, interaction.Id, message, order, next, container);
+    }
+
+    /// <summary>
+    /// A rögzített válasz és a sáv aljának együttes húzása. Ha a hely más sorrendet jelent, a válasz átkerül oda; egyébként a sáv
+    /// (és vele a válasz) hosszabb vagy rövidebb lesz. Üzenet fölé nem csúszhat: köztes helyen legfeljebb fél sort mozdul.
+    /// </summary>
+    public ICommand? MovePinnedReply(Diagram diagram, ElementId callId, float y)
+    {
+        var view = SequenceView.Of(diagram, Model);
+        if (Sequences.Of(Model, diagram) is not { } interaction || Model.Find(callId) is not UmlMessage call
+            || view.BarOf(callId) is not { Reply: { } replyId } bar || Model.Find(replyId) is not UmlMessage reply) return null;
+
+        if (ReorderMessage(view, interaction, reply, y) is { } reorder)
+            return new CompositeCommand(reorder.Name, new[] { reorder, SequenceCommands.SetBarOffset(call, 0f) });
+
+        const float half = SequenceView.RowGap / 2f - 4f;
+        var offset = Math.Max(y - bar.NaturalBottom, -half);
+        if (view.Timeline.Rows.Skip(view.Timeline.RowOf(replyId) + 1).Any(r => r.Message is not null)) offset = Math.Min(offset, half);
+        if (MathF.Abs(offset) < 8f) offset = 0f;
+        return offset == call.BarOffset ? null : SequenceCommands.SetBarOffset(call, offset);
     }
 
     /// <summary>A szinkron hívással együtt törlendő válaszok (a hívás törlése nem hagyhat árva visszatérési nyilat).</summary>

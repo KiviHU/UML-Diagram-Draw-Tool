@@ -233,6 +233,13 @@ internal static class ToolIcons
                 if (tool is CanvasToolKind.FragmentAlt or CanvasToolKind.FragmentPar) d.Dashed(3, 12, 26, 12);
                 break;
 
+            case CanvasToolKind.FragmentOperand:
+                d.Rect(2, 2, 27, 16);
+                d.Dashed(3, 9, 26, 9);
+                d.Line(7, 11, 7, 15);
+                d.Line(5, 13, 9, 13);
+                break;
+
             // ---- adatcsomópontok, pinek és további folyamok ----
             case CanvasToolKind.AddDataStore:
             case CanvasToolKind.AddCentralBuffer:

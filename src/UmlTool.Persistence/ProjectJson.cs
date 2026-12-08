@@ -72,6 +72,8 @@ internal sealed class ElementDto
     public bool? IsActor { get; set; }
     public string? MessageKind { get; set; }
     public double? Order { get; set; }
+    public float? BarOffset { get; set; }
+    public bool? ReplyPinned { get; set; }
     public string? InteractionOperator { get; set; }
     public int? Position { get; set; }
 

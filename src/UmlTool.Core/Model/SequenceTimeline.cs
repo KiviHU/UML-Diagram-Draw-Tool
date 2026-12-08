@@ -94,6 +94,32 @@ public sealed class SequenceTimeline
         return (container, after);
     }
 
+    /// <summary>
+    /// Sorszám egy a <paramref name="row"/> sorba kerülő elemnek: a fölötte és az alatta álló üzenetek, illetve üres keretek
+    /// közé. A <paramref name="ignore"/> üzenet (az éppen áthúzott) nem számít.
+    /// </summary>
+    public (double Order, double? Next) OrderAt(UmlModel model, int row, ElementId? ignore = null)
+    {
+        double? Key(TimelineRow r) => r.Kind switch
+        {
+            TimelineRowKind.Message when r.Message!.Id != ignore => r.Message.Order,
+            TimelineRowKind.FrameHeader when !Sequences.MessagesWithin(model, r.Fragment!).Any() => r.Fragment!.EmptyOrder,
+            _ => null,
+        };
+
+        row = Math.Clamp(row, 0, _rows.Count);
+        var before = _rows.Take(row).Select(Key).LastOrDefault(k => k is not null);
+        var next = _rows.Skip(row).Select(Key).FirstOrDefault(k => k is not null);
+        var order = (before, next) switch
+        {
+            ({ } a, { } b) => (a + b) / 2.0,
+            ({ } a, null) => a + 1,
+            (null, { } b) => b - 1,
+            _ => 1,
+        };
+        return (order, next);
+    }
+
     // ---- építés ----
 
     private void Flatten(UmlModel model, List<UmlMessage> visible, ElementId container, int depth)
@@ -111,7 +137,7 @@ public sealed class SequenceTimeline
             }
 
             var orders = Sequences.MessagesWithin(model, child).Where(m => visibleIds.Contains(m.Id)).Select(m => m.Order).ToList();
-            children.Add((orders.Count == 0 ? double.MaxValue : orders.Min(), child));
+            children.Add((orders.Count == 0 ? (child as UmlCombinedFragment)?.EmptyOrder ?? double.MaxValue : orders.Min(), child));
         }
 
         foreach (var (_, element) in children.OrderBy(c => c.Key))

@@ -116,7 +116,11 @@ public static class SequenceCommands
         var (callCommand, call) = AddMessage(model, diagram, interaction, source, target, MessageKind.Sync, name, order, operand);
 
         // A válasz a hívás után, a hívást követő első üzenet előtt áll.
-        double? next = Sequences.Messages(model, interaction.Id).Where(m => m.Order > order).Select(m => (double?)m.Order).Min();
+        double? next = Sequences.Messages(model, interaction.Id).Select(m => (double?)m.Order)
+            .Concat(model.Elements.OfType<UmlCombinedFragment>()
+                .Where(f => Sequences.OwningInteraction(model, f)?.Id == interaction.Id && !Sequences.MessagesWithin(model, f).Any())
+                .Select(f => f.EmptyOrder))
+            .Where(o => o > order).Min();
         var replyOrder = next is null ? order + 1 : (order + next.Value) / 2.0;
         var (replyCommand, reply) = AddMessage(model, diagram, interaction, target, source, MessageKind.Reply, null, replyOrder, operand);
 
@@ -154,6 +158,101 @@ public static class SequenceCommands
         return MoveMessage(message, order, container);
     }
 
+    /// <summary>
+    /// Az üzenet áthúzása a megadott sorszámra és tárolóba. A válasza alá húzott szinkron hívás a választ is magával viszi;
+    /// a válasz nem kerülhet a hívása elé. A <paramref name="next"/> az új hely alatti következő elem sorszáma. Null, ha nincs
+    /// teendő.
+    /// </summary>
+    public static ICommand? MoveMessageTo(UmlModel model, ElementId interaction, UmlMessage message, double order, double? next,
+        ElementId container)
+    {
+        // Ugyanabban a résben, ugyanabban a tárolóban nem történik semmi.
+        var others = Sequences.Messages(model, interaction).Where(m => m.Id != message.Id).Select(m => m.Order).ToList();
+        if (message.OwnerId == container && !others.Any(o => (o - order) * (o - message.Order) < 0)
+            && !model.Elements.OfType<UmlCombinedFragment>().Any(f => f.EmptyOrder is { } e && (e - order) * (e - message.Order) < 0))
+            return null;
+
+        UmlMessage? reply = null;
+        foreach (var activation in Sequences.Activations(model, interaction))
+        {
+            if (activation.EndMessage == message.Id && order <= activation.Start) return null;
+            if (activation.StartMessage == message.Id && activation.EndMessage is { } end && order >= activation.End)
+                reply = model.Find(end) as UmlMessage;
+        }
+
+        var move = MoveMessage(model, message, order, container);
+        if (reply is null) return move;
+
+        var replyOrder = next is { } n && n > order ? (order + n) / 2.0 : order + 1;
+        return new CompositeCommand("Üzenet áthelyezése", new[] { move, MoveMessage(model, reply, replyOrder, container) });
+    }
+
+    /// <summary>
+    /// A keret áthúzása a tartalmával együtt a megadott idővonal-sorba (a beszúrás helyének tárolójába). Null, ha a sor a
+    /// kereten belül van, a hely nem változik, vagy egy válasz a hívása elé kerülne.
+    /// </summary>
+    public static ICommand? MoveFragment(UmlModel model, SequenceTimeline timeline, UmlCombinedFragment fragment, int row)
+    {
+        if (timeline.FrameOf(fragment.Id) is not { } frame) return null;
+        row = Math.Clamp(row, 0, timeline.Count);
+        if (row >= frame.FirstRow && row <= frame.LastRow + 1) return null;
+
+        double? Key(TimelineRow r) => r.Kind switch
+        {
+            TimelineRowKind.Message => r.Message!.Order,
+            TimelineRowKind.FrameHeader when !Sequences.MessagesWithin(model, r.Fragment!).Any() => r.Fragment!.EmptyOrder,
+            _ => null,
+        };
+        bool Own(TimelineRow r) => r.Index >= frame.FirstRow && r.Index <= frame.LastRow;
+
+        var before = timeline.Rows.Where(r => r.Index < row && !Own(r)).Select(Key).LastOrDefault(k => k is not null);
+        var next = timeline.Rows.Where(r => r.Index >= row && !Own(r)).Select(Key).FirstOrDefault(k => k is not null);
+
+        // A keret sorszámot hordozó elemei (üzenetek és üres keretek) a sorrendjüket megtartva kerülnek az új résbe.
+        var items = timeline.Rows.Where(Own).Where(r => Key(r) is not null || r.Kind == TimelineRowKind.FrameHeader
+            && !Sequences.MessagesWithin(model, r.Fragment!).Any()).ToList();
+        var low = before ?? (next ?? 1) - (items.Count + 1);
+        var high = next ?? low + items.Count + 1;
+        var orders = items.Select((_, i) => low + (high - low) * (i + 1) / (items.Count + 1)).ToList();
+
+        var moved = new Dictionary<ElementId, double>();
+        var commands = new List<ICommand>();
+        for (var i = 0; i < items.Count; i++)
+        {
+            var order = orders[i];
+            if (items[i].Message is { } message)
+            {
+                moved[message.Id] = order;
+                commands.Add(new SetValueCommand<double>("Sorszám", message.Order, order, v => message.Order = v));
+            }
+            else
+            {
+                var empty = items[i].Fragment!;
+                commands.Add(new SetValueCommand<double?>("Keret helye", empty.EmptyOrder, order, v => empty.EmptyOrder = v));
+            }
+        }
+
+        double OrderOf(ElementId id) => moved.TryGetValue(id, out var o) ? o : ((UmlMessage)model.Find(id)!).Order;
+        if (Sequences.Activations(model, timeline.InteractionId)
+            .Any(a => a.EndMessage is { } end && OrderOf(end) <= OrderOf(a.StartMessage)))
+            return null;
+
+        var container = timeline.InsertionPoint(row).Container;
+        commands.Add(new SetValueCommand<ElementId?>("Tároló", fragment.OwnerId, container, v => fragment.OwnerId = v));
+        return new CompositeCommand("Fragmens áthelyezése", commands);
+    }
+
+    /// <summary>Mint a <see cref="MoveMessage(UmlMessage,double,ElementId)"/>, de a kiürülő keret a helyén marad.</summary>
+    private static ICommand MoveMessage(UmlModel model, UmlMessage message, double order, ElementId container)
+    {
+        var commands = new List<ICommand> { MoveMessage(message, order, container) };
+        if (message.OwnerId != container && message.OwnerId is { } owner && model.Find(owner) is UmlOperand { OwnerId: { } fragmentId }
+            && model.Find(fragmentId) is UmlCombinedFragment fragment
+            && Sequences.MessagesWithin(model, fragment).All(m => m.Id == message.Id))
+            commands.Add(new SetValueCommand<double?>("Keret helye", fragment.EmptyOrder, message.Order, v => fragment.EmptyOrder = v));
+        return new CompositeCommand("Üzenet áthelyezése", commands);
+    }
+
     /// <summary>Az üzenet áthelyezése: új időpont és (opcionálisan) új tároló (az interakció vagy egy operandus).</summary>
     public static ICommand MoveMessage(UmlMessage message, double order, ElementId container) =>
         new CompositeCommand("Üzenet áthelyezése", new ICommand[]
@@ -161,6 +260,13 @@ public static class SequenceCommands
             new SetValueCommand<double>("Sorszám", message.Order, order, v => message.Order = v),
             new SetValueCommand<ElementId?>("Tároló", message.OwnerId, container, v => message.OwnerId = v),
         });
+
+    /// <summary>A hívás sávjának kézi hosszabbítása vagy rövidítése (0: a magától adódó hossz).</summary>
+    public static ICommand SetBarOffset(UmlMessage call, float offset) =>
+        new SetValueCommand<float>("Futási sáv hossza", call.BarOffset, offset, v => call.BarOffset = v);
+
+    public static ICommand SetReplyPinned(UmlMessage call, bool pinned) =>
+        new SetValueCommand<bool>("Válasz rögzítése", call.ReplyPinned, pinned, v => call.ReplyPinned = v);
 
     public static ICommand SetMessageName(UmlMessage message, string? name)
     {
@@ -260,6 +366,22 @@ public static class SequenceCommands
         return null;
     }
 
+    /// <summary>
+    /// Üres fragmens (egy üres operandussal) a tároló végén: a Modelióhoz hasonlóan a keret előbb is letehető, az üzenetek
+    /// utána rajzolhatók bele.
+    /// </summary>
+    public static (ICommand Command, UmlCombinedFragment Fragment) AddEmptyFragment(UmlModel model, ElementId container,
+        InteractionOperator op, string? guard = null, double? order = null)
+    {
+        var fragment = new UmlCombinedFragment(ElementId.New(), op) { OwnerId = container, EmptyOrder = order };
+        var operand = new UmlOperand(ElementId.New())
+        {
+            OwnerId = fragment.Id, Position = 0, Guard = string.IsNullOrWhiteSpace(guard) ? null : guard.Trim(),
+        };
+        return (new CompositeCommand("Kombinált fragmens",
+            new ICommand[] { new AddElementCommand(model, fragment), new AddElementCommand(model, operand) }), fragment);
+    }
+
     private static (ICommand Command, UmlCombinedFragment Fragment)? WrapRange(UmlModel model, ElementId container, double lo, double hi,
         InteractionOperator op, string? guard)
     {
@@ -283,6 +405,26 @@ public static class SequenceCommands
         foreach (var child in inside)
             commands.Add(new SetValueCommand<ElementId?>("Tároló", child.OwnerId, operand.Id, v => child.OwnerId = v));
         return (new CompositeCommand("Kombinált fragmens", commands), fragment);
+    }
+
+    /// <summary>
+    /// Új ág közvetlenül az <paramref name="after"/> operandus után; a <paramref name="moved"/> elemek (az operandus kattintás
+    /// alatti üzenetei és fragmensei) az új ágba kerülnek. Egyetlen visszavonási lépés.
+    /// </summary>
+    public static (ICommand Command, UmlOperand Operand) SplitOperand(UmlModel model, UmlCombinedFragment fragment, UmlOperand after,
+        IReadOnlyList<UmlElement> moved, string? guard = null)
+    {
+        var operand = new UmlOperand(ElementId.New())
+        {
+            OwnerId = fragment.Id, Position = after.Position + 1, Guard = string.IsNullOrWhiteSpace(guard) ? null : guard.Trim(),
+        };
+        var commands = new List<ICommand>();
+        foreach (var later in Sequences.Operands(model, fragment.Id).Where(o => o.Position > after.Position))
+            commands.Add(new SetValueCommand<int>("Operandus", later.Position, later.Position + 1, v => later.Position = v));
+        commands.Add(new AddElementCommand(model, operand));
+        foreach (var child in moved)
+            commands.Add(new SetValueCommand<ElementId?>("Tároló", child.OwnerId, operand.Id, v => child.OwnerId = v));
+        return (new CompositeCommand("Operandus felvétele", commands), operand);
     }
 
     /// <summary>Új, üres operandus a fragmens végén (alt: újabb ág, par: újabb párhuzamos rész).</summary>
